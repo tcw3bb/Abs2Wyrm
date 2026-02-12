@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Audiobook to BookWyrm Mapping Manager</title>
+    <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Audiobook to BookWyrm Mapping Manager</h1>
+            <p>Manage manual mappings between Audiobookshelf books and BookWyrm editions</p>
+        </header>
+
+        <div id="alerts"></div>
+
+        <div class="card">
+            <h2>Select User</h2>
+            <div class="user-selector" id="user-selector">
+                <div class="loading">Loading users...</div>
+            </div>
+        </div>
+
+        <div class="stats" id="stats-section" style="display: none;">
+            <div class="stat-card">
+                <div class="stat-value" id="stat-total">0</div>
+                <div class="stat-label">Total Mappings</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="stat-manual">0</div>
+                <div class="stat-label">Manual</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="stat-auto">0</div>
+                <div class="stat-label">Auto</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="stat-unmatched">0</div>
+                <div class="stat-label">Unmatched</div>
+            </div>
+        </div>
+
+        <div class="card" id="mappings-card" style="display: none;">
+            <h2>Current Mappings</h2>
+            <div id="mappings-list">
+                <div class="loading"><div class="spinner"></div>Loading mappings...</div>
+            </div>
+        </div>
+
+        <div class="card" id="unmatched-card" style="display: none;">
+            <h2>Unmatched Books</h2>
+            <p style="color: #666; margin-bottom: 16px;">Books in your Audiobookshelf library without a BookWyrm mapping</p>
+            <div id="unmatched-books-list">
+                <div class="loading"><div class="spinner"></div>Loading unmatched books...</div>
+            </div>
+        </div>
+
+        <div class="card" id="create-card" style="display: none;">
+            <h2>Create Manual Mapping</h2>
+            <p style="color: #666; margin-bottom: 16px;">Manually link an Audiobookshelf book to a BookWyrm edition</p>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="abs-book-id">Audiobookshelf Book ID *</label>
+                    <input type="text" id="abs-book-id" placeholder="e.g., li_abc123def456">
+                </div>
+                <div class="form-group">
+                    <label for="bookwyrm-book-id">BookWyrm Book ID *</label>
+                    <input type="text" id="bookwyrm-book-id" placeholder="e.g., 12345">
+                </div>
+            </div>
+            
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="confidence-score">Confidence Score</label>
+                    <input type="number" id="confidence-score" min="0" max="1" step="0.05" value="1.0">
+                </div>
+            </div>
+            
+            <button class="btn btn-primary" onclick="manager.createMapping()">Create Mapping</button>
+        </div>
+    </div>
+
+    <div class="modal" id="search-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Search BookWyrm</h3>
+                <button class="modal-close" onclick="manager.closeSearchModal()">&times;</button>
+            </div>
+            
+            <p style="color: #666; margin-bottom: 16px;">
+                Searching for: <strong id="search-title"></strong>
+            </p>
+            
+            <input type="hidden" id="selected-bw-id">
+            <input type="hidden" id="selected-abs-id">
+            
+            <div class="search-results" id="search-results">
+                <div class="loading"><div class="spinner"></div>Searching...</div>
+            </div>
+            
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="manager.closeSearchModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="manager.applySelectedBook()">Use Selected</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

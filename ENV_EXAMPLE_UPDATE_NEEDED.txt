@@ -1,0 +1,15 @@
+MANUAL ACTION REQUIRED: Update .env.example
+
+Due to permission restrictions, the .env.example file could not be automatically updated.
+Please manually add the following lines to .env.example after the "# Database Configuration" section:
+
+# CORS Configuration
+# Comma-separated list of allowed origins (NO wildcards allowed)
+# Examples:
+#   Development: http://localhost:3000,http://localhost:8080
+#   Production: https://app.example.com,https://admin.example.com
+CORS_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:8080
+CORS_ALLOW_CREDENTIALS=true
+
+This should be added around line 12-15 in the .env.example file, after DATABASE_URL
+and before the "# Sync Settings" section.

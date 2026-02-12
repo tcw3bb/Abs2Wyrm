@@ -1,0 +1,148 @@
+services:
+  sync-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ${CONTAINER_NAME:-audiobook-sync}
+    restart: unless-stopped
+
+    ports:
+      - "8000:8000"
+
+    volumes:
+      # Persistent data storage
+      - ./data:/data
+
+    # Resource limits: Prevent container from consuming excessive host resources
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'          # Maximum 2 CPU cores
+          memory: 2G           # Maximum 2GB RAM
+          pids: 100            # Maximum 100 processes (prevents fork bombs)
+        reservations:
+          cpus: '0.5'          # Guaranteed minimum 0.5 CPU cores
+          memory: 512M         # Guaranteed minimum 512MB RAM
+
+    # Security hardening options
+    security_opt:
+      - no-new-privileges:true  # Prevents privilege escalation
+      - seccomp:unconfined      # Syscall filtering (unconfined for development, tighten in production)
+
+    # Drop all Linux capabilities by default, add only what's needed
+    cap_drop:
+      - ALL                     # Drop all capabilities first
+    cap_add:
+      - NET_BIND_SERVICE        # Bind to ports < 1024 (if needed)
+      - CHOWN                   # Change file ownership
+      - SETGID                  # Set group ID
+      - SETUID                  # Set user ID
+
+    # Read-only root filesystem: Prevents container from modifying its own files
+    read_only: true
+
+    # Temporary filesystem mounts for read-only root
+    tmpfs:
+      - /tmp:size=100M,mode=1777          # Temp files (world-writable with sticky bit)
+      - /var/tmp:size=50M,mode=1777       # Additional temp space
+      - /run:size=50M,mode=0755           # Runtime data (PID files, sockets)
+
+    # File descriptor and process limits
+    ulimits:
+      nofile:                   # Maximum number of open files
+        soft: 4096              # Soft limit (can be raised by process)
+        hard: 8192              # Hard limit (cannot be exceeded)
+      nproc:                    # Maximum number of processes
+        soft: 512               # Soft limit
+        hard: 1024              # Hard limit
+
+    environment:
+      # Load from .env file
+      - ABS_URL=${ABS_URL}
+      - BOOKWYRM_DOMAIN=${BOOKWYRM_DOMAIN}
+      - ENCRYPTION_KEY=${ENCRYPTION_KEY}
+      - DATABASE_URL=${DATABASE_URL:-sqlite+aiosqlite:///data/sync.db}
+      - AUTO_ADD_BOOKS=${AUTO_ADD_BOOKS:-true}
+      - PAUSE_DETECTION_MINUTES=${PAUSE_DETECTION_MINUTES:-2}
+      - MIN_PROGRESS_CHANGE=${MIN_PROGRESS_CHANGE:-5}
+      - MIN_SYNC_INTERVAL_SECONDS=${MIN_SYNC_INTERVAL_SECONDS:-60}
+      - AUTO_MATCH_THRESHOLD=${AUTO_MATCH_THRESHOLD:-0.95}
+      - MANUAL_REVIEW_THRESHOLD=${MANUAL_REVIEW_THRESHOLD:-0.80}
+      - BOOKWYRM_MAX_REQUESTS_PER_MINUTE=${BOOKWYRM_MAX_REQUESTS_PER_MINUTE:-30}
+      - MAX_RETRY_ATTEMPTS=${MAX_RETRY_ATTEMPTS:-3}
+      - RETRY_BASE_DELAY=${RETRY_BASE_DELAY:-1.0}
+      - RETRY_BACKOFF_EXPONENT=${RETRY_BACKOFF_EXPONENT:-2.0}
+      - ENABLE_NTFY=${ENABLE_NTFY:-false}
+      - NTFY_URL=${NTFY_URL:-}
+      - ENABLE_WEBHOOKS=${ENABLE_WEBHOOKS:-false}
+      - WEBHOOK_URL=${WEBHOOK_URL:-}
+      - WEBHOOK_RETRY_ATTEMPTS=${WEBHOOK_RETRY_ATTEMPTS:-3}
+      - ENABLE_METRICS=${ENABLE_METRICS:-true}
+      - METRICS_PATH=${METRICS_PATH:-/metrics}
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+      - LOG_FILE=${LOG_FILE:-/data/logs/sync.log}
+      - LOG_MAX_BYTES=${LOG_MAX_BYTES:-10485760}
+      - LOG_BACKUP_COUNT=${LOG_BACKUP_COUNT:-5}
+      - LOG_JSON_FORMAT=${LOG_JSON_FORMAT:-false}
+      - HOST=${HOST:-0.0.0.0}
+      - PORT=${PORT:-8000}
+      - WORKERS=${WORKERS:-1}
+      - DEV_MODE=${DEV_MODE:-false}
+      - DRY_RUN=${DRY_RUN:-false}
+      - SESSION_TIMEOUT_SECONDS=${SESSION_TIMEOUT_SECONDS:-86400}
+      - CONNECTION_TIMEOUT_SECONDS=${CONNECTION_TIMEOUT_SECONDS:-30}
+      - WS_RECONNECT_DELAY_SECONDS=${WS_RECONNECT_DELAY_SECONDS:-5}
+      - WS_MAX_RECONNECT_ATTEMPTS=${WS_MAX_RECONNECT_ATTEMPTS:-0}
+    
+    env_file:
+      - .env
+    
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    
+    networks:
+      - audiobook-sync-network
+    
+    # Uncomment dependencies when running ABS/BookWyrm in docker-compose
+    # depends_on:
+    #   - audiobookshelf
+    #   - bookwyrm
+    
+    labels:
+      - "com.example.description=Audiobookshelf to BookWyrm sync service"
+      - "com.example.version=0.1.0"
+
+  # Optional: Add Audiobookshelf service (if not running separately)
+  # audiobookshelf:
+  #   image: ghcr.io/advplyr/audiobookshelf:latest
+  #   container_name: audiobookshelf
+  #   restart: unless-stopped
+  #   ports:
+  #     - "13378:80"
+  #   volumes:
+  #     - ./audiobooks:/audiobooks
+  #     - ./podcasts:/podcasts
+  #     - ./config:/config
+  #     - ./metadata:/metadata
+  #   networks:
+  #     - audiobook-sync-network
+
+  # Optional: Add BookWyrm service (if not running separately)
+  # bookwyrm:
+  #   image: bookwyrm/bookwyrm:latest
+  #   container_name: bookwyrm
+  #   restart: unless-stopped
+  #   ports:
+  #     - "8080:8000"
+  #   volumes:
+  #     - ./bookwyrm-data:/app/data
+  #   networks:
+  #     - audiobook-sync-network
+
+networks:
+  audiobook-sync-network:
+    driver: bridge

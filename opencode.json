@@ -1,0 +1,106 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permission": {
+    // Block operations outside working directory by default
+    // Allow access to sister projects in ~/code
+    "external_directory": {
+      "*": "deny",
+      "~/code/**": "allow"
+    },
+    
+    "bash": {
+      "*": "ask",
+      
+      // Flutter/Dart commands (auto-approve)
+      "flutter run*": "allow",
+      "flutter build*": "allow",
+      "flutter pub*": "allow",
+      "flutter analyze*": "allow",
+      "flutter test*": "allow",
+      "dart format*": "allow",
+      "dart pub*": "allow",
+      
+      // Git read operations (auto-approve)
+      "git status*": "allow",
+      "git diff*": "allow",
+      "git log*": "allow",
+      "git show*": "allow",
+      "git branch*": "allow",
+      
+      // Git write operations (prompt for approval)
+      "git add*": "ask",
+      "git commit*": "ask",
+      "git push*": "ask",
+      "git pull*": "ask",
+      
+      // Safe read commands (auto-approve)
+      "ls *": "allow",
+      "cat *": "allow",
+      "grep *": "allow",
+      "find *": "allow",
+      
+      // Build tools (auto-approve)
+      "npm *": "allow",
+      "yarn *": "allow",
+      
+      // Destructive commands (block completely)
+      "rm -rf /*": "deny",
+      "rm -rf ~*": "deny",
+      "rm -rf .*": "deny",
+      "rm -rf *": "deny",
+      "dd *": "deny",
+      "mkfs*": "deny",
+      "fdisk*": "deny",
+      "chmod -R 777*": "deny",
+      
+      // Regular rm (prompt for approval)
+      "rm *": "ask",
+      
+      // Git dangerous operations (block completely)
+      "git push --force*": "deny",
+      "git push -f*": "deny",
+      "git reset --hard HEAD~*": "deny",
+      
+      // OpenCode subagent calls (auto-approve for safe models)
+      "opencode run -m chutes*": "allow",
+      "opencode run -m nano-gpt*": "allow",
+      "opencode agent*": "allow"
+    },
+    
+    // File operations
+    "edit": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow",
+      ".git/*": "deny",
+      ".git/**": "deny"
+    },
+    
+    "read": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow"
+    },
+    
+    // Web operations
+    "webfetch": "allow",
+    
+    // Subagent spawning
+    "task": "allow",
+    
+    // Skills
+    "skill": "allow",
+    
+    // LSP operations
+    "lsp": "allow",
+    
+    // Todo list
+    "todoread": "allow",
+    "todowrite": "allow",
+    
+    // Doom loop protection (prevent infinite loops)
+    "doom_loop": "ask"
+  }
+}
