@@ -82,16 +82,16 @@ echo "Your prompt here" | opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE
 **Approach 3: Custom Agents with Pre-approved Permissions (Advanced)**
 ```bash
 # Create a custom agent with bash permissions pre-approved
-cd ~/code/BarTabAI
+cd ~/code/audiobook-storygraph
 opencode agent create \
-  --path ./.claude/agents/flutter-worker.md \
-  --description "Flutter migration worker with auto-approved tools" \
+  --path ./.claude/agents/sync-worker.md \
+  --description "Sync service worker with auto-approved tools" \
   --mode subagent \
   --tools "bash,read,write,edit,glob" \
   --model chutes/MiniMaxAI/MiniMax-M2.1-TEE
 
 # Use the custom agent
-opencode run --agent flutter-migration-specialist "Your prompt here"
+opencode run --agent sync-worker "Your prompt here"
 ```
 
 **🚫 DOES NOT WORK: Background Execution**
@@ -106,17 +106,17 @@ Since true parallel execution with full permissions isn't supported, use **seque
 
 **Sequential Execution:**
 ```bash
-# Agent 1: Project Setup
-opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE "$(cat flutter-migration-plan/02-PROJECT-INIT.md)"
+# Agent 1: Security Audit
+opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE "Run security audit on src/auth/ and src/database/encryption.py. Check for: SQL injection, authentication bypasses, timing attacks, weak crypto. Apply .claude/rules security standards."
 
-# Agent 2: Models + Auth (after Agent 1 completes)
-opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE "$(cat flutter-migration-plan/03-MODELS.md && cat flutter-migration-plan/04-AUTH-SERVICE.md)"
+# Agent 2: Database Migrations (after Agent 1 completes)
+opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE "Create and test database migration for adding indexes to user_id foreign keys. Apply migration and verify with pytest tests/integration/test_database.py"
 
-# Agent 3: API Clients Part 1
-opencode run -m nano-gpt/minimax/minimax-m2.1 "$(cat flutter-migration-plan/05-API-CLIENTS-1.md)"
+# Agent 3: API Client Tests
+opencode run -m nano-gpt/minimax/minimax-m2.1 "Write unit tests for src/audiobookshelf/client.py covering authentication, error handling, and rate limiting. Use pytest-asyncio and aim for 90%+ coverage."
 
-# Agent 4: API Clients Part 2 (can run parallel with Agent 3 if coordinated)
-opencode run -m nano-gpt/minimax/minimax-m2.1 "$(cat flutter-migration-plan/06-API-CLIENTS-2.md)"
+# Agent 4: Documentation Updates (can run parallel with Agent 3 if coordinated)
+opencode run -m nano-gpt/minimax/minimax-m2.1 "Update API documentation in docs/api/ based on current FastAPI endpoints in src/api/. Include authentication examples and error responses."
 ```
 
 **Best Practices:**
@@ -167,7 +167,7 @@ docker-compose logs -f sync-service
 ### Type Hints
 - **Required** for all function signatures
 - Use Python 3.11+ syntax (`dict[str, int]` instead of `Dict[str, int]`)
-- Use `Optional[T]` instead of `T | None` for consistency
+- Prefer `T | None` for optional types in Python 3.11+ (use `Optional[T]` for Python 3.9/3.10 compatibility if needed)
 - Use `TypedDict`, `dataclass`, or Pydantic models for complex data structures
 - Return `None` explicitly for functions without return value
 - Use `await` correctly in async functions (await all coroutine calls)
@@ -197,12 +197,14 @@ docker-compose logs -f sync-service
 - Don't block async code with synchronous I/O
 
 ### Database
-- Use SQLAlchemy ORM (no raw SQL unless necessary)
-- Use context managers for sessions: `async with db() as session:`
-- Query with `session.query(Model).filter_by(field=value)` not raw filters
+- Use SQLAlchemy 2.0 ORM (no raw SQL unless necessary)
+- Use context managers for sessions: `async with get_db() as session:`
+- Query with `select()` syntax: `stmt = select(Model).where(Model.field == value)` then `await session.execute(stmt)`
+- Use `.is_(True)` or `.is_(False)` for boolean comparisons, not `== True`
 - Commit after each transaction, don't leave transactions open
-- Use indexes on foreign keys and query fields
+- Use indexes on foreign keys and query fields (especially for lookups like `user_id`, `key_prefix`)
 - Use Pydantic schemas for request/response validation
+- See `.claude/rules/rules/languages/python/CLAUDE.md` for security best practices
 
 ### FastAPI Specific
 - Use dependency injection for config, database, clients
@@ -220,11 +222,16 @@ docker-compose logs -f sync-service
 ### Security
 - **Never commit secrets**: `.env`, keys, tokens, passwords
 - Use environment variables for all sensitive data
-- Validate all inputs (Pydantic schemas help)
-- Sanitize URLs and file paths
+- Validate all inputs (Pydantic schemas help) with max length constraints
+- Sanitize URLs and file paths (use `src/utils/path_validator.py` and `src/utils/ssrf_protection.py`)
 - Use HTTPS for all external calls (except localhost)
 - Don't log sensitive data (credentials, user IDs in prod)
 - Encrypt passwords and session cookies with Fernet before storing in database
+- **Authentication**: Use bcrypt with minimum 12 rounds for password hashing
+- **Token generation**: Use `secrets` module, not `random` (see `secrets.token_urlsafe()`)
+- **API key storage**: Hash with bcrypt, store SHA-256 prefix for O(1) indexed lookup
+- **Performance**: Cache expensive operations like encryption key retrieval with `@lru_cache`
+- **Reference**: See `.claude/rules/rules/languages/python/CLAUDE.md` for comprehensive security guidelines
 
 ### Testing
 - Write `async def test_*()` for async code using `pytest-asyncio`
@@ -245,8 +252,11 @@ docker-compose logs -f sync-service
 - Keep functions under 50 lines (split if larger)
 - One logical purpose per module
 - Use `__init__.py` to expose public API
-- Put configuration in `src/config.py`
-- Put data models in `src/database/models.py`
+- Put configuration in `src/config/` directory (environment-based settings)
+- Put data models in `src/database/models.py` (or split by domain: `src/auth/models.py`)
+- Put API schemas in `src/schemas/` (Pydantic models for validation)
+- Put utilities in `src/utils/` (validators, sanitizers, helpers)
+- Put middleware in `src/middleware/` (security headers, rate limiting)
 
 ### Docker
 - Use multi-stage builds for production
@@ -431,16 +441,43 @@ Multiple triggers needed (not just timeout):
 - **80-89%**: Flag for manual review (medium confidence)
 - **<80%**: Skip with warning (too low)
 
-### SQLAlchemy Async Session Management
+### SQLAlchemy 2.0 Patterns
 ```python
-# WRONG - session not in async context
+# WRONG - SQLAlchemy 1.x query() syntax (deprecated)
 session = Session()
-result = await session.query(User).first()
+result = await session.query(User).filter_by(username="alice").first()
+users = await session.query(User).filter(User.is_active == True).all()
 
-# CORRECT - use async with
+# CORRECT - SQLAlchemy 2.0 select() syntax
+from sqlalchemy import select
+
 async with get_db() as session:
-    result = await session.query(User).first()
+    # Single record
+    stmt = select(User).where(User.username == "alice")
+    result = await session.execute(stmt)
+    user = result.scalar_one_or_none()
+    
+    # Multiple records with boolean comparison
+    stmt = select(User).where(User.is_active.is_(True))
+    result = await session.execute(stmt)
+    users = result.scalars().all()
+    
+    # Efficient lookup with indexed column (e.g., API key prefix)
+    from src.auth.utils import compute_key_prefix
+    key_prefix = compute_key_prefix(raw_key)
+    stmt = select(ApiKey).where(
+        ApiKey.key_prefix == key_prefix,
+        ApiKey.is_active.is_(True)
+    )
+    result = await session.execute(stmt)
+    api_key = result.scalar_one_or_none()
 ```
+
+**Key Patterns**:
+- Use `select(Model).where(conditions)` instead of `session.query(Model).filter()`
+- Use `.is_(True)` / `.is_(False)` for boolean comparisons (not `== True`)
+- Use `.scalar_one_or_none()` for single results, `.scalars().all()` for multiple
+- Always use async context managers: `async with get_db() as session:`
 
 ---
 
