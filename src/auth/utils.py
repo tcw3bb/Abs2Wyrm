@@ -4,6 +4,7 @@ Utility functions for API key management.
 Provides helper functions for creating, validating, and managing API keys.
 """
 
+import hashlib
 import logging
 import secrets
 from datetime import datetime, timedelta
@@ -17,6 +18,19 @@ from src.auth.models import ApiKey
 from src.database.models import User
 
 logger = logging.getLogger(__name__)
+
+
+def compute_key_prefix(api_key: str) -> str:
+    """
+    Compute SHA-256 prefix of API key for fast lookup.
+    
+    Args:
+        api_key: Raw API key string.
+        
+    Returns:
+        str: First 16 characters of SHA-256 hash (64 bits).
+    """
+    return hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:16]
 
 
 async def create_api_key(
@@ -67,6 +81,9 @@ async def create_api_key(
     # Generate secure random key (32 bytes = 256 bits)
     raw_key = secrets.token_urlsafe(32)
 
+    # Compute SHA-256 prefix for fast lookup
+    key_prefix = compute_key_prefix(raw_key)
+
     # Hash with bcrypt (work factor 12 is recommended)
     salt = bcrypt.gensalt(rounds=12)
     key_hash = bcrypt.hashpw(raw_key.encode("utf-8"), salt).decode("utf-8")
@@ -80,6 +97,7 @@ async def create_api_key(
     api_key = ApiKey(
         user_id=user_id,
         key_hash=key_hash,
+        key_prefix=key_prefix,
         name=name,
         scopes=scopes if scopes else [],
         is_active=True,
@@ -174,7 +192,7 @@ async def cleanup_expired_keys(session: AsyncSession) -> int:
 
     result = await session.execute(
         select(ApiKey).where(
-            ApiKey.is_active == True,  # noqa: E712
+            ApiKey.is_active.is_(True),
             ApiKey.expires_at.isnot(None),
             ApiKey.expires_at < now,
         )

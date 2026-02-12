@@ -25,6 +25,7 @@ class ApiKey(Base):
     __tablename__ = "api_keys"
     __table_args__ = (
         Index("ix_api_keys_key_hash", "key_hash"),
+        Index("ix_api_keys_key_prefix", "key_prefix"),
         Index("ix_api_keys_user_id", "user_id"),
         Index("ix_api_keys_is_active", "is_active"),
     )
@@ -34,6 +35,7 @@ class ApiKey(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     key_hash = Column(String(255), nullable=False, index=True)
+    key_prefix = Column(String(64), nullable=True, index=True)  # SHA-256 prefix for fast lookup
     name = Column(String(255), nullable=False)
     scopes = Column(JSON, nullable=False, default=list)
     is_active = Column(Boolean, default=True, nullable=False)

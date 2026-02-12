@@ -2,8 +2,10 @@
 API key authentication middleware for FastAPI.
 
 Provides verify_api_key dependency for validating API keys from request headers.
+Uses SHA-256 prefix for fast O(1) lookup, then verifies with bcrypt.
 """
 
+import hashlib
 import logging
 from datetime import datetime
 from typing import Optional
@@ -17,6 +19,19 @@ from src.auth.models import ApiKey
 from src.database.session import get_db
 
 logger = logging.getLogger(__name__)
+
+
+def compute_key_prefix(api_key: str) -> str:
+    """
+    Compute SHA-256 prefix of API key for fast lookup.
+    
+    Args:
+        api_key: Raw API key string.
+        
+    Returns:
+        str: First 16 characters of SHA-256 hash (64 bits).
+    """
+    return hashlib.sha256(api_key.encode("utf-8")).hexdigest()[:16]
 
 
 async def verify_api_key(
@@ -58,13 +73,20 @@ async def verify_api_key(
         )
 
     try:
-        # Query all active API keys (we need to check hashes individually)
+        # Compute SHA-256 prefix for O(1) lookup
+        key_prefix = compute_key_prefix(x_api_key)
+        
+        # Query active API keys with matching prefix
         result = await session.execute(
-            select(ApiKey).where(ApiKey.is_active == True)  # noqa: E712
+            select(ApiKey).where(
+                ApiKey.is_active.is_(True),
+                ApiKey.key_prefix == key_prefix
+            )
         )
         api_keys = result.scalars().all()
 
-        # Check each key hash (bcrypt requires checking against stored hash)
+        # Check each key hash (bcrypt verification)
+        # Should only be 1-2 keys max with same prefix (hash collision extremely rare)
         matched_key: Optional[ApiKey] = None
         for api_key in api_keys:
             try:

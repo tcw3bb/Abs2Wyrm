@@ -9,13 +9,13 @@ import asyncio
 import logging
 from typing import Any, Callable, Optional
 
-from cryptography.fernet import Fernet
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.audiobookshelf.client import AudiobookshelfClient
 from src.audiobookshelf.models import ProgressUpdate
 from src.bookwyrm.client import BookWyrmClient
+from src.clients.factory import create_abs_client, create_bookwyrm_client
 from src.config import get_settings
 from src.database.models import User
 from src.database.session import get_db
@@ -47,9 +47,6 @@ class SyncWorker:
         self.settings = get_settings()
         self._tasks: list[asyncio.Task] = []
 
-        # Initialize encryption for password decryption
-        self.fernet = Fernet(self.settings.encryption_key.encode())
-
         logger.info("SyncWorker initialized")
 
     async def start(self) -> None:
@@ -68,7 +65,7 @@ class SyncWorker:
 
         # Query all active users
         async with self.db_session_factory() as session:
-            stmt = select(User).where(User.is_active == True)
+            stmt = select(User).where(User.is_active.is_(True))
             result = await session.execute(stmt)
             users = result.scalars().all()
 
@@ -133,17 +130,15 @@ class SyncWorker:
             user: User model instance.
         """
         try:
-            # Decrypt user's ABS password
-            abs_password = self.fernet.decrypt(user.abs_password).decode()
-
-            # Create AudiobookshelfClient
-            client = AudiobookshelfClient(
-                base_url=self.settings.abs_url,
-                username=user.username,
-                password=abs_password,
-                max_reconnect_attempts=self.settings.ws_max_reconnect_attempts
-                if self.settings.ws_max_reconnect_attempts > 0
-                else 999,
+            # Create AudiobookshelfClient using factory
+            client = create_abs_client(
+                user=user,
+                abs_url=self.settings.abs_url,
+                max_reconnect_attempts=(
+                    self.settings.ws_max_reconnect_attempts
+                    if self.settings.ws_max_reconnect_attempts > 0
+                    else 999
+                ),
             )
 
             # Register progress callback
@@ -169,6 +164,127 @@ class SyncWorker:
                 exc_info=True,
             )
             raise
+
+    async def _fetch_book_metadata(
+        self, abs_client: AudiobookshelfClient, library_item_id: str
+    ) -> dict[str, Any]:
+        """
+        Fetch book metadata from Audiobookshelf.
+
+        Args:
+            abs_client: Audiobookshelf client instance.
+            library_item_id: Library item ID to fetch.
+
+        Returns:
+            Dictionary with book metadata (id, title, author, isbn, asin).
+        """
+        try:
+            metadata = await abs_client.get_library_metadata(library_item_id)
+
+            # Construct abs_book dict with metadata
+            return {
+                "id": metadata.id,
+                "title": metadata.title,
+                "author": metadata.author,
+                "isbn": metadata.isbn,
+                "asin": metadata.asin,
+            }
+
+        except Exception as e:
+            logger.warning(f"Failed to fetch metadata for {library_item_id}: {e}")
+            # Use minimal book info
+            return {
+                "id": library_item_id,
+                "title": "Unknown",
+                "author": "Unknown",
+            }
+
+    async def _create_sync_components(self, user: User) -> dict[str, Any]:
+        """
+        Create BookWyrm client, BookMatcher, and PauseDetector for a user.
+
+        Args:
+            user: User model instance.
+
+        Returns:
+            Dictionary with bookwyrm_client, book_matcher, and pause_detector.
+        """
+        # Create BookWyrm client for this user using factory
+        bookwyrm_client = create_bookwyrm_client(
+            user=user,
+            bookwyrm_domain=self.settings.bookwyrm_domain,
+        )
+
+        # Create BookMatcher
+        book_matcher = BookMatcher(
+            bookwyrm_client=bookwyrm_client,
+        )
+
+        # Create PauseDetector with user's settings
+        pause_detector = PauseDetector(
+            inactivity_threshold=user.pause_detection_minutes
+            * 60,  # Convert minutes to seconds
+            progress_delta_threshold=user.min_progress_change / 100.0,
+            min_sync_interval=self.settings.min_sync_interval_seconds,
+        )
+
+        return {
+            "bookwyrm_client": bookwyrm_client,
+            "book_matcher": book_matcher,
+            "pause_detector": pause_detector,
+        }
+
+    async def _execute_sync(
+        self,
+        user_id: int,
+        abs_book: dict[str, Any],
+        progress_update: ProgressUpdate,
+        components: dict[str, Any],
+        session: AsyncSession,
+    ) -> bool:
+        """
+        Execute the actual progress sync operation.
+
+        Args:
+            user_id: User ID.
+            abs_book: Book metadata dictionary.
+            progress_update: Progress update from ABS.
+            components: Dict with bookwyrm_client, book_matcher, pause_detector.
+            session: Database session.
+
+        Returns:
+            True if sync was successful, False otherwise.
+        """
+        from src.sync.progress_syncer import ProgressSyncer
+
+        syncer = ProgressSyncer(
+            bookwyrm_client=components["bookwyrm_client"],
+            book_matcher=components["book_matcher"],
+            pause_detector=components["pause_detector"],
+            db_session=session,
+            auto_add_threshold=0.90,
+        )
+
+        success = await syncer.sync_progress(
+            user_id=user_id,
+            abs_book=abs_book,
+            current_time=progress_update.current_time,
+            duration=progress_update.duration,
+            is_finished=progress_update.is_finished,
+        )
+
+        if success:
+            logger.info(
+                f"Successfully synced progress for user {user_id}, "
+                f"book {progress_update.library_item_id}"
+            )
+        else:
+            logger.debug(
+                f"Sync not performed for user {user_id}, "
+                f"book {progress_update.library_item_id}"
+            )
+
+        return success
 
     async def _handle_progress_event(
         self,
@@ -197,102 +313,18 @@ class SyncWorker:
                     logger.error(f"User {user_id} not found in database")
                     return
 
-                # Get library metadata from Audiobookshelf
-                try:
-                    metadata = await abs_client.get_library_metadata(
-                        progress_update.library_item_id
-                    )
-
-                    # Construct abs_book dict with metadata
-                    abs_book = {
-                        "id": metadata.id,
-                        "title": metadata.title,
-                        "author": metadata.author,
-                        "isbn": metadata.isbn,
-                        "asin": metadata.asin,
-                    }
-
-                except Exception as e:
-                    logger.warning(
-                        f"Failed to fetch metadata for {progress_update.library_item_id}: {e}"
-                    )
-                    # Use minimal book info
-                    abs_book = {
-                        "id": progress_update.library_item_id,
-                        "title": "Unknown",
-                        "author": "Unknown",
-                    }
-
-                # Create BookWyrm client for this user
-                from src.bookwyrm.session import BookWyrmSession
-
-                bookwyrm_password = self.fernet.decrypt(user.bookwyrm_password).decode()
-                bookwyrm_session = BookWyrmSession(
-                    base_url=self.settings.bookwyrm_base_url,
-                    username=user.bookwyrm_username,
-                    password=bookwyrm_password,
-                )
-                bookwyrm_client = BookWyrmClient(session=bookwyrm_session)
-
-                # Create BookMatcher
-                book_matcher = BookMatcher(
-                    bookwyrm_client=bookwyrm_client,
+                # Fetch book metadata
+                abs_book = await self._fetch_book_metadata(
+                    abs_client, progress_update.library_item_id
                 )
 
-                # Create PauseDetector with user's settings
-                pause_detector = PauseDetector(
-                    inactivity_threshold=user.pause_detection_minutes * 60,  # Convert minutes to seconds
-                    progress_delta_threshold=user.min_progress_change / 100.0,
-                    min_sync_interval=self.settings.min_sync_interval_seconds,
+                # Create sync components
+                components = await self._create_sync_components(user)
+
+                # Execute sync
+                await self._execute_sync(
+                    user_id, abs_book, progress_update, components, session
                 )
-
-                # Create EventRouter
-                event_router = EventRouter(
-                    bookwyrm_client=bookwyrm_client,
-                    book_matcher=book_matcher,
-                    pause_detector=pause_detector,
-                )
-
-                # Convert ProgressUpdate to dict for routing
-                raw_event = {
-                    "libraryItemId": progress_update.library_item_id,
-                    "progress": progress_update.progress,
-                    "currentTime": progress_update.current_time,
-                    "duration": progress_update.duration,
-                    "isFinished": progress_update.is_finished,
-                }
-
-                # Route event to ProgressSyncer via EventRouter
-                # Note: We need to pass abs_book separately since EventRouter
-                # doesn't have direct access to it
-                from src.sync.progress_syncer import ProgressSyncer
-
-                syncer = ProgressSyncer(
-                    bookwyrm_client=bookwyrm_client,
-                    book_matcher=book_matcher,
-                    pause_detector=pause_detector,
-                    db_session=session,
-                    auto_add_threshold=0.90,
-                )
-
-                success = await syncer.sync_progress(
-                    user_id=user_id,
-                    abs_book=abs_book,
-                    current_time=progress_update.current_time,
-                    duration=progress_update.duration,
-                    is_finished=progress_update.is_finished,
-                )
-
-                if success:
-                    logger.info(
-                        f"Successfully synced progress for user {user_id}, "
-                        f"book {progress_update.library_item_id}"
-                    )
-                else:
-                    logger.debug(
-                        f"Sync not performed for user {user_id}, "
-                        f"book {progress_update.library_item_id}"
-                    )
 
         except Exception as e:
             logger.error(

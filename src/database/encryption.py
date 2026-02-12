@@ -5,6 +5,7 @@ Provides Fernet-based encryption/decryption for passwords and session cookies.
 Supports key rotation by attempting decryption with multiple keys.
 """
 
+import functools
 import os
 import logging
 from typing import Optional
@@ -21,9 +22,10 @@ class EncryptionError(Exception):
     pass
 
 
+@functools.lru_cache(maxsize=1)
 def _get_encryption_key() -> bytes:
     """
-    Get encryption key from environment variable.
+    Get encryption key from environment variable (cached).
 
     Returns:
         Encryption key as bytes.
