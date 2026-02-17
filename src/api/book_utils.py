@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.audiobookshelf.client import AudiobookshelfClient
 from src.auth.dependencies import get_current_user
 from src.bookwyrm.client import BookWyrmClient
-from src.clients.factory import create_abs_client, create_bookwyrm_client
 from src.database.models import User
 from src.database.session import get_db
 from src.middleware.rate_limit import limiter
@@ -56,9 +55,9 @@ async def get_abs_client(
 
     settings = get_settings()
 
-    # Create client using factory
+    # Create client using class method
     try:
-        client = create_abs_client(user=user, abs_url=settings.abs_url)
+        client = AudiobookshelfClient.from_user(user=user, abs_url=settings.abs_url)
     except Exception as e:
         logger.error(f"Failed to create ABS client for user {user_id}: {e}")
         raise HTTPException(
@@ -108,9 +107,9 @@ async def get_bookwyrm_client(
 
     settings = get_settings()
 
-    # Create client using factory
+    # Create client using class method
     try:
-        client = create_bookwyrm_client(
+        client = BookWyrmClient.from_user(
             user=user, bookwyrm_domain=settings.bookwyrm_domain
         )
     except Exception as e:

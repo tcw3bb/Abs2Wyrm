@@ -7,7 +7,7 @@ to the sync system.
 
 import asyncio
 import logging
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,14 +16,10 @@ from src.audiobookshelf.client import AudiobookshelfClient
 from src.audiobookshelf.models import ProgressUpdate
 from src.audiobookshelf.progress_poller import ProgressPoller
 from src.bookwyrm.client import BookWyrmClient
-from src.clients.factory import create_abs_client, create_bookwyrm_client
 from src.config import get_settings
 from src.database.models import User
-from src.database.session import get_db
 from src.matching import BookMatcher
 from src.sync.pause_detector import PauseDetector
-from src.sync.progress_syncer import ProgressSyncer
-from src.worker.event_router import EventRouter
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +43,9 @@ class SyncWorker:
         self.running = False
         self.connections: dict[int, AudiobookshelfClient] = {}  # user_id -> client
         self.pollers: dict[int, ProgressPoller] = {}  # user_id -> poller
-        self.pause_detectors: dict[int, PauseDetector] = {}  # user_id -> cached PauseDetector
+        self.pause_detectors: dict[
+            int, PauseDetector
+        ] = {}  # user_id -> cached PauseDetector
         self._tasks: list[asyncio.Task] = []
         self.settings = get_settings()
 
@@ -144,8 +142,8 @@ class SyncWorker:
             user: User model instance.
         """
         try:
-            # Create AudiobookshelfClient using factory
-            client = create_abs_client(
+            # Create AudiobookshelfClient using class method
+            client = AudiobookshelfClient.from_user(
                 user=user,
                 abs_url=self.settings.abs_url,
                 max_reconnect_attempts=(
@@ -249,8 +247,8 @@ class SyncWorker:
         Returns:
             Dictionary with bookwyrm_client, book_matcher, and pause_detector.
         """
-        # Create BookWyrm client for this user using factory
-        bookwyrm_client = create_bookwyrm_client(
+        # Create BookWyrm client for this user using class method
+        bookwyrm_client = BookWyrmClient.from_user(
             user=user,
             bookwyrm_domain=self.settings.bookwyrm_domain,
         )

@@ -30,7 +30,9 @@ class MatchStrategy(Enum):
 
     ISBN_EXACT = "isbn_exact"  # ISBN-13 exact match (highest priority)
     ASIN_EXACT = "asin_exact"  # ASIN exact match (second priority)
-    OPENLIBRARY_EXACT = "openlibrary_exact"  # OpenLibrary ID exact match (third priority)
+    OPENLIBRARY_EXACT = (
+        "openlibrary_exact"  # OpenLibrary ID exact match (third priority)
+    )
     TITLE_AUTHOR_FUZZY = "title_author_fuzzy"  # Fuzzy title+author match
     TITLE_ONLY_FUZZY = "title_only_fuzzy"  # Fuzzy title-only match (lowest priority)
 
@@ -163,7 +165,6 @@ class BookMatcher:
             min_confidence if min_confidence is not None else self.min_confidence
         )
 
-        # Extract book metadata
         title = abs_book.get("title", "")
         author = abs_book.get("author", "")
         isbn = abs_book.get("isbn", "")
@@ -176,7 +177,6 @@ class BookMatcher:
 
         all_candidates: list[BookWyrmBook] = []
 
-        # Strategy 1: ISBN exact match
         if isbn:
             result = await self._try_isbn_match(isbn, title, author, threshold)
             if result:
@@ -187,7 +187,6 @@ class BookMatcher:
                     return result
                 all_candidates.extend(result.candidates)
 
-        # Strategy 2: ASIN exact match
         if asin:
             result = await self._try_asin_match(asin, title, author, threshold)
             if result:
@@ -198,9 +197,10 @@ class BookMatcher:
                     return result
                 all_candidates.extend(result.candidates)
 
-        # Strategy 3: OpenLibrary ID exact match
         if openlibrary_id:
-            result = await self._try_openlibrary_match(openlibrary_id, title, author, threshold)
+            result = await self._try_openlibrary_match(
+                openlibrary_id, title, author, threshold
+            )
             if result:
                 if result.confidence.score >= threshold:
                     logger.info(
@@ -209,7 +209,6 @@ class BookMatcher:
                     return result
                 all_candidates.extend(result.candidates)
 
-        # Strategy 4: Fuzzy title+author match
         if title and author:
             result = await self._try_fuzzy_match(title, author, threshold)
             if result:
@@ -220,7 +219,6 @@ class BookMatcher:
                     return result
                 all_candidates.extend(result.candidates)
 
-        # Strategy 5: Fuzzy title-only match (if enabled)
         if self.enable_title_only and title:
             result = await self._try_title_only_match(title, author, threshold)
             if result:
@@ -231,7 +229,6 @@ class BookMatcher:
                     return result
                 all_candidates.extend(result.candidates)
 
-        # No match found meeting threshold
         logger.warning(
             f"No match found for '{title}' meeting threshold {threshold} ({len(all_candidates)} candidates considered)"
         )
@@ -326,7 +323,9 @@ class BookMatcher:
         Returns:
             MatchResult if OpenLibrary ID found, None otherwise.
         """
-        match_result = await self.openlibrary_matcher.try_match(openlibrary_id, title, author)
+        match_result = await self.openlibrary_matcher.try_match(
+            openlibrary_id, title, author
+        )
 
         if match_result:
             book, confidence = match_result

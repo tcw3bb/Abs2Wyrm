@@ -8,8 +8,6 @@ Each function validates a specific setting and returns the validated value.
 from pathlib import Path
 from typing import Optional
 
-from pydantic_core import PydanticCustomError
-
 
 def validate_log_level(v: str) -> str:
     """Validate log level is a valid logging level."""
@@ -107,13 +105,15 @@ def validate_cors_origins(v: str) -> str:
     for origin in origins:
         if origin == "*":
             raise ValueError(
-                "CORS wildcard origin '*' is not allowed with credentials enabled. "
-                "Specify explicit origins (e.g., 'http://localhost:3000,https://app.example.com')"
+                "CORS wildcard origin '*' is not allowed with credentials "
+                "enabled. Specify explicit origins (e.g., "
+                "'http://localhost:3000,https://app.example.com')"
             )
         # Validate origin format
         if not origin.startswith(("http://", "https://")):
             raise ValueError(
-                f"Invalid CORS origin '{origin}': must start with http:// or https://"
+                f"Invalid CORS origin '{origin}': "
+                "must start with http:// or https://"
             )
 
     return v

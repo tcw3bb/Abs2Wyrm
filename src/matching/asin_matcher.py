@@ -9,7 +9,6 @@ from typing import Optional
 
 from src.bookwyrm.client import BookWyrmClient
 from src.bookwyrm.models import BookWyrmBook
-from src.matching.confidence import create_asin_confidence
 
 logger = logging.getLogger(__name__)
 
@@ -51,17 +50,12 @@ class AsinMatcher:
             Tuple of (BookWyrmBook, ConfidenceScore) if ASIN found, None otherwise.
         """
         try:
-            # Search for ASIN in BookWyrm
-            # Note: BookWyrm may not index ASIN, so this uses search
-            # and the BookWyrmBook model doesn't have ASIN field,
-            # so ASIN matching may not work well in practice
-            results = await self.client.search_book(asin)
-
             # Since BookWyrmBook doesn't have asin field, we can't verify ASIN
             # This strategy may not be effective without BookWyrm ASIN support
             # For now, skip ASIN matching
             logger.debug(
-                f"ASIN matching not fully supported (BookWyrm doesn't index ASIN): {asin}"
+                "ASIN matching not fully supported "
+                f"(BookWyrm doesn't index ASIN): {asin}"
             )
             return None
 

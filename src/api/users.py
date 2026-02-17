@@ -13,9 +13,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.helpers import check_user_authorization, get_user_or_404, handle_db_errors
-from src.auth.dependencies import get_current_user, require_scope
-from src.database.encryption import encrypt_password
+from src.api.helpers import (
+    encrypt_user_passwords,
+    get_user_or_404,
+    handle_db_errors,
+    require_user_access,
+)
+from src.auth.dependencies import require_scope
 from src.database.helpers import commit_and_refresh
 from src.database.models import User
 from src.database.session import get_db
@@ -71,28 +75,21 @@ async def create_user(
             "updated_at": "2026-02-10T12:00:00Z"
         }
     """
-    # Encrypt passwords/API keys
-    encrypted_abs_password = None
-    encrypted_abs_api_key = None
+    encrypted_fields = encrypt_user_passwords(
+        abs_password=user_request.abs_password,
+        abs_api_key=user_request.abs_api_key,
+        bookwyrm_password=user_request.bookwyrm_password,
+    )
 
-    if user_request.abs_password:
-        encrypted_abs_password = encrypt_password(user_request.abs_password)
-    if user_request.abs_api_key:
-        encrypted_abs_api_key = encrypt_password(user_request.abs_api_key)
-
-    encrypted_bw_password = encrypt_password(user_request.bookwyrm_password)
-
-    # Create user instance
     user = User(
         username=user_request.username,
-        abs_password=encrypted_abs_password,
-        abs_api_key=encrypted_abs_api_key,
+        abs_password=encrypted_fields["abs_password"],
+        abs_api_key=encrypted_fields["abs_api_key"],
         bookwyrm_username=user_request.bookwyrm_username,
-        bookwyrm_password=encrypted_bw_password,
+        bookwyrm_password=encrypted_fields["bookwyrm_password"],
         is_active=True,
     )
 
-    # Add to database
     try:
         session.add(user)
         user = await commit_and_refresh(session, user)
@@ -169,7 +166,7 @@ async def get_user(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(get_db)],
-    current_user: User = Depends(get_current_user),
+    authorized_user: User = require_user_access(),
 ) -> UserResponse:
     """
     Get a single user by ID.
@@ -203,9 +200,6 @@ async def get_user(
             "detail": "User with ID 999 not found"
         }
     """
-    # Authorization: Users can only access their own data
-    check_user_authorization(current_user, user_id, "view user details")
-
     user = await get_user_or_404(session, user_id)
 
     logger.debug(f"Retrieved user: {user.username} (ID: {user.id})")
@@ -222,19 +216,14 @@ def _encrypt_password_updates(
         update_request: User update request containing optional passwords.
 
     Returns:
-        Dictionary with encrypted password values.
+        Dictionary with encrypted password values (only for provided fields).
     """
-    encrypted: dict[str, bytes] = {}
+    encrypted_fields = encrypt_user_passwords(
+        abs_password=update_request.abs_password,
+        bookwyrm_password=update_request.bookwyrm_password,
+    )
 
-    if update_request.abs_password is not None:
-        encrypted["abs_password"] = encrypt_password(update_request.abs_password)
-
-    if update_request.bookwyrm_password is not None:
-        encrypted["bookwyrm_password"] = encrypt_password(
-            update_request.bookwyrm_password
-        )
-
-    return encrypted
+    return {k: v for k, v in encrypted_fields.items() if v is not None}
 
 
 def _apply_user_updates(
@@ -253,12 +242,10 @@ def _apply_user_updates(
     """
     updated_fields = []
 
-    # Update username
     if update_request.username is not None and update_request.username != user.username:
         user.username = update_request.username
         updated_fields.append("username")
 
-    # Update passwords from encrypted dict
     if "abs_password" in encrypted_passwords:
         user.abs_password = encrypted_passwords["abs_password"]
         updated_fields.append("abs_password")
@@ -267,7 +254,6 @@ def _apply_user_updates(
         user.bookwyrm_password = encrypted_passwords["bookwyrm_password"]
         updated_fields.append("bookwyrm_password")
 
-    # Update BookWyrm username
     if (
         update_request.bookwyrm_username is not None
         and update_request.bookwyrm_username != user.bookwyrm_username
@@ -275,7 +261,6 @@ def _apply_user_updates(
         user.bookwyrm_username = update_request.bookwyrm_username
         updated_fields.append("bookwyrm_username")
 
-    # Update is_active status
     if (
         update_request.is_active is not None
         and update_request.is_active != user.is_active
@@ -294,7 +279,7 @@ async def update_user(
     update_request: UserUpdateRequest,
     request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(get_db)],
-    current_user: User = Depends(get_current_user),
+    authorized_user: User = require_user_access(),
 ) -> UserResponse:
     """
     Update an existing user.
@@ -332,19 +317,10 @@ async def update_user(
             "updated_at": "2026-02-10T12:05:00Z"
         }
     """
-    # Authorization: Users can only update their own data
-    check_user_authorization(current_user, user_id, "update user")
-
-    # Retrieve user
     user = await get_user_or_404(session, user_id)
-
-    # Encrypt password updates
     encrypted_passwords = _encrypt_password_updates(update_request)
-
-    # Apply updates to user object
     updated_fields = _apply_user_updates(user, update_request, encrypted_passwords)
 
-    # Commit changes with IntegrityError handling
     try:
         user = await commit_and_refresh(session, user)
     except IntegrityError as e:
@@ -357,7 +333,6 @@ async def update_user(
             detail=f"Username '{update_request.username}' already exists",
         ) from e
 
-    # Log results
     if updated_fields:
         logger.info(
             f"Updated user {user.username} (ID: {user.id}) - "
@@ -376,7 +351,7 @@ async def delete_user(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(get_db)],
-    current_user: User = Depends(get_current_user),
+    authorized_user: User = require_user_access(),
 ) -> None:
     """
     Delete a user account.
@@ -404,13 +379,8 @@ async def delete_user(
             "detail": "User with ID 999 not found"
         }
     """
-    # Authorization: Users can only delete their own account
-    check_user_authorization(current_user, user_id, "delete user")
-
-    # Retrieve user
     user = await get_user_or_404(session, user_id)
 
-    # Delete user (cascades to related records)
     username = user.username
     await session.delete(user)
     await session.commit()

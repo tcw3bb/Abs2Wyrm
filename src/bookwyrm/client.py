@@ -6,7 +6,7 @@ using BookWyrm's form-based API with session authentication.
 """
 
 import logging
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
 import aiohttp
 
@@ -19,6 +19,9 @@ from src.constants import (
 )
 from src.utils.rate_limiter import RateLimiter
 from src.utils.retry import retry_async
+
+if TYPE_CHECKING:
+    from src.database.models import User
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +49,67 @@ class BookWyrmClient:
             name="BookWyrmClient",
         )
 
+    @classmethod
+    def from_user(cls, user: "User", bookwyrm_domain: str) -> "BookWyrmClient":
+        """
+        Create a BookWyrmClient from a User instance.
+
+        Args:
+            user: User instance with BookWyrm credentials.
+            bookwyrm_domain: Domain of the BookWyrm instance (e.g., bookwyrm.social).
+
+        Returns:
+            Configured BookWyrmClient instance with authenticated session.
+
+        Raises:
+            ValueError: If user is missing required BookWyrm credentials.
+            EncryptionError: If password decryption fails.
+
+        Example:
+            >>> from src.config import get_settings
+            >>> settings = get_settings()
+            >>> client = BookWyrmClient.from_user(user, settings.bookwyrm_domain)
+        """
+        from src.database.encryption import EncryptionError, decrypt_password
+
+        try:
+            # Validate credentials exist
+            if not user.bookwyrm_username or not user.bookwyrm_password:
+                raise ValueError(
+                    f"User {user.id} ({user.username}) has incomplete BookWyrm credentials"
+                )
+
+            # Decrypt password
+            bookwyrm_password = decrypt_password(bytes(user.bookwyrm_password))
+            bookwyrm_username = str(user.bookwyrm_username)
+
+            # Create session
+            bookwyrm_session = BookWyrmSession(
+                domain=bookwyrm_domain,
+                username=bookwyrm_username,
+                password=bookwyrm_password,
+            )
+
+            # Create and return client
+            client = cls(session=bookwyrm_session)
+
+            logger.debug(f"Created BookWyrmClient for user {user.id} ({user.username})")
+            return client
+
+        except EncryptionError as e:
+            logger.error(
+                f"Failed to decrypt BookWyrm credentials for user {user.id} "
+                f"({user.username}): {e}"
+            )
+            raise
+        except Exception as e:
+            logger.error(
+                f"Failed to create BookWyrmClient for user {user.id} "
+                f"({user.username}): {e}",
+                exc_info=True,
+            )
+            raise
+
     async def search_book(
         self,
         title: str,
@@ -65,7 +129,6 @@ class BookWyrmClient:
             SessionExpiredError: If session expires during request.
             RateLimitError: If rate limit exceeded.
         """
-        # Build search query
         query = title
         if author:
             query = f"{title} {author}"
@@ -125,7 +188,6 @@ class BookWyrmClient:
                 await self._handle_response_errors(response)
                 data = await response.json()
 
-                # ISBN endpoint returns array with single result
                 if isinstance(data, list):
                     if not data:
                         logger.warning(f"Empty result for ISBN: {isbn}")

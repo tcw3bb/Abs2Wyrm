@@ -9,7 +9,7 @@ and event callbacks.
 import asyncio
 import logging
 from datetime import datetime
-from typing import Any, Callable, Optional
+from typing import TYPE_CHECKING, Any, Callable, Optional
 
 import aiohttp
 import socketio  # type: ignore
@@ -20,6 +20,9 @@ from src.audiobookshelf.exceptions import (
     WebSocketError,
 )
 from src.audiobookshelf.models import LibraryMetadata, ProgressUpdate
+
+if TYPE_CHECKING:
+    from src.database.models import User
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +61,9 @@ class AudiobookshelfClient:
 
         # Validate authentication credentials
         if not api_key and not (username and password):
-            raise ValueError("Either api_key or both username and password must be provided")
+            raise ValueError(
+                "Either api_key or both username and password must be provided"
+            )
 
         # Authentication
         self._token: Optional[str] = None
@@ -80,6 +85,74 @@ class AudiobookshelfClient:
 
         # HTTP session for REST API calls
         self._http_session: Optional[aiohttp.ClientSession] = None
+
+    @classmethod
+    def from_user(
+        cls, user: "User", abs_url: str, max_reconnect_attempts: int = 10
+    ) -> "AudiobookshelfClient":
+        """
+        Create an AudiobookshelfClient from a User instance.
+
+        Args:
+            user: User instance with ABS credentials.
+            abs_url: Base URL of the Audiobookshelf server.
+            max_reconnect_attempts: Maximum WebSocket reconnection attempts.
+
+        Returns:
+            Configured AudiobookshelfClient instance.
+
+        Raises:
+            ValueError: If user is missing required ABS credentials.
+            EncryptionError: If password decryption fails.
+
+        Example:
+            >>> from src.config import get_settings
+            >>> settings = get_settings()
+            >>> client = AudiobookshelfClient.from_user(user, settings.abs_url)
+        """
+        from src.database.encryption import EncryptionError, decrypt_password
+
+        try:
+            # Determine authentication method
+            password: Optional[str] = None
+            api_key: Optional[str] = None
+            username: str = str(user.username)
+
+            if user.abs_password is not None:
+                password = decrypt_password(bytes(user.abs_password))
+            elif user.abs_api_key is not None:
+                api_key = decrypt_password(bytes(user.abs_api_key))
+            else:
+                raise ValueError(
+                    f"User {user.id} ({username}) has no ABS password or API key"
+                )
+
+            # Create and return client
+            client = cls(
+                base_url=abs_url,
+                username=username if password else None,
+                password=password,
+                api_key=api_key,
+                max_reconnect_attempts=max_reconnect_attempts,
+            )
+
+            logger.debug(
+                f"Created AudiobookshelfClient for user {user.id} ({username})"
+            )
+            return client
+
+        except EncryptionError as e:
+            logger.error(
+                f"Failed to decrypt credentials for user {user.id} ({user.username}): {e}"
+            )
+            raise
+        except Exception as e:
+            logger.error(
+                f"Failed to create AudiobookshelfClient for user {user.id} "
+                f"({user.username}): {e}",
+                exc_info=True,
+            )
+            raise
 
     async def _get_http_session(self) -> aiohttp.ClientSession:
         """Get or create HTTP session for REST API calls."""
@@ -154,20 +227,22 @@ class AudiobookshelfClient:
         self._sio.on("connect", self._on_connect)
         self._sio.on("disconnect", self._on_disconnect)
         self._sio.on("connect_error", self._on_connect_error)
-        
+
         # Register handlers for known Audiobookshelf events
         self._sio.on("user_media_progress_updated", self._on_progress_update)
-        self._sio.on("user_item_progress_updated", self._on_progress_update)  # Alternative event name
+        self._sio.on(
+            "user_item_progress_updated", self._on_progress_update
+        )  # Alternative event name
         self._sio.on("item_updated", self._on_any_event)
         self._sio.on("current_user_token_update", self._on_any_event)
-        
+
         # Catch-all event handler (python-socketio uses '*' for namespace, not event wildcard)
         # We need to register a default handler for unhandled events
         @self._sio.event
         async def message(data):
             logger.info(f"Received unhandled 'message' event: {data}")
-        
-        @self._sio.event  
+
+        @self._sio.event
         async def __any__(event, *args):
             """Catch-all for any unregistered event"""
             logger.info(f"Received unregistered event '{event}': {args}")
@@ -216,11 +291,11 @@ class AudiobookshelfClient:
     async def _on_any_event(self, event: str, *args: Any) -> None:
         """
         Catch-all event handler to log all received events.
-        
+
         This helps debug what events Audiobookshelf is actually sending.
         """
         logger.info(f"Received Socket.IO event: {event}, args: {args}")
-    
+
     async def _on_connect(self) -> None:
         """Handle successful connection to WebSocket server."""
         self._reconnect_attempts = 0
@@ -249,9 +324,9 @@ class AudiobookshelfClient:
             logger.debug(f"Progress update: {progress_update}")
 
             # Track last activity for pause detection
-            self.last_activity[
-                progress_update.library_item_id
-            ] = progress_update.timestamp
+            self.last_activity[progress_update.library_item_id] = (
+                progress_update.timestamp
+            )
 
             # Call all registered callbacks
             for callback in self._progress_callbacks:

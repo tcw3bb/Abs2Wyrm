@@ -158,28 +158,25 @@ class ProgressSyncer:
         """
         start_time = time.time()
         try:
-            # Extract book ID
             abs_book_id = abs_book.get("id")
             if not abs_book_id:
                 logger.error("Book ID missing from abs_book")
                 return False
 
-            # 1. Convert progress to percentage (0.0-1.0 for pause detection, 0-100 for BookWyrm)
             progress_fraction = self.progress_converter.time_to_percentage(
                 current_time, duration
             )
-            progress_percent = progress_fraction * 100.0  # For BookWyrm API
+            progress_percent = progress_fraction * 100.0
 
             logger.info(
                 f"Syncing progress for user {user_id}, book {abs_book_id}: "
                 f"{progress_percent:.1f}% (finished: {is_finished})"
             )
 
-            # 2. Check if we should sync (pause detection expects 0.0-1.0)
             should_sync, reason = self.pause_detector.should_sync(
                 user_id=user_id,
                 book_id=abs_book_id,
-                current_progress=progress_fraction,  # ✅ Pass fraction, not percentage
+                current_progress=progress_fraction,
                 is_finished=is_finished,
             )
 
@@ -189,11 +186,9 @@ class ProgressSyncer:
 
             logger.info(f"Sync triggered for {abs_book_id}: {reason}")
 
-            # Convert timestamps to date strings for BookWyrm (do this early for mapping creation)
             start_date = timestamp_ms_to_date(started_at)
             finish_date = timestamp_ms_to_date(finished_at)
 
-            # 3. Get or create book mapping (pass start_date for adding to shelf)
             mapping = await self.mapping_manager.get_or_create_mapping(
                 user_id, abs_book, start_date=start_date
             )
@@ -205,17 +200,14 @@ class ProgressSyncer:
                 )
                 return False
 
-            # 4. Check idempotency (avoid duplicate syncs - uses 0.0-1.0 scale)
             if await self.sync_state_manager.is_duplicate_sync(
                 user_id, abs_book_id, progress_fraction
             ):
                 logger.debug(f"Skipping duplicate sync for {abs_book_id}")
                 return False
 
-            # 5. Sync to BookWyrm (expects 0-100)
             bookwyrm_book_id = int(mapping.bookwyrm_book_id)
 
-            # Ensure circuit breaker exists for this user
             self._get_circuit_breaker(user_id)
 
             if is_finished:
@@ -239,7 +231,6 @@ class ProgressSyncer:
                 logger.error(f"Failed to sync progress to BookWyrm for {abs_book_id}")
                 return False
 
-            # 6. Update sync state in database (stores 0.0-1.0 scale)
             await self.sync_state_manager.update_sync_state(
                 user_id, abs_book_id, progress_fraction
             )
@@ -248,17 +239,14 @@ class ProgressSyncer:
                 f"Successfully synced {abs_book_id} to BookWyrm book {bookwyrm_book_id}"
             )
 
-            # Track successful sync
             MetricsInstrumentor.track_sync_attempt(user_id, success=True)
             return True
 
         except Exception as e:
             logger.error(f"Error syncing progress for {abs_book.get('id')}: {e}")
 
-            # Track failed sync
             MetricsInstrumentor.track_sync_attempt(user_id, success=False)
             return False
         finally:
-            # Record sync duration
             duration_seconds = time.time() - start_time
             MetricsInstrumentor.observe_sync_duration(user_id, duration_seconds)

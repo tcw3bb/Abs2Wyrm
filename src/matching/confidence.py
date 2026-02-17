@@ -129,11 +129,9 @@ def get_action_for_confidence(score: float) -> str:
         >>> get_action_for_confidence(0.50)
         'skip'
     """
-    level = get_confidence_level(score)
-
-    if level in (ConfidenceLevel.VERY_HIGH, ConfidenceLevel.HIGH):
+    if score >= 0.90:
         return "auto_add"
-    elif level == ConfidenceLevel.MEDIUM:
+    elif score >= 0.80:
         return "suggest"
     else:
         return "skip"
@@ -166,38 +164,61 @@ def calculate_confidence(
     author_score = match_scores.get("author", 0.0)
     isbn_match = match_scores.get("isbn", 0.0)
 
-    # Calculate base score (weighted average: 60% title, 40% author)
+    # Calculate weighted average (60% title, 40% author)
     base_score = (title_score * 0.6) + (author_score * 0.4)
 
-    # ISBN match provides high confidence boost
-    if isbn_match > 0.5:  # ISBN matched
-        # ISBN is very strong signal - boost to near certainty
-        base_score = max(base_score, 0.95)
-        # Cap at 0.99 (never 100% certain due to possible ISBN reuse)
-        base_score = min(base_score + 0.04, 0.99)
+    # ISBN match provides high confidence boost (capped at 0.99)
+    if isbn_match > 0.5:
+        base_score = min(max(base_score, 0.95) + 0.04, 0.99)
 
-    # Round to 3 decimal places
     final_score = round(base_score, 3)
-
-    # Determine level and action
-    level = get_confidence_level(final_score)
-    action = get_action_for_confidence(final_score)
-
-    # Merge details
-    all_details = {
-        "title_score": title_score,
-        "author_score": author_score,
-        "isbn_match": isbn_match > 0.5,
-    }
-    if details:
-        all_details.update(details)
 
     return ConfidenceScore(
         score=final_score,
-        level=level,
+        level=get_confidence_level(final_score),
         strategy=strategy,
-        details=all_details,
-        action=action,
+        details={
+            "title_score": title_score,
+            "author_score": author_score,
+            "isbn_match": isbn_match > 0.5,
+            **(details or {}),
+        },
+        action=get_action_for_confidence(final_score),
+    )
+
+
+def _create_exact_match_confidence(
+    score: float,
+    strategy: str,
+    identifier_key: str,
+    identifier_value: str,
+    book_id: int,
+) -> ConfidenceScore:
+    """
+    Create confidence score for exact identifier match.
+
+    Internal factory function for creating high-confidence exact matches.
+
+    Args:
+        score: Confidence score (0.0-1.0).
+        strategy: Matching strategy name (e.g., "isbn_exact").
+        identifier_key: Identifier type key (e.g., "isbn", "asin").
+        identifier_value: Identifier value.
+        book_id: BookWyrm book ID.
+
+    Returns:
+        ConfidenceScore with VERY_HIGH level.
+    """
+    return ConfidenceScore(
+        score=score,
+        level=ConfidenceLevel.VERY_HIGH,
+        strategy=strategy,
+        details={
+            identifier_key: identifier_value,
+            "book_id": book_id,
+            "match_type": "exact",
+        },
+        action="auto_add",
     )
 
 
@@ -221,13 +242,7 @@ def create_isbn_confidence(isbn: str, book_id: int) -> ConfidenceScore:
         >>> conf.should_auto_add()
         True
     """
-    return ConfidenceScore(
-        score=0.99,
-        level=ConfidenceLevel.VERY_HIGH,
-        strategy="isbn_exact",
-        details={"isbn": isbn, "book_id": book_id, "match_type": "exact"},
-        action="auto_add",
-    )
+    return _create_exact_match_confidence(0.99, "isbn_exact", "isbn", isbn, book_id)
 
 
 def create_asin_confidence(asin: str, book_id: int) -> ConfidenceScore:
@@ -250,13 +265,7 @@ def create_asin_confidence(asin: str, book_id: int) -> ConfidenceScore:
         >>> conf.should_auto_add()
         True
     """
-    return ConfidenceScore(
-        score=0.98,
-        level=ConfidenceLevel.VERY_HIGH,
-        strategy="asin_exact",
-        details={"asin": asin, "book_id": book_id, "match_type": "exact"},
-        action="auto_add",
-    )
+    return _create_exact_match_confidence(0.98, "asin_exact", "asin", asin, book_id)
 
 
 def create_openlibrary_confidence(openlibrary_id: str, book_id: int) -> ConfidenceScore:
@@ -281,12 +290,8 @@ def create_openlibrary_confidence(openlibrary_id: str, book_id: int) -> Confiden
         >>> conf.should_auto_add()
         True
     """
-    return ConfidenceScore(
-        score=0.97,
-        level=ConfidenceLevel.VERY_HIGH,
-        strategy="openlibrary_exact",
-        details={"openlibrary_id": openlibrary_id, "book_id": book_id, "match_type": "exact"},
-        action="auto_add",
+    return _create_exact_match_confidence(
+        0.97, "openlibrary_exact", "openlibrary_id", openlibrary_id, book_id
     )
 
 
@@ -310,8 +315,8 @@ def create_fuzzy_confidence(
         >>> conf.should_auto_add()
         True
     """
-    scores = {"title": title_score, "author": author_score, "isbn": 0.0}
-
-    details = {"book_id": book_id, "book_title": book_title, "match_type": "fuzzy"}
-
-    return calculate_confidence(scores, "fuzzy_title_author", details)
+    return calculate_confidence(
+        {"title": title_score, "author": author_score, "isbn": 0.0},
+        "fuzzy_title_author",
+        {"book_id": book_id, "book_title": book_title, "match_type": "fuzzy"},
+    )

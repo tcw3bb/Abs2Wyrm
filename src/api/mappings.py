@@ -8,8 +8,7 @@ from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.helpers import check_user_authorization, get_user_or_404, handle_db_errors
-from src.auth.dependencies import get_current_user
+from src.api.helpers import get_user_or_404, handle_db_errors, require_user_access
 from src.database.helpers import commit_and_refresh
 from src.database.models import BookMapping, User
 from src.database.session import get_db
@@ -35,7 +34,7 @@ async def list_mappings(
     skip: int = 0,
     limit: int = 100,
     session: Annotated[AsyncSession, Depends(get_db)] = None,
-    current_user: User = Depends(get_current_user),
+    authorized_user: User = require_user_access(),
 ) -> MappingListResponse:
     """
     List all book mappings for a user.
@@ -72,13 +71,8 @@ async def list_mappings(
             "total": 1
         }
     """
-    # Authorization: Users can only access their own mappings
-    check_user_authorization(current_user, user_id, "list mappings")
-
-    # Verify user exists
     await get_user_or_404(session, user_id)
 
-    # Query mappings for user with pagination
     result = await session.execute(
         select(BookMapping)
         .filter_by(user_id=user_id)
@@ -88,7 +82,6 @@ async def list_mappings(
     )
     mappings = result.scalars().all()
 
-    # Count total mappings for user
     count_result = await session.execute(
         select(func.count(BookMapping.id)).filter_by(user_id=user_id)
     )
@@ -109,7 +102,7 @@ async def create_mapping(
     mapping: MappingCreate,
     request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(get_db)] = None,
-    current_user: User = Depends(get_current_user),
+    authorized_user: User = require_user_access(),
 ) -> MappingResponse:
     """
     Create manual book mapping.
@@ -147,13 +140,8 @@ async def create_mapping(
             "created_at": "2026-02-10T12:00:00Z"
         }
     """
-    # Authorization: Users can only create their own mappings
-    check_user_authorization(current_user, user_id, "create mapping")
-
-    # Verify user exists
     await get_user_or_404(session, user_id)
 
-    # Check for duplicate mapping
     existing = await session.execute(
         select(BookMapping).filter_by(
             user_id=user_id,
@@ -173,7 +161,6 @@ async def create_mapping(
             ),
         )
 
-    # Create BookMapping object
     new_mapping = BookMapping(
         user_id=user_id,
         abs_library_item_id=mapping.abs_library_item_id,
@@ -182,7 +169,6 @@ async def create_mapping(
         is_manual=mapping.is_manual,
     )
 
-    # Add to DB, commit, refresh with IntegrityError handling
     try:
         session.add(new_mapping)
         new_mapping = await commit_and_refresh(session, new_mapping)
@@ -210,7 +196,7 @@ async def update_mapping(
     mapping: MappingUpdate,
     request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(get_db)] = None,
-    current_user: User = Depends(get_current_user),
+    authorized_user: User = require_user_access(),
 ) -> MappingResponse:
     """
     Update existing mapping.
@@ -245,10 +231,6 @@ async def update_mapping(
             "created_at": "2026-02-10T12:00:00Z"
         }
     """
-    # Authorization: Users can only update their own mappings
-    check_user_authorization(current_user, user_id, "update mapping")
-
-    # Query mapping by id and user_id
     result = await session.execute(
         select(BookMapping).filter_by(id=mapping_id, user_id=user_id)
     )
@@ -264,10 +246,8 @@ async def update_mapping(
             detail=f"Mapping with ID {mapping_id} not found",
         )
 
-    # Track updated fields
     updated_fields = []
 
-    # Update only provided fields
     if mapping.confidence_score is not None:
         existing_mapping.confidence_score = mapping.confidence_score
         updated_fields.append("confidence_score")
@@ -276,7 +256,6 @@ async def update_mapping(
         existing_mapping.is_manual = mapping.is_manual
         updated_fields.append("is_manual")
 
-    # Commit and refresh
     existing_mapping = await commit_and_refresh(session, existing_mapping)
 
     if updated_fields:
@@ -298,7 +277,7 @@ async def delete_mapping(
     mapping_id: Annotated[int, Path(gt=0, le=2147483647, description="Mapping ID")],
     request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(get_db)] = None,
-    current_user: User = Depends(get_current_user),
+    authorized_user: User = require_user_access(),
 ) -> None:
     """
     Delete mapping.
@@ -322,10 +301,6 @@ async def delete_mapping(
             "detail": "Mapping with ID 999 not found"
         }
     """
-    # Authorization: Users can only delete their own mappings
-    check_user_authorization(current_user, user_id, "delete mapping")
-
-    # Query mapping by id and user_id
     result = await session.execute(
         select(BookMapping).filter_by(id=mapping_id, user_id=user_id)
     )
@@ -341,7 +316,6 @@ async def delete_mapping(
             detail=f"Mapping with ID {mapping_id} not found",
         )
 
-    # Delete mapping
     await session.delete(existing_mapping)
     await session.commit()
 

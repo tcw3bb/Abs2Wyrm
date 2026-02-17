@@ -1,29 +1,29 @@
 """
-Client factory module for creating authenticated API clients.
+Client module for Audiobookshelf and BookWyrm API clients.
 
-This module provides factory functions to create Audiobookshelf and BookWyrm
-client instances from User models, handling credential decryption and proper
-initialization automatically.
+This module provides direct access to client classes with convenient
+class methods for creating instances from User models.
 
-Functions:
-    create_abs_client: Create an AudiobookshelfClient instance.
-    create_bookwyrm_client: Create a BookWyrmClient instance.
+Classes:
+    AudiobookshelfClient: Client for Audiobookshelf API and WebSocket.
+    BookWyrmClient: Client for BookWyrm API.
 
 Example:
-    >>> from src.clients import create_abs_client, create_bookwyrm_client
+    >>> from src.clients import AudiobookshelfClient, BookWyrmClient
     >>> from src.config import get_settings
     >>> from src.database.models import User
     >>>
     >>> settings = get_settings()
     >>> user = get_user_from_db()
     >>>
-    >>> abs_client = create_abs_client(user, settings.abs_url)
-    >>> bookwyrm_client = create_bookwyrm_client(user, settings.bookwyrm_domain)
+    >>> abs_client = AudiobookshelfClient.from_user(user, settings.abs_url)
+    >>> bookwyrm_client = BookWyrmClient.from_user(user, settings.bookwyrm_domain)
 """
 
-from src.clients.factory import create_abs_client, create_bookwyrm_client
+from src.audiobookshelf.client import AudiobookshelfClient
+from src.bookwyrm.client import BookWyrmClient
 
 __all__ = [
-    "create_abs_client",
-    "create_bookwyrm_client",
+    "AudiobookshelfClient",
+    "BookWyrmClient",
 ]

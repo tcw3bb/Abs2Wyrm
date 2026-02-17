@@ -8,13 +8,55 @@ to reduce code duplication across API modules.
 import logging
 from functools import wraps
 
-from fastapi import HTTPException, status
+from fastapi import Depends, HTTPException, Path, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.auth.dependencies import get_current_user
+from src.database.encryption import encrypt_password
 from src.database.models import User
 
 logger = logging.getLogger(__name__)
+
+
+def encrypt_user_passwords(
+    abs_password: str | None = None,
+    abs_api_key: str | None = None,
+    bookwyrm_password: str | None = None,
+) -> dict[str, bytes | None]:
+    """
+    Encrypt user password fields for storage.
+
+    Consolidates password encryption logic used in both user creation
+    and user updates. Accepts optional password/key fields and returns
+    encrypted versions for database storage.
+
+    Args:
+        abs_password: Audiobookshelf password (plain text).
+        abs_api_key: Audiobookshelf API key (plain text).
+        bookwyrm_password: BookWyrm password (plain text).
+
+    Returns:
+        Dictionary with encrypted values for each provided field.
+        Keys are database column names (abs_password, abs_api_key, bookwyrm_password).
+        Values are None for unprovided fields or encrypted bytes for provided fields.
+
+    Example:
+        >>> encrypted = encrypt_user_passwords(
+        ...     abs_password="secure_pass",
+        ...     bookwyrm_password="another_pass"
+        ... )
+        >>> encrypted['abs_password']  # bytes (encrypted)
+        >>> encrypted['abs_api_key']   # None (not provided)
+        >>> encrypted['bookwyrm_password']  # bytes (encrypted)
+    """
+    return {
+        "abs_password": encrypt_password(abs_password) if abs_password else None,
+        "abs_api_key": encrypt_password(abs_api_key) if abs_api_key else None,
+        "bookwyrm_password": (
+            encrypt_password(bookwyrm_password) if bookwyrm_password else None
+        ),
+    }
 
 
 def handle_db_errors(func):
@@ -134,3 +176,48 @@ def check_user_authorization(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Not authorized to {operation}",
         )
+
+
+def require_user_access() -> type[Depends]:
+    """
+    FastAPI dependency that ensures current user can only access their own resources.
+
+    This dependency automatically validates that the authenticated user's ID
+    matches the user_id path parameter. Use this instead of manual
+    check_user_authorization() calls for cleaner, more declarative code.
+
+    Returns:
+        FastAPI dependency that validates user authorization.
+
+    Raises:
+        HTTPException 403: If current user attempts to access another user's resources.
+
+    Example:
+        @router.get("/users/{user_id}/mappings")
+        async def list_mappings(
+            user_id: int,
+            authorized_user: User = Depends(require_user_access()),
+            db: AsyncSession = Depends(get_db),
+        ):
+            # authorized_user is guaranteed to match user_id
+            # No need for manual check_user_authorization() call
+            ...
+    """
+
+    def _check_authorization(
+        current_user: User = Depends(get_current_user),
+        user_id: int = Path(gt=0, le=2147483647, description="User ID"),
+    ) -> User:
+        """Validate user can access the resource."""
+        if current_user.id != user_id:
+            logger.warning(
+                f"Forbidden: User {current_user.id} attempted to access "
+                f"resources for user {user_id}"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Not authorized to access this resource",
+            )
+        return current_user
+
+    return Depends(_check_authorization)
