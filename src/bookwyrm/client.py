@@ -5,9 +5,7 @@ Handles book search, shelf management, and progress updates
 using BookWyrm's form-based API with session authentication.
 """
 
-import asyncio
 import logging
-import time
 from typing import Optional
 
 import aiohttp
@@ -19,63 +17,10 @@ from src.constants import (
     BOOKWYRM_RATE_LIMIT_CAPACITY,
     BOOKWYRM_RATE_LIMIT_REFILL_RATE,
 )
+from src.utils.rate_limiter import RateLimiter
 from src.utils.retry import retry_async
 
 logger = logging.getLogger(__name__)
-
-
-class RateLimiter:
-    """
-    Token bucket rate limiter.
-
-    Implements token bucket algorithm to limit request rate.
-    Tokens are refilled continuously based on refill rate.
-    """
-
-    def __init__(self, capacity: int, refill_rate: float):
-        """
-        Initialize rate limiter.
-
-        Args:
-            capacity: Maximum number of tokens (burst capacity).
-            refill_rate: Tokens refilled per second.
-        """
-        self.capacity = capacity
-        self.tokens = float(capacity)
-        self.refill_rate = refill_rate
-        self.last_refill = time.time()
-        self._lock = asyncio.Lock()
-
-    async def acquire(self) -> None:
-        """
-        Acquire a token, waiting if necessary.
-
-        Refills tokens based on elapsed time and waits if no tokens
-        are available.
-        """
-        async with self._lock:
-            now = time.time()
-            elapsed = now - self.last_refill
-
-            # Refill tokens based on elapsed time
-            self.tokens = min(self.capacity, self.tokens + elapsed * self.refill_rate)
-            self.last_refill = now
-
-            # Wait if no tokens available
-            if self.tokens < 1:
-                wait_time = (1 - self.tokens) / self.refill_rate
-                logger.debug(
-                    f"Rate limit reached, waiting {wait_time:.2f}s "
-                    f"(tokens: {self.tokens:.2f}/{self.capacity})"
-                )
-                await asyncio.sleep(wait_time)
-                self.tokens = 0
-                self.last_refill = time.time()
-            else:
-                self.tokens -= 1
-                logger.debug(
-                    f"Token acquired (remaining: {self.tokens:.2f}/" f"{self.capacity})"
-                )
 
 
 class BookWyrmClient:
@@ -98,6 +43,7 @@ class BookWyrmClient:
         self.rate_limiter = RateLimiter(
             capacity=BOOKWYRM_RATE_LIMIT_CAPACITY,
             refill_rate=BOOKWYRM_RATE_LIMIT_REFILL_RATE,
+            name="BookWyrmClient",
         )
 
     async def search_book(
@@ -262,7 +208,8 @@ class BookWyrmClient:
         Args:
             book_id: BookWyrm book ID.
             shelf_name: Shelf name (default: "reading").
-            start_date: Optional start date in YYYY-MM-DD format. Defaults to today if not provided.
+            start_date: Optional start date in YYYY-MM-DD format.
+                Defaults to today if not provided.
 
         Raises:
             SessionExpiredError: If session expires during request.
@@ -329,14 +276,14 @@ class BookWyrmClient:
         async def _update() -> None:
             # Get readthrough ID for this book
             readthrough_id = await self._get_readthrough_id(book_id)
-            
+
             if not readthrough_id:
                 logger.warning(
                     f"No readthrough found for book {book_id}. "
                     "Book must be added to shelf before updating progress."
                 )
                 raise ValueError(f"No readthrough found for book {book_id}")
-            
+
             await self.rate_limiter.acquire()
             await self.session.refresh_if_needed()
 
@@ -370,8 +317,12 @@ class BookWyrmClient:
                 logger.info(f"Progress update: status={response.status}")
                 logger.info(f"  URL: {url}")
                 logger.info(f"  Readthrough ID: {readthrough_id}")
-                logger.info(f"  Response body preview: {body[:500] if body else '(empty)'}")
-                logger.info(f"  Location header: {response.headers.get('Location', 'None')}")
+                logger.info(
+                    f"  Response body preview: {body[:500] if body else '(empty)'}"
+                )
+                logger.info(
+                    f"  Location header: {response.headers.get('Location', 'None')}"
+                )
                 await self._handle_response_errors(response)
                 logger.info(
                     f"Successfully updated book {book_id} "
@@ -391,8 +342,10 @@ class BookWyrmClient:
 
         Args:
             book_id: BookWyrm book ID.
-            finish_date: Optional finish date in YYYY-MM-DD format. Defaults to today if not provided.
-            start_date: Optional start date in YYYY-MM-DD format. Needed if book was never added to shelf.
+            finish_date: Optional finish date in YYYY-MM-DD format.
+                Defaults to today if not provided.
+            start_date: Optional start date in YYYY-MM-DD format.
+                Needed if book was never added to shelf.
 
         Raises:
             SessionExpiredError: If session expires during request.
@@ -441,42 +394,45 @@ class BookWyrmClient:
     async def _get_readthrough_id(self, book_id: int) -> Optional[int]:
         """
         Get the readthrough ID for a book on the user's reading shelf.
-        
+
         Args:
             book_id: BookWyrm book ID.
-            
+
         Returns:
             Readthrough ID if found, None otherwise.
         """
         logger.debug(f"Getting readthrough ID for book {book_id}")
-        
+
         try:
             await self.rate_limiter.acquire()
             await self.session.refresh_if_needed()
-            
+
             # Fetch book page to extract readthrough ID
             url = f"{self.session.base_url}/book/{book_id}"
-            
+
             async with self.session._session.get(url) as response:
                 if response.status != 200:
                     logger.warning(f"Failed to fetch book page: {response.status}")
                     return None
-                
+
                 html = await response.text()
-                
+
                 # Look for edit_readthrough modal ID in HTML
                 # Pattern: id="edit_readthrough_<readthrough_id>"
                 import re
+
                 match = re.search(r'id="edit_readthrough_(\d+)"', html)
-                
+
                 if match:
                     readthrough_id = int(match.group(1))
-                    logger.debug(f"Found readthrough ID {readthrough_id} for book {book_id}")
+                    logger.debug(
+                        f"Found readthrough ID {readthrough_id} for book {book_id}"
+                    )
                     return readthrough_id
                 else:
                     logger.debug(f"No readthrough found for book {book_id}")
                     return None
-        
+
         except Exception as e:
             logger.error(f"Error getting readthrough ID: {e}")
             return None
@@ -515,12 +471,139 @@ class BookWyrmClient:
 
         response.raise_for_status()
 
+    def _extract_book_id(self, data: dict) -> int | None:
+        """
+        Extract book ID from various data formats.
+
+        Args:
+            data: Book data from API response.
+
+        Returns:
+            Book ID if found, None otherwise.
+        """
+        # Try direct ID field first
+        if "id" in data:
+            return data["id"]
+
+        # Try extracting from key URL (e.g., "https://bookwyrm.social/book/12345")
+        key = data.get("key", "")
+        if key:
+            parts = key.rstrip("/").split("/")
+            if parts:
+                try:
+                    return int(parts[-1])
+                except ValueError:
+                    logger.warning(f"Could not extract book ID from key: {key}")
+
+        return None
+
+    def _extract_authors(self, data: dict) -> str:
+        """
+        Extract primary author name from various data formats.
+
+        Args:
+            data: Book data from API response.
+
+        Returns:
+            Primary author name, or "Unknown Author" if not found.
+        """
+        # Check for authors field (can be list, dict, or string)
+        authors = data.get("authors", [])
+        if authors:
+            if isinstance(authors, list) and len(authors) > 0:
+                author_obj = authors[0]
+                if isinstance(author_obj, dict):
+                    return author_obj.get("name", "Unknown Author")
+                else:
+                    return str(author_obj)
+            elif isinstance(authors, str):
+                return authors
+
+        # Check for author field (simple string format from array results)
+        author = data.get("author")
+        if author:
+            return author
+
+        return "Unknown Author"
+
+    def _extract_isbn(self, data: dict) -> str | None:
+        """
+        Extract ISBN from book data (prefers ISBN-13 over ISBN-10).
+
+        Args:
+            data: Book data from API response.
+
+        Returns:
+            ISBN if found, None otherwise.
+        """
+        return data.get("isbn_13") or data.get("isbn_10") or data.get("isbn")
+
+    def _extract_cover_url(self, data: dict) -> str | None:
+        """
+        Extract cover image URL from book data.
+
+        Args:
+            data: Book data from API response.
+
+        Returns:
+            Cover URL if found, None otherwise.
+        """
+        return data.get("cover") or data.get("cover_url")
+
+    def _parse_book_data(
+        self, data: dict, source: str = "details"
+    ) -> BookWyrmBook | None:
+        """
+        Parse BookWyrm book data into standardized format.
+
+        Handles multiple data formats from different API endpoints:
+        - Search results (array format with "key" URL)
+        - Search results (dict format with "results" array)
+        - Book details (full book object)
+        - ISBN lookup results
+
+        Args:
+            data: Raw book data from BookWyrm API.
+            source: Source type ("search", "details", "isbn") for logging context.
+
+        Returns:
+            BookWyrmBook object if parsing successful, None otherwise.
+        """
+        try:
+            # Extract book ID (required field)
+            book_id = self._extract_book_id(data)
+            if not book_id:
+                logger.warning(f"No book ID found in {source} data")
+                return None
+
+            # Extract required fields
+            title = data.get("title", "Unknown Title")
+            author = self._extract_authors(data)
+
+            # Extract optional fields
+            isbn = self._extract_isbn(data)
+            cover_url = self._extract_cover_url(data)
+            openlibrary_key = data.get("openlibrary_key")
+
+            return BookWyrmBook(
+                id=book_id,
+                title=title,
+                author=author,
+                cover_url=cover_url,
+                isbn=isbn,
+                openlibrary_key=openlibrary_key,
+            )
+
+        except Exception as e:
+            logger.warning(f"Failed to parse book from {source}: {e}")
+            return None
+
     def _parse_search_results(self, data: dict) -> list[BookWyrmBook]:
         """
         Parse search results from JSON response (dict format).
 
         Args:
-            data: JSON response data.
+            data: JSON response data with "results" key.
 
         Returns:
             List of BookWyrmBook objects.
@@ -529,12 +612,9 @@ class BookWyrmClient:
         results = data.get("results", [])
 
         for item in results:
-            try:
-                book = self._parse_book(item)
+            book = self._parse_book_data(item, source="search")
+            if book:
                 books.append(book)
-            except Exception as e:
-                logger.warning(f"Failed to parse search result: {e}")
-                continue
 
         return books
 
@@ -551,35 +631,9 @@ class BookWyrmClient:
         books = []
 
         for item in data:
-            try:
-                # Extract book ID from key URL (e.g., "https://bookwyrm.social/book/12345")
-                key = item.get("key", "")
-                book_id = None
-                if key:
-                    parts = key.rstrip("/").split("/")
-                    if parts:
-                        try:
-                            book_id = int(parts[-1])
-                        except ValueError:
-                            logger.warning(f"Could not extract book ID from key: {key}")
-                            continue
-
-                if not book_id:
-                    continue
-
-                # Create BookWyrmBook from search result
-                book = BookWyrmBook(
-                    id=book_id,
-                    title=item.get("title", "Unknown Title"),
-                    author=item.get("author", "Unknown Author"),
-                    cover_url=item.get("cover"),
-                    isbn=None,  # Search results don't include ISBN
-                )
+            book = self._parse_book_data(item, source="search")
+            if book:
                 books.append(book)
-
-            except Exception as e:
-                logger.warning(f"Failed to parse search result: {e}")
-                continue
 
         return books
 
@@ -596,30 +650,7 @@ class BookWyrmClient:
         Raises:
             ValueError: If required fields missing.
         """
-        # Extract author name (can be list of authors)
-        authors = data.get("authors", [])
-        author_name = "Unknown Author"
-        if authors:
-            if isinstance(authors, list) and len(authors) > 0:
-                author_obj = authors[0]
-                if isinstance(author_obj, dict):
-                    author_name = author_obj.get("name", "Unknown Author")
-                else:
-                    author_name = str(author_obj)
-            elif isinstance(authors, str):
-                author_name = authors
-
-        # Extract ISBN (prefer ISBN-13)
-        isbn = data.get("isbn_13") or data.get("isbn_10") or data.get("isbn")
-
-        # Extract OpenLibrary key
-        openlibrary_key = data.get("openlibrary_key")
-
-        return BookWyrmBook(
-            id=data["id"],
-            title=data["title"],
-            author=author_name,
-            cover_url=data.get("cover"),
-            isbn=isbn,
-            openlibrary_key=openlibrary_key,
-        )
+        book = self._parse_book_data(data, source="details")
+        if not book:
+            raise ValueError("Failed to parse book data: missing required fields")
+        return book

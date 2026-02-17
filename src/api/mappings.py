@@ -5,10 +5,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from sqlalchemy import select, func
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.helpers import check_user_authorization, get_user_or_404
+from src.api.helpers import check_user_authorization, get_user_or_404, handle_db_errors
 from src.auth.dependencies import get_current_user
 from src.database.helpers import commit_and_refresh
 from src.database.models import BookMapping, User
@@ -28,6 +28,7 @@ router = APIRouter(prefix="/api/users/{user_id}/mappings", tags=["mappings"])
 
 @router.get("", response_model=MappingListResponse)
 @limiter.limit("100/minute")  # Authenticated read limit
+@handle_db_errors
 async def list_mappings(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     request: Request,  # Required by limiter
@@ -74,54 +75,35 @@ async def list_mappings(
     # Authorization: Users can only access their own mappings
     check_user_authorization(current_user, user_id, "list mappings")
 
-    try:
-        # Verify user exists
-        user = await get_user_or_404(session, user_id)
+    # Verify user exists
+    await get_user_or_404(session, user_id)
 
-        # Query mappings for user with pagination
-        result = await session.execute(
-            select(BookMapping)
-            .filter_by(user_id=user_id)
-            .order_by(BookMapping.id)
-            .offset(skip)
-            .limit(limit)
-        )
-        mappings = result.scalars().all()
+    # Query mappings for user with pagination
+    result = await session.execute(
+        select(BookMapping)
+        .filter_by(user_id=user_id)
+        .order_by(BookMapping.id)
+        .offset(skip)
+        .limit(limit)
+    )
+    mappings = result.scalars().all()
 
-        # Count total mappings for user
-        count_result = await session.execute(
-            select(func.count(BookMapping.id)).filter_by(user_id=user_id)
-        )
-        total = count_result.scalar_one()
+    # Count total mappings for user
+    count_result = await session.execute(
+        select(func.count(BookMapping.id)).filter_by(user_id=user_id)
+    )
+    total = count_result.scalar_one()
 
-        logger.debug(
-            f"Listed {len(mappings)} mappings for user {user_id} (total: {total})"
-        )
-        return MappingListResponse(
-            mappings=[MappingResponse.model_validate(m) for m in mappings],
-            total=total,
-        )
-
-    except HTTPException:
-        raise
-    except SQLAlchemyError as e:
-        logger.error(f"Database error listing mappings for user {user_id}: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to retrieve mappings",
-        ) from e
-    except Exception as e:
-        logger.error(
-            f"Unexpected error listing mappings for user {user_id}: {e}", exc_info=True
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Internal server error",
-        ) from e
+    logger.debug(f"Listed {len(mappings)} mappings for user {user_id} (total: {total})")
+    return MappingListResponse(
+        mappings=[MappingResponse.model_validate(m) for m in mappings],
+        total=total,
+    )
 
 
 @router.post("", response_model=MappingResponse, status_code=status.HTTP_201_CREATED)
 @limiter.limit("60/minute")  # Authenticated write limit
+@handle_db_errors
 async def create_mapping(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     mapping: MappingCreate,
@@ -168,51 +150,42 @@ async def create_mapping(
     # Authorization: Users can only create their own mappings
     check_user_authorization(current_user, user_id, "create mapping")
 
-    try:
-        # Verify user exists
-        user = await get_user_or_404(session, user_id)
+    # Verify user exists
+    await get_user_or_404(session, user_id)
 
-        # Check for duplicate mapping
-        existing = await session.execute(
-            select(BookMapping).filter_by(
-                user_id=user_id,
-                abs_library_item_id=mapping.abs_library_item_id,
-            )
-        )
-        if existing.scalar_one_or_none() is not None:
-            logger.warning(
-                f"Duplicate mapping for user {user_id}, "
-                f"abs_item={mapping.abs_library_item_id}"
-            )
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=(
-                    f"Mapping for library item '{mapping.abs_library_item_id}' "
-                    "already exists"
-                ),
-            )
-
-        # Create BookMapping object
-        new_mapping = BookMapping(
+    # Check for duplicate mapping
+    existing = await session.execute(
+        select(BookMapping).filter_by(
             user_id=user_id,
             abs_library_item_id=mapping.abs_library_item_id,
-            bookwyrm_book_id=mapping.bookwyrm_book_id,
-            confidence_score=mapping.confidence_score,
-            is_manual=mapping.is_manual,
+        )
+    )
+    if existing.scalar_one_or_none() is not None:
+        logger.warning(
+            f"Duplicate mapping for user {user_id}, "
+            f"abs_item={mapping.abs_library_item_id}"
+        )
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Mapping for library item '{mapping.abs_library_item_id}' "
+                "already exists"
+            ),
         )
 
-        # Add to DB, commit, refresh
+    # Create BookMapping object
+    new_mapping = BookMapping(
+        user_id=user_id,
+        abs_library_item_id=mapping.abs_library_item_id,
+        bookwyrm_book_id=mapping.bookwyrm_book_id,
+        confidence_score=mapping.confidence_score,
+        is_manual=mapping.is_manual,
+    )
+
+    # Add to DB, commit, refresh with IntegrityError handling
+    try:
         session.add(new_mapping)
         new_mapping = await commit_and_refresh(session, new_mapping)
-
-        logger.info(
-            f"Created mapping: user={user_id}, abs_item={mapping.abs_library_item_id}, "
-            f"bw_book={mapping.bookwyrm_book_id}"
-        )
-        return MappingResponse.model_validate(new_mapping)
-
-    except HTTPException:
-        raise
     except IntegrityError as e:
         await session.rollback()
         logger.warning(f"Integrity error creating mapping for user {user_id}: {e}")
@@ -220,26 +193,17 @@ async def create_mapping(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Mapping already exists or invalid user ID",
         ) from e
-    except SQLAlchemyError as e:
-        await session.rollback()
-        logger.error(f"Database error creating mapping for user {user_id}: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create mapping",
-        ) from e
-    except Exception as e:
-        await session.rollback()
-        logger.error(
-            f"Unexpected error creating mapping for user {user_id}: {e}", exc_info=True
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Internal server error",
-        ) from e
+
+    logger.info(
+        f"Created mapping: user={user_id}, abs_item={mapping.abs_library_item_id}, "
+        f"bw_book={mapping.bookwyrm_book_id}"
+    )
+    return MappingResponse.model_validate(new_mapping)
 
 
 @router.patch("/{mapping_id}", response_model=MappingResponse)
 @limiter.limit("60/minute")  # Authenticated write limit
+@handle_db_errors
 async def update_mapping(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     mapping_id: Annotated[int, Path(gt=0, le=2147483647, description="Mapping ID")],
@@ -284,70 +248,51 @@ async def update_mapping(
     # Authorization: Users can only update their own mappings
     check_user_authorization(current_user, user_id, "update mapping")
 
-    try:
-        # Query mapping by id and user_id
-        result = await session.execute(
-            select(BookMapping).filter_by(id=mapping_id, user_id=user_id)
-        )
-        existing_mapping = result.scalar_one_or_none()
+    # Query mapping by id and user_id
+    result = await session.execute(
+        select(BookMapping).filter_by(id=mapping_id, user_id=user_id)
+    )
+    existing_mapping = result.scalar_one_or_none()
 
-        if existing_mapping is None:
-            logger.warning(
-                f"Mapping not found or access denied: "
-                f"mapping_id={mapping_id}, user_id={user_id}"
-            )
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Mapping with ID {mapping_id} not found",
-            )
-
-        # Track updated fields
-        updated_fields = []
-
-        # Update only provided fields
-        if mapping.confidence_score is not None:
-            existing_mapping.confidence_score = mapping.confidence_score
-            updated_fields.append("confidence_score")
-
-        if mapping.is_manual is not None:
-            existing_mapping.is_manual = mapping.is_manual
-            updated_fields.append("is_manual")
-
-        # Commit and refresh
-        existing_mapping = await commit_and_refresh(session, existing_mapping)
-
-        if updated_fields:
-            logger.info(
-                f"Updated mapping {mapping_id} for user {user_id} - "
-                f"fields: {', '.join(updated_fields)}"
-            )
-        else:
-            logger.debug(f"No changes for mapping {mapping_id}")
-
-        return MappingResponse.model_validate(existing_mapping)
-
-    except HTTPException:
-        raise
-    except SQLAlchemyError as e:
-        await session.rollback()
-        logger.error(f"Database error updating mapping {mapping_id}: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to update mapping",
-        ) from e
-    except Exception as e:
-        await session.rollback()
-        logger.error(
-            f"Unexpected error updating mapping {mapping_id}: {e}", exc_info=True
+    if existing_mapping is None:
+        logger.warning(
+            f"Mapping not found or access denied: "
+            f"mapping_id={mapping_id}, user_id={user_id}"
         )
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Internal server error",
-        ) from e
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Mapping with ID {mapping_id} not found",
+        )
+
+    # Track updated fields
+    updated_fields = []
+
+    # Update only provided fields
+    if mapping.confidence_score is not None:
+        existing_mapping.confidence_score = mapping.confidence_score
+        updated_fields.append("confidence_score")
+
+    if mapping.is_manual is not None:
+        existing_mapping.is_manual = mapping.is_manual
+        updated_fields.append("is_manual")
+
+    # Commit and refresh
+    existing_mapping = await commit_and_refresh(session, existing_mapping)
+
+    if updated_fields:
+        logger.info(
+            f"Updated mapping {mapping_id} for user {user_id} - "
+            f"fields: {', '.join(updated_fields)}"
+        )
+    else:
+        logger.debug(f"No changes for mapping {mapping_id}")
+
+    return MappingResponse.model_validate(existing_mapping)
 
 
 @router.delete("/{mapping_id}", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit("60/minute")  # Authenticated write limit
+@handle_db_errors
 async def delete_mapping(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     mapping_id: Annotated[int, Path(gt=0, le=2147483647, description="Mapping ID")],
@@ -380,44 +325,24 @@ async def delete_mapping(
     # Authorization: Users can only delete their own mappings
     check_user_authorization(current_user, user_id, "delete mapping")
 
-    try:
-        # Query mapping by id and user_id
-        result = await session.execute(
-            select(BookMapping).filter_by(id=mapping_id, user_id=user_id)
-        )
-        existing_mapping = result.scalar_one_or_none()
+    # Query mapping by id and user_id
+    result = await session.execute(
+        select(BookMapping).filter_by(id=mapping_id, user_id=user_id)
+    )
+    existing_mapping = result.scalar_one_or_none()
 
-        if existing_mapping is None:
-            logger.warning(
-                f"Mapping not found or access denied: "
-                f"mapping_id={mapping_id}, user_id={user_id}"
-            )
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Mapping with ID {mapping_id} not found",
-            )
-
-        # Delete mapping
-        await session.delete(existing_mapping)
-        await session.commit()
-
-        logger.info(f"Deleted mapping {mapping_id} for user {user_id}")
-
-    except HTTPException:
-        raise
-    except SQLAlchemyError as e:
-        await session.rollback()
-        logger.error(f"Database error deleting mapping {mapping_id}: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to delete mapping",
-        ) from e
-    except Exception as e:
-        await session.rollback()
-        logger.error(
-            f"Unexpected error deleting mapping {mapping_id}: {e}", exc_info=True
+    if existing_mapping is None:
+        logger.warning(
+            f"Mapping not found or access denied: "
+            f"mapping_id={mapping_id}, user_id={user_id}"
         )
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Internal server error",
-        ) from e
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Mapping with ID {mapping_id} not found",
+        )
+
+    # Delete mapping
+    await session.delete(existing_mapping)
+    await session.commit()
+
+    logger.info(f"Deleted mapping {mapping_id} for user {user_id}")

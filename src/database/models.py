@@ -53,6 +53,9 @@ class User(Base):
     )
 
     # Session management
+    # DEPRECATED: These fields are no longer actively maintained as of session simplification.
+    # Session validity is now checked by testing endpoints directly rather than DB timestamps.
+    # These fields remain for backward compatibility and may be removed in a future migration.
     last_activity_at = Column(
         DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
     )

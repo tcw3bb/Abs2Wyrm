@@ -10,10 +10,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.api.helpers import check_user_authorization, get_user_or_404
+from src.api.helpers import check_user_authorization, get_user_or_404, handle_db_errors
 from src.auth.dependencies import get_current_user, require_scope
 from src.database.encryption import encrypt_password
 from src.database.helpers import commit_and_refresh
@@ -29,6 +29,7 @@ router = APIRouter(prefix="/api/users", tags=["users"])
 
 @router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
 @limiter.limit("5/hour")  # Strict limit for user registration
+@handle_db_errors
 async def create_user(
     request: Request,  # Required by limiter
     user_request: UserCreateRequest,
@@ -70,35 +71,31 @@ async def create_user(
             "updated_at": "2026-02-10T12:00:00Z"
         }
     """
+    # Encrypt passwords/API keys
+    encrypted_abs_password = None
+    encrypted_abs_api_key = None
+
+    if user_request.abs_password:
+        encrypted_abs_password = encrypt_password(user_request.abs_password)
+    if user_request.abs_api_key:
+        encrypted_abs_api_key = encrypt_password(user_request.abs_api_key)
+
+    encrypted_bw_password = encrypt_password(user_request.bookwyrm_password)
+
+    # Create user instance
+    user = User(
+        username=user_request.username,
+        abs_password=encrypted_abs_password,
+        abs_api_key=encrypted_abs_api_key,
+        bookwyrm_username=user_request.bookwyrm_username,
+        bookwyrm_password=encrypted_bw_password,
+        is_active=True,
+    )
+
+    # Add to database
     try:
-        # Encrypt passwords/API keys
-        encrypted_abs_password = None
-        encrypted_abs_api_key = None
-
-        if user_request.abs_password:
-            encrypted_abs_password = encrypt_password(user_request.abs_password)
-        if user_request.abs_api_key:
-            encrypted_abs_api_key = encrypt_password(user_request.abs_api_key)
-
-        encrypted_bw_password = encrypt_password(user_request.bookwyrm_password)
-
-        # Create user instance
-        user = User(
-            username=user_request.username,
-            abs_password=encrypted_abs_password,
-            abs_api_key=encrypted_abs_api_key,
-            bookwyrm_username=user_request.bookwyrm_username,
-            bookwyrm_password=encrypted_bw_password,
-            is_active=True,
-        )
-
-        # Add to database
         session.add(user)
         user = await commit_and_refresh(session, user)
-
-        logger.info(f"Created user: {user.username} (ID: {user.id})")
-        return UserResponse.model_validate(user)
-
     except IntegrityError as e:
         await session.rollback()
         logger.warning(
@@ -108,24 +105,14 @@ async def create_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Username '{user_request.username}' already exists",
         ) from e
-    except SQLAlchemyError as e:
-        await session.rollback()
-        logger.error(f"Database error creating user: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to create user",
-        ) from e
-    except Exception as e:
-        await session.rollback()
-        logger.error(f"Unexpected error creating user: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Internal server error",
-        ) from e
+
+    logger.info(f"Created user: {user.username} (ID: {user.id})")
+    return UserResponse.model_validate(user)
 
 
 @router.get("", response_model=list[UserResponse])
 @limiter.limit("30/minute")  # Admin operations limit
+@handle_db_errors
 async def list_users(
     request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(get_db)],
@@ -168,29 +155,16 @@ async def list_users(
             }
         ]
     """
-    try:
-        result = await session.execute(select(User).order_by(User.id))
-        users = result.scalars().all()
+    result = await session.execute(select(User).order_by(User.id))
+    users = result.scalars().all()
 
-        logger.debug(f"Listed {len(users)} users")
-        return [UserResponse.model_validate(user) for user in users]
-
-    except SQLAlchemyError as e:
-        logger.error(f"Database error listing users: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to retrieve users",
-        ) from e
-    except Exception as e:
-        logger.error(f"Unexpected error listing users: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Internal server error",
-        ) from e
+    logger.debug(f"Listed {len(users)} users")
+    return [UserResponse.model_validate(user) for user in users]
 
 
 @router.get("/{user_id}", response_model=UserResponse)
 @limiter.limit("100/minute")  # Authenticated read limit
+@handle_db_errors
 async def get_user(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     request: Request,  # Required by limiter
@@ -232,26 +206,10 @@ async def get_user(
     # Authorization: Users can only access their own data
     check_user_authorization(current_user, user_id, "view user details")
 
-    try:
-        user = await get_user_or_404(session, user_id)
+    user = await get_user_or_404(session, user_id)
 
-        logger.debug(f"Retrieved user: {user.username} (ID: {user.id})")
-        return UserResponse.model_validate(user)
-
-    except HTTPException:
-        raise
-    except SQLAlchemyError as e:
-        logger.error(f"Database error retrieving user {user_id}: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to retrieve user",
-        ) from e
-    except Exception as e:
-        logger.error(f"Unexpected error retrieving user {user_id}: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Internal server error",
-        ) from e
+    logger.debug(f"Retrieved user: {user.username} (ID: {user.id})")
+    return UserResponse.model_validate(user)
 
 
 def _encrypt_password_updates(
@@ -330,6 +288,7 @@ def _apply_user_updates(
 
 @router.put("/{user_id}", response_model=UserResponse)
 @limiter.limit("60/minute")  # Authenticated write limit
+@handle_db_errors
 async def update_user(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     update_request: UserUpdateRequest,
@@ -376,32 +335,18 @@ async def update_user(
     # Authorization: Users can only update their own data
     check_user_authorization(current_user, user_id, "update user")
 
+    # Retrieve user
+    user = await get_user_or_404(session, user_id)
+
+    # Encrypt password updates
+    encrypted_passwords = _encrypt_password_updates(update_request)
+
+    # Apply updates to user object
+    updated_fields = _apply_user_updates(user, update_request, encrypted_passwords)
+
+    # Commit changes with IntegrityError handling
     try:
-        # Retrieve user
-        user = await get_user_or_404(session, user_id)
-
-        # Encrypt password updates
-        encrypted_passwords = _encrypt_password_updates(update_request)
-
-        # Apply updates to user object
-        updated_fields = _apply_user_updates(user, update_request, encrypted_passwords)
-
-        # Commit changes
         user = await commit_and_refresh(session, user)
-
-        # Log results
-        if updated_fields:
-            logger.info(
-                f"Updated user {user.username} (ID: {user.id}) - "
-                f"fields: {', '.join(updated_fields)}"
-            )
-        else:
-            logger.debug(f"No changes for user {user.username} (ID: {user.id})")
-
-        return UserResponse.model_validate(user)
-
-    except HTTPException:
-        raise
     except IntegrityError as e:
         await session.rollback()
         logger.warning(
@@ -411,24 +356,22 @@ async def update_user(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Username '{update_request.username}' already exists",
         ) from e
-    except SQLAlchemyError as e:
-        await session.rollback()
-        logger.error(f"Database error updating user {user_id}: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to update user",
-        ) from e
-    except Exception as e:
-        await session.rollback()
-        logger.error(f"Unexpected error updating user {user_id}: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Internal server error",
-        ) from e
+
+    # Log results
+    if updated_fields:
+        logger.info(
+            f"Updated user {user.username} (ID: {user.id}) - "
+            f"fields: {', '.join(updated_fields)}"
+        )
+    else:
+        logger.debug(f"No changes for user {user.username} (ID: {user.id})")
+
+    return UserResponse.model_validate(user)
 
 
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit("60/minute")  # Authenticated write limit
+@handle_db_errors
 async def delete_user(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     request: Request,  # Required by limiter
@@ -464,30 +407,12 @@ async def delete_user(
     # Authorization: Users can only delete their own account
     check_user_authorization(current_user, user_id, "delete user")
 
-    try:
-        # Retrieve user
-        user = await get_user_or_404(session, user_id)
+    # Retrieve user
+    user = await get_user_or_404(session, user_id)
 
-        # Delete user (cascades to related records)
-        username = user.username
-        await session.delete(user)
-        await session.commit()
+    # Delete user (cascades to related records)
+    username = user.username
+    await session.delete(user)
+    await session.commit()
 
-        logger.info(f"Deleted user: {username} (ID: {user_id})")
-
-    except HTTPException:
-        raise
-    except SQLAlchemyError as e:
-        await session.rollback()
-        logger.error(f"Database error deleting user {user_id}: {e}")
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to delete user",
-        ) from e
-    except Exception as e:
-        await session.rollback()
-        logger.error(f"Unexpected error deleting user {user_id}: {e}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Internal server error",
-        ) from e
+    logger.info(f"Deleted user: {username} (ID: {user_id})")

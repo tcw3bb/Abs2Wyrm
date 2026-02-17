@@ -12,7 +12,7 @@ from aiohttp import ClientSession
 from sqlalchemy import select
 
 from src.bookwyrm.exceptions import AuthenticationError, CSRFError, SessionExpiredError
-from src.bookwyrm.session_manager import BookWyrmSession
+from src.bookwyrm.session import BookWyrmSession
 from src.database.encryption import encrypt_password, encrypt_session
 from src.database.models import User
 
@@ -337,67 +337,36 @@ class TestAuthenticationCheck:
         assert result is False
 
 
-class TestSessionRefresh:
-    """Test session refresh functionality."""
+class TestSessionValidation:
+    """Test simplified session validation functionality."""
 
     @pytest.mark.asyncio
-    async def test_refresh_session_success(self, session_manager):
-        """Test successful session refresh."""
+    async def test_ensure_session_with_valid_session(self, session_manager):
+        """Test ensure_session does not re-login if session is valid."""
         await session_manager._initialize_session()
 
-        mock_cookie = MagicMock()
-        mock_cookie.key = "csrftoken"
-        mock_cookie.value = "test-csrf-token"
+        # Mock is_session_valid to return True
+        session_manager.is_session_valid = AsyncMock(return_value=True)
+        session_manager.login = AsyncMock()
 
-        mock_get_response = MagicMock()
-        mock_get_response.status = 200
-        mock_get_response.__aenter__ = AsyncMock(return_value=mock_get_response)
-        mock_get_response.__aexit__ = AsyncMock(return_value=None)
+        await session_manager.ensure_session()
 
-        mock_post_response = MagicMock()
-        mock_post_response.status = 302
-        mock_post_response.__aenter__ = AsyncMock(return_value=mock_post_response)
-        mock_post_response.__aexit__ = AsyncMock(return_value=None)
-
-        with patch.object(
-            session_manager._session, "get", return_value=mock_get_response
-        ):
-            with patch.object(
-                session_manager._session, "post", return_value=mock_post_response
-            ):
-                with patch.object(
-                    type(session_manager._session.cookie_jar), "__iter__",
-                    return_value=iter([mock_cookie])
-                ):
-                    await session_manager.refresh_session()
-                    assert session_manager._authenticated is True
+        # Should not call login
+        session_manager.login.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_refresh_session_failure(self, session_manager):
-        """Test session refresh failure."""
+    async def test_ensure_session_with_expired_session(self, session_manager):
+        """Test ensure_session re-authenticates if session is expired."""
         await session_manager._initialize_session()
 
-        mock_get_response = AsyncMock()
-        mock_get_response.status = 200
+        # Mock is_session_valid to return False
+        session_manager.is_session_valid = AsyncMock(return_value=False)
+        session_manager.login = AsyncMock()
 
-        mock_post_response = AsyncMock()
-        mock_post_response.status = 401
+        await session_manager.ensure_session()
 
-        mock_cookie = MagicMock()
-        mock_cookie.key = "csrftoken"
-        mock_cookie.value = "test-csrf-token"
-
-        with patch.object(
-            session_manager._session, "get", return_value=mock_get_response
-        ):
-            with patch.object(
-                session_manager._session, "post", return_value=mock_post_response
-            ):
-                with patch.object(
-                    session_manager._session.cookie_jar, "__iter__", return_value=iter([mock_cookie])
-                ):
-                    with pytest.raises(SessionExpiredError, match="Failed to refresh"):
-                        await session_manager.refresh_session()
+        # Should call login
+        session_manager.login.assert_called_once()
 
 
 class TestEnsureAuthenticated:

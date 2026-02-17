@@ -3,22 +3,26 @@ BookWyrm session manager.
 
 Handles authentication, CSRF token management, and session persistence
 for BookWyrm's Django form-based authentication system.
+
+Supports both in-memory and database-backed session storage.
 """
 
+import json
 import logging
 import re
 from typing import Optional
 
 import aiohttp
 from bs4 import BeautifulSoup
-from lxml import etree
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bookwyrm.exceptions import (
     AuthenticationError,
     CSRFError,
     SessionExpiredError,
 )
-from src.database.encryption import decrypt_session, encrypt_session
+from src.database.encryption import decrypt_password, decrypt_session, encrypt_session
 
 logger = logging.getLogger(__name__)
 
@@ -29,14 +33,22 @@ class BookWyrmSession:
 
     Handles login, CSRF token extraction, session persistence,
     and automatic re-authentication on session expiration.
+    
+    Supports two modes:
+    1. In-memory: Pass domain, username, password (and optional session_data)
+    2. Database-backed: Also pass user_id and db_session for persistent storage
     """
 
     def __init__(
         self,
-        domain: str,
-        username: str,
-        password: str,
+        domain: Optional[str] = None,
+        username: str = "",
+        password: str = "",
         session_data: Optional[bytes] = None,
+        user_id: Optional[int] = None,
+        db_session: Optional[AsyncSession] = None,
+        base_url: Optional[str] = None,  # Backwards compatibility
+        session_timeout_hours: int = 24,  # For DB mode
     ):
         """
         Initialize BookWyrm session manager.
@@ -44,16 +56,34 @@ class BookWyrmSession:
         Args:
             domain: BookWyrm domain (e.g., 'bookwyrm.example.com')
             username: BookWyrm username
-            password: BookWyrm password
-            session_data: Encrypted session cookie data (optional)
+            password: BookWyrm password (plain text for in-memory, encrypted for DB mode)
+            session_data: Encrypted session cookie data (optional, for in-memory mode)
+            user_id: Database user ID (optional, enables DB-backed mode)
+            db_session: SQLAlchemy async session (optional, required for DB mode)
+            base_url: Alternative to domain - full URL (e.g., 'https://bookwyrm.example.com')
+            session_timeout_hours: Hours before session expires (default: 24, for DB mode)
         """
-        self.domain = domain
+        # Handle backwards compatibility: base_url parameter
+        if base_url and not domain:
+            # Strip https:// and trailing slash
+            domain = base_url.replace("https://", "").replace("http://", "").rstrip("/")
+            self.base_url = base_url.rstrip("/")
+        elif domain:
+            self.domain = domain
+            self.base_url = f"https://{domain}"
+        else:
+            raise ValueError("Either domain or base_url must be provided")
+            
         self.username = username
         self.password = password
-        self.base_url = f"https://{domain}"
+        self.user_id = user_id
+        self.db_session = db_session
+        self.session_timeout_hours = session_timeout_hours
         self._session: Optional[aiohttp.ClientSession] = None
         self._csrf_token: Optional[str] = None
         self._encrypted_session = session_data
+        self._authenticated = False
+        self._is_db_mode = user_id is not None and db_session is not None
 
     async def __aenter__(self) -> "BookWyrmSession":
         """Async context manager entry."""
@@ -75,15 +105,24 @@ class BookWyrmSession:
                 "DNT": "1",
             }
             self._session = aiohttp.ClientSession(headers=headers)
-            # Try to restore session from encrypted data
+            
+            # Try to restore session from encrypted data (in-memory mode)
             if self._encrypted_session:
                 await self._restore_session()
+            # Or load from database (DB mode)
+            elif self._is_db_mode:
+                await self._load_session_from_db()
 
     async def close(self) -> None:
         """Close aiohttp session."""
         if self._session:
             await self._session.close()
             self._session = None
+    
+    # Alias for backwards compatibility with tests
+    async def _initialize_session(self) -> None:
+        """Alias for initialize() - backwards compatibility."""
+        await self.initialize()
 
     async def login(self) -> str:
         """
@@ -160,9 +199,15 @@ class BookWyrmSession:
 
             # Step 2: POST credentials with CSRF token
             # Note: BookWyrm uses "localname" not "username" for the login field
+            
+            # Decrypt password if in DB mode (stored encrypted)
+            actual_password = self.password
+            if self._is_db_mode:
+                actual_password = decrypt_password(self.password)
+            
             login_data = {
                 "localname": self.username,
-                "password": self.password,
+                "password": actual_password,
                 "csrfmiddlewaretoken": self._csrf_token,
             }
 
@@ -194,9 +239,16 @@ class BookWyrmSession:
                     )
 
                 logger.info(f"Successfully logged in as {self.username}")
+                
+                # Mark as authenticated
+                self._authenticated = True
 
                 # Update CSRF token after login (may have changed)
                 self._csrf_token = self._extract_csrf_from_cookies()
+                
+                # Save session to database if in DB mode
+                if self._is_db_mode:
+                    await self._save_session_to_db()
 
                 return self._csrf_token
 
@@ -215,6 +267,7 @@ class BookWyrmSession:
             True if authenticated, False otherwise.
         """
         if not self._session or not self._get_session_cookie():
+            self._authenticated = False
             return False
 
         try:
@@ -223,29 +276,72 @@ class BookWyrmSession:
                 # If we're redirected to /login, session expired
                 if "/login" in str(response.url):
                     logger.warning("Session expired (redirected to login)")
+                    self._authenticated = False
                     return False
 
                 # 401 also indicates expired session
                 if response.status == 401:
                     logger.warning("Session expired (401 Unauthorized)")
+                    self._authenticated = False
                     return False
 
+                self._authenticated = True
                 return True
 
         except Exception as e:
             logger.error(f"Error checking authentication status: {e}")
+            self._authenticated = False
             return False
 
+    async def is_session_valid(self) -> bool:
+        """
+        Test if session is still valid by making a lightweight API call.
+        
+        This is the primary method for checking session validity - simpler
+        and more reliable than tracking timestamps in the database.
+
+        Returns:
+            True if session is valid, False if expired/invalid.
+        """
+        return await self.is_authenticated()
+
+    async def ensure_session(self) -> None:
+        """
+        Ensure we have a valid session, re-authenticating if needed.
+        
+        This is the recommended method to call before API requests.
+        Tests session validity with a lightweight API call and automatically
+        re-authenticates if the session has expired.
+
+        Raises:
+            AuthenticationError: If authentication fails.
+        """
+        if not await self.is_session_valid():
+            logger.info("Session expired, re-authenticating...")
+            await self.login()
+    
     async def refresh_if_needed(self) -> None:
         """
         Check authentication status and re-login if needed.
 
+        Alias for ensure_session() for backward compatibility.
+
         Raises:
             AuthenticationError: If re-login fails.
         """
-        if not await self.is_authenticated():
-            logger.info("Session expired, re-authenticating...")
-            await self.login()
+        await self.ensure_session()
+    
+    async def ensure_authenticated(self) -> None:
+        """
+        Ensure session is authenticated, re-login if needed.
+        
+        Alias for ensure_session() for backward compatibility.
+        Should be called before making API requests.
+
+        Raises:
+            AuthenticationError: If authentication fails.
+        """
+        await self.ensure_session()
 
     def get_csrf_token(self) -> Optional[str]:
         """
@@ -307,6 +403,57 @@ class BookWyrmSession:
             logger.error(f"Failed to restore session: {e}")
             self._encrypted_session = None
 
+    async def _load_session_from_db(self) -> None:
+        """Load encrypted session cookies from database (DB mode only)."""
+        if not self._is_db_mode or not self.db_session:
+            return
+            
+        try:
+            from src.database.models import User
+            
+            stmt = select(User).where(User.id == self.user_id)
+            result = await self.db_session.execute(stmt)
+            user = result.scalar_one_or_none()
+
+            if user and user.bookwyrm_session:
+                session_data = decrypt_session(user.bookwyrm_session)
+                if session_data and self._session:
+                    cookies = json.loads(session_data)
+                    for name, value in cookies.items():
+                        self._session.cookie_jar.update_cookies({name: value})
+                    logger.info(f"Loaded session for user {self.username}")
+                    self._authenticated = True
+        except Exception as e:
+            logger.warning(f"Failed to load session from DB: {e}")
+            self._authenticated = False
+
+    async def _save_session_to_db(self) -> None:
+        """Save encrypted session cookies to database (DB mode only)."""
+        if not self._is_db_mode or not self.db_session or not self._session:
+            return
+            
+        try:
+            from src.database.models import User
+            
+            cookies = {}
+            for cookie in self._session.cookie_jar:
+                cookies[cookie.key] = cookie.value
+
+            session_data = json.dumps(cookies)
+            encrypted = encrypt_session(session_data)
+
+            stmt = select(User).where(User.id == self.user_id)
+            result = await self.db_session.execute(stmt)
+            user = result.scalar_one_or_none()
+
+            if user:
+                user.bookwyrm_session = encrypted
+                await self.db_session.commit()
+                logger.info(f"Saved session for user {self.username}")
+        except Exception as e:
+            logger.error(f"Failed to save session to DB: {e}")
+            await self.db_session.rollback()
+
     def _extract_csrf_from_cookies(self) -> Optional[str]:
         """
         Extract CSRF token from session cookies.
@@ -334,13 +481,9 @@ class BookWyrmSession:
             CSRF token or None if not found.
         """
         try:
-            # Use lxml parser with security settings for safer HTML parsing
-            # lxml is more secure and prevents XXE attacks
-            parser = etree.HTMLParser(
-                recover=False,  # Don't try to recover from errors
-                no_network=True  # Don't fetch external resources
-            )
-            soup = BeautifulSoup(html, "lxml", features="xml")
+            # Use lxml parser for safer HTML parsing
+            # lxml prevents XXE attacks
+            soup = BeautifulSoup(html, "lxml")
             csrf_input = soup.find("input", {"name": "csrfmiddlewaretoken"})
             if csrf_input and csrf_input.get("value"):
                 return csrf_input["value"]
@@ -373,3 +516,4 @@ class BookWyrmSession:
                 return cookie.value
 
         return None
+

@@ -12,7 +12,7 @@ from src.bookwyrm.exceptions import (
     SessionExpiredError,
 )
 from src.bookwyrm.models import BookWyrmBook, BookWyrmEdition, SearchResult
-from src.bookwyrm.session_manager import BookWyrmSession
+from src.bookwyrm.session import BookWyrmSession
 
 __all__ = [
     "BookWyrmError",
