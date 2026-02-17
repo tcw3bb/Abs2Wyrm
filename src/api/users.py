@@ -13,8 +13,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.api.helpers import check_user_authorization, get_user_or_404
 from src.auth.dependencies import get_current_user, require_scope
 from src.database.encryption import encrypt_password
+from src.database.helpers import commit_and_refresh
 from src.database.models import User
 from src.database.session import get_db
 from src.middleware.rate_limit import limiter
@@ -92,15 +94,16 @@ async def create_user(
 
         # Add to database
         session.add(user)
-        await session.commit()
-        await session.refresh(user)
+        user = await commit_and_refresh(session, user)
 
         logger.info(f"Created user: {user.username} (ID: {user.id})")
         return UserResponse.model_validate(user)
 
     except IntegrityError as e:
         await session.rollback()
-        logger.warning(f"User creation failed - duplicate username: {user_request.username}")
+        logger.warning(
+            f"User creation failed - duplicate username: {user_request.username}"
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Username '{user_request.username}' already exists",
@@ -227,24 +230,10 @@ async def get_user(
         }
     """
     # Authorization: Users can only access their own data
-    if current_user.id != user_id:
-        logger.warning(
-            f"Forbidden: User {current_user.id} attempted to access user {user_id}"
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: can only access own user data",
-        )
+    check_user_authorization(current_user, user_id, "view user details")
 
     try:
-        user = await session.get(User, user_id)
-
-        if user is None:
-            logger.warning(f"User not found: ID {user_id}")
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"User with ID {user_id} not found",
-            )
+        user = await get_user_or_404(session, user_id)
 
         logger.debug(f"Retrieved user: {user.username} (ID: {user.id})")
         return UserResponse.model_validate(user)
@@ -263,6 +252,80 @@ async def get_user(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Internal server error",
         ) from e
+
+
+def _encrypt_password_updates(
+    update_request: UserUpdateRequest,
+) -> dict[str, bytes]:
+    """
+    Encrypt password fields from update request.
+
+    Args:
+        update_request: User update request containing optional passwords.
+
+    Returns:
+        Dictionary with encrypted password values.
+    """
+    encrypted: dict[str, bytes] = {}
+
+    if update_request.abs_password is not None:
+        encrypted["abs_password"] = encrypt_password(update_request.abs_password)
+
+    if update_request.bookwyrm_password is not None:
+        encrypted["bookwyrm_password"] = encrypt_password(
+            update_request.bookwyrm_password
+        )
+
+    return encrypted
+
+
+def _apply_user_updates(
+    user: User, update_request: UserUpdateRequest, encrypted_passwords: dict[str, bytes]
+) -> list[str]:
+    """
+    Apply update request fields to user object.
+
+    Args:
+        user: User object to update.
+        update_request: Update request with optional fields.
+        encrypted_passwords: Pre-encrypted password values.
+
+    Returns:
+        List of field names that were updated.
+    """
+    updated_fields = []
+
+    # Update username
+    if update_request.username is not None and update_request.username != user.username:
+        user.username = update_request.username
+        updated_fields.append("username")
+
+    # Update passwords from encrypted dict
+    if "abs_password" in encrypted_passwords:
+        user.abs_password = encrypted_passwords["abs_password"]
+        updated_fields.append("abs_password")
+
+    if "bookwyrm_password" in encrypted_passwords:
+        user.bookwyrm_password = encrypted_passwords["bookwyrm_password"]
+        updated_fields.append("bookwyrm_password")
+
+    # Update BookWyrm username
+    if (
+        update_request.bookwyrm_username is not None
+        and update_request.bookwyrm_username != user.bookwyrm_username
+    ):
+        user.bookwyrm_username = update_request.bookwyrm_username
+        updated_fields.append("bookwyrm_username")
+
+    # Update is_active status
+    if (
+        update_request.is_active is not None
+        and update_request.is_active != user.is_active
+    ):
+        user.is_active = update_request.is_active
+        updated_fields.append("is_active")
+
+    return updated_fields
 
 
 @router.put("/{user_id}", response_model=UserResponse)
@@ -311,61 +374,22 @@ async def update_user(
         }
     """
     # Authorization: Users can only update their own data
-    if current_user.id != user_id:
-        logger.warning(
-            f"Forbidden: User {current_user.id} attempted to update user {user_id}"
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: can only update own user data",
-        )
+    check_user_authorization(current_user, user_id, "update user")
 
     try:
         # Retrieve user
-        user = await session.get(User, user_id)
+        user = await get_user_or_404(session, user_id)
 
-        if user is None:
-            logger.warning(f"User not found for update: ID {user_id}")
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"User with ID {user_id} not found",
-            )
+        # Encrypt password updates
+        encrypted_passwords = _encrypt_password_updates(update_request)
 
-        # Track if any fields were updated
-        updated_fields = []
-
-        # Update username if provided
-        if update_request.username is not None and update_request.username != user.username:
-            user.username = update_request.username
-            updated_fields.append("username")
-
-        # Update ABS password if provided
-        if update_request.abs_password is not None:
-            user.abs_password = encrypt_password(update_request.abs_password)
-            updated_fields.append("abs_password")
-
-        # Update BookWyrm username if provided
-        if (
-            update_request.bookwyrm_username is not None
-            and update_request.bookwyrm_username != user.bookwyrm_username
-        ):
-            user.bookwyrm_username = update_request.bookwyrm_username
-            updated_fields.append("bookwyrm_username")
-
-        # Update BookWyrm password if provided
-        if update_request.bookwyrm_password is not None:
-            user.bookwyrm_password = encrypt_password(update_request.bookwyrm_password)
-            updated_fields.append("bookwyrm_password")
-
-        # Update is_active if provided
-        if update_request.is_active is not None and update_request.is_active != user.is_active:
-            user.is_active = update_request.is_active
-            updated_fields.append("is_active")
+        # Apply updates to user object
+        updated_fields = _apply_user_updates(user, update_request, encrypted_passwords)
 
         # Commit changes
-        await session.commit()
-        await session.refresh(user)
+        user = await commit_and_refresh(session, user)
 
+        # Log results
         if updated_fields:
             logger.info(
                 f"Updated user {user.username} (ID: {user.id}) - "
@@ -380,7 +404,9 @@ async def update_user(
         raise
     except IntegrityError as e:
         await session.rollback()
-        logger.warning(f"User update failed - duplicate username: {update_request.username}")
+        logger.warning(
+            f"User update failed - duplicate username: {update_request.username}"
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Username '{update_request.username}' already exists",
@@ -436,25 +462,11 @@ async def delete_user(
         }
     """
     # Authorization: Users can only delete their own account
-    if current_user.id != user_id:
-        logger.warning(
-            f"Forbidden: User {current_user.id} attempted to delete user {user_id}"
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: can only delete own user account",
-        )
+    check_user_authorization(current_user, user_id, "delete user")
 
     try:
         # Retrieve user
-        user = await session.get(User, user_id)
-
-        if user is None:
-            logger.warning(f"User not found for deletion: ID {user_id}")
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"User with ID {user_id} not found",
-            )
+        user = await get_user_or_404(session, user_id)
 
         # Delete user (cascades to related records)
         username = user.username

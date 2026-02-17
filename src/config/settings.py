@@ -1,16 +1,26 @@
 """
-Configuration module using Pydantic Settings.
+Settings class with all application configuration.
 
-Loads configuration from environment variables with validation.
-All settings are type-checked and validated at startup.
+Uses Pydantic Settings to load configuration from environment variables
+with validation. All settings are type-checked at startup.
 """
 
 import logging
-from pathlib import Path
 from typing import Optional
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from .validators import (
+    validate_abs_url,
+    validate_bookwyrm_domain,
+    validate_cors_origins,
+    validate_database_url,
+    validate_encryption_key,
+    validate_log_level,
+    validate_ntfy_url,
+    validate_webhook_url,
+)
 
 
 class Settings(BaseSettings):
@@ -354,118 +364,51 @@ class Settings(BaseSettings):
 
     @field_validator("log_level")
     @classmethod
-    def validate_log_level(cls, v: str) -> str:
+    def validate_log_level_field(cls, v: str) -> str:
         """Validate log level is a valid logging level."""
-        valid_levels = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
-        v_upper = v.upper()
-        if v_upper not in valid_levels:
-            raise ValueError(f"Invalid log level: {v}. Must be one of {valid_levels}")
-        return v_upper
+        return validate_log_level(v)
 
     @field_validator("abs_url")
     @classmethod
-    def validate_abs_url(cls, v: str) -> str:
+    def validate_abs_url_field(cls, v: str) -> str:
         """Validate ABS URL format."""
-        if not v:
-            raise ValueError("ABS_URL cannot be empty")
-        if v.endswith("/"):
-            v = v.rstrip("/")
-        if not v.startswith(("http://", "https://")):
-            raise ValueError("ABS_URL must start with http:// or https://")
-        return v
+        return validate_abs_url(v)
 
     @field_validator("bookwyrm_domain")
     @classmethod
-    def validate_bookwyrm_domain(cls, v: str) -> str:
+    def validate_bookwyrm_domain_field(cls, v: str) -> str:
         """Validate BookWyrm domain format."""
-        if not v:
-            raise ValueError("BOOKWYRM_DOMAIN cannot be empty")
-        if v.startswith(("http://", "https://")):
-            raise ValueError("BOOKWYRM_DOMAIN should not include http:// or https://")
-        if v.endswith("/"):
-            v = v.rstrip("/")
-        return v
+        return validate_bookwyrm_domain(v)
 
     @field_validator("encryption_key")
     @classmethod
-    def validate_encryption_key(cls, v: str, info) -> str:
-        """
-        Validate encryption key is a valid Fernet key.
-
-        If encryption_key_file is specified, loads key from file instead.
-        """
-        # Check if encryption_key_file is specified
-        if info.data.get("encryption_key_file"):
-            key_file = info.data["encryption_key_file"]
-            try:
-                key_path = Path(key_file)
-                if not key_path.exists():
-                    raise ValueError(f"Encryption key file not found: {key_file}")
-
-                # Read key from file
-                key_bytes = key_path.read_bytes().strip()
-                if not key_bytes:
-                    raise ValueError(f"Encryption key file is empty: {key_file}")
-
-                v = key_bytes.decode("utf-8")
-            except Exception as e:
-                raise ValueError(f"Failed to load encryption key from file: {e}") from e
-
-        # Validate key is not placeholder
-        if not v or v == "your-fernet-encryption-key-here":
-            raise ValueError(
-                "ENCRYPTION_KEY must be set. Generate with: "
-                "python scripts/generate_key.py"
-            )
-
-        # Validate key format
-        from cryptography.fernet import Fernet
-
-        try:
-            Fernet(v.encode())
-        except Exception as e:
-            raise ValueError(f"Invalid encryption key format: {e}") from e
-        return v
+    def validate_encryption_key_field(cls, v: str, info) -> str:
+        """Validate encryption key is a valid Fernet key."""
+        return validate_encryption_key(v, info)
 
     @field_validator("ntfy_url")
     @classmethod
-    def validate_ntfy_url(cls, v: Optional[str]) -> Optional[str]:
+    def validate_ntfy_url_field(cls, v: Optional[str]) -> Optional[str]:
         """Validate ntfy URL if provided."""
-        if v and not v.startswith(("http://", "https://")):
-            raise ValueError("NTFY_URL must start with http:// or https://")
-        return v
+        return validate_ntfy_url(v)
 
     @field_validator("webhook_url")
     @classmethod
-    def validate_webhook_url(cls, v: Optional[str]) -> Optional[str]:
+    def validate_webhook_url_field(cls, v: Optional[str]) -> Optional[str]:
         """Validate webhook URL if provided."""
-        if v and not v.startswith(("http://", "https://")):
-            raise ValueError("WEBHOOK_URL must start with http:// or https://")
-        return v
+        return validate_webhook_url(v)
 
     @field_validator("cors_allowed_origins")
     @classmethod
-    def validate_cors_origins(cls, v: str) -> str:
+    def validate_cors_origins_field(cls, v: str) -> str:
         """Validate CORS origins - reject wildcards for security."""
-        if not v:
-            raise ValueError("CORS_ALLOWED_ORIGINS cannot be empty")
+        return validate_cors_origins(v)
 
-        origins = [origin.strip() for origin in v.split(",")]
-
-        # Reject wildcard origins when credentials are enabled
-        for origin in origins:
-            if origin == "*":
-                raise ValueError(
-                    "CORS wildcard origin '*' is not allowed with credentials enabled. "
-                    "Specify explicit origins (e.g., 'http://localhost:3000,https://app.example.com')"
-                )
-            # Validate origin format
-            if not origin.startswith(("http://", "https://")):
-                raise ValueError(
-                    f"Invalid CORS origin '{origin}': must start with http:// or https://"
-                )
-
-        return v
+    @field_validator("database_url")
+    @classmethod
+    def validate_database_url_field(cls, v: str) -> str:
+        """Validate database URL and path."""
+        return validate_database_url(v)
 
     @property
     def bookwyrm_base_url(self) -> str:
@@ -477,30 +420,6 @@ class Settings(BaseSettings):
         """Get log level as integer for logging module."""
         level: int = getattr(logging, self.log_level)
         return level
-
-    @field_validator("database_url")
-    @classmethod
-    def validate_database_url(cls, v: str) -> str:
-        """Validate database URL and path."""
-        if not v:
-            raise ValueError("DATABASE_URL cannot be empty")
-
-        # Validate SQLite database paths
-        if "sqlite" in v.lower():
-            # Extract path from URL
-            if ":///" in v:
-                db_path = v.split("///")[1]
-
-                # Validate path for security
-                from .utils.path_validator import validate_database_path, PathValidationError
-
-                try:
-                    # Allow ./data/ for development, /data/ for production
-                    validate_database_path(db_path)
-                except PathValidationError as e:
-                    raise ValueError(f"Invalid database path: {e}") from e
-
-        return v
 
     def get_db_path(self) -> str:
         """Extract database file path from database URL."""
@@ -542,38 +461,6 @@ class Settings(BaseSettings):
                     except Exception as e:
                         # Log warning but don't fail startup
                         logger = logging.getLogger(__name__)
-                        logger.warning(
-                            f"Invalid legacy encryption key (skipping): {e}"
-                        )
+                        logger.warning(f"Invalid legacy encryption key (skipping): {e}")
 
         return keys
-
-
-# Global settings instance
-_settings: Optional[Settings] = None
-
-
-def get_settings() -> Settings:
-    """
-    Get the global settings instance.
-
-    Creates the instance on first call, then returns cached instance.
-    This ensures settings are loaded only once.
-
-    Returns:
-        Settings: The global settings instance
-    """
-    global _settings
-    if _settings is None:
-        _settings = Settings()
-    return _settings
-
-
-def reset_settings() -> None:
-    """
-    Reset the global settings instance.
-
-    Useful for testing to force reload from environment.
-    """
-    global _settings
-    _settings = None

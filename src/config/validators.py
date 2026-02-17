@@ -1,0 +1,145 @@
+"""
+Configuration validators for Settings fields.
+
+Contains all field validation logic extracted from Settings class.
+Each function validates a specific setting and returns the validated value.
+"""
+
+from pathlib import Path
+from typing import Optional
+
+from pydantic_core import PydanticCustomError
+
+
+def validate_log_level(v: str) -> str:
+    """Validate log level is a valid logging level."""
+    valid_levels = ["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+    v_upper = v.upper()
+    if v_upper not in valid_levels:
+        raise ValueError(f"Invalid log level: {v}. Must be one of {valid_levels}")
+    return v_upper
+
+
+def validate_abs_url(v: str) -> str:
+    """Validate ABS URL format."""
+    if not v:
+        raise ValueError("ABS_URL cannot be empty")
+    if v.endswith("/"):
+        v = v.rstrip("/")
+    if not v.startswith(("http://", "https://")):
+        raise ValueError("ABS_URL must start with http:// or https://")
+    return v
+
+
+def validate_bookwyrm_domain(v: str) -> str:
+    """Validate BookWyrm domain format."""
+    if not v:
+        raise ValueError("BOOKWYRM_DOMAIN cannot be empty")
+    if v.startswith(("http://", "https://")):
+        raise ValueError("BOOKWYRM_DOMAIN should not include http:// or https://")
+    if v.endswith("/"):
+        v = v.rstrip("/")
+    return v
+
+
+def validate_encryption_key(v: str, info) -> str:
+    """
+    Validate encryption key is a valid Fernet key.
+
+    If encryption_key_file is specified, loads key from file instead.
+    """
+    # Check if encryption_key_file is specified
+    if info.data.get("encryption_key_file"):
+        key_file = info.data["encryption_key_file"]
+        try:
+            key_path = Path(key_file)
+            if not key_path.exists():
+                raise ValueError(f"Encryption key file not found: {key_file}")
+
+            # Read key from file
+            key_bytes = key_path.read_bytes().strip()
+            if not key_bytes:
+                raise ValueError(f"Encryption key file is empty: {key_file}")
+
+            v = key_bytes.decode("utf-8")
+        except Exception as e:
+            raise ValueError(f"Failed to load encryption key from file: {e}") from e
+
+    # Validate key is not placeholder
+    if not v or v == "your-fernet-encryption-key-here":
+        raise ValueError(
+            "ENCRYPTION_KEY must be set. Generate with: "
+            "python scripts/generate_key.py"
+        )
+
+    # Validate key format
+    from cryptography.fernet import Fernet
+
+    try:
+        Fernet(v.encode())
+    except Exception as e:
+        raise ValueError(f"Invalid encryption key format: {e}") from e
+    return v
+
+
+def validate_ntfy_url(v: Optional[str]) -> Optional[str]:
+    """Validate ntfy URL if provided."""
+    if v and not v.startswith(("http://", "https://")):
+        raise ValueError("NTFY_URL must start with http:// or https://")
+    return v
+
+
+def validate_webhook_url(v: Optional[str]) -> Optional[str]:
+    """Validate webhook URL if provided."""
+    if v and not v.startswith(("http://", "https://")):
+        raise ValueError("WEBHOOK_URL must start with http:// or https://")
+    return v
+
+
+def validate_cors_origins(v: str) -> str:
+    """Validate CORS origins - reject wildcards for security."""
+    if not v:
+        raise ValueError("CORS_ALLOWED_ORIGINS cannot be empty")
+
+    origins = [origin.strip() for origin in v.split(",")]
+
+    # Reject wildcard origins when credentials are enabled
+    for origin in origins:
+        if origin == "*":
+            raise ValueError(
+                "CORS wildcard origin '*' is not allowed with credentials enabled. "
+                "Specify explicit origins (e.g., 'http://localhost:3000,https://app.example.com')"
+            )
+        # Validate origin format
+        if not origin.startswith(("http://", "https://")):
+            raise ValueError(
+                f"Invalid CORS origin '{origin}': must start with http:// or https://"
+            )
+
+    return v
+
+
+def validate_database_url(v: str) -> str:
+    """Validate database URL and path."""
+    if not v:
+        raise ValueError("DATABASE_URL cannot be empty")
+
+    # Validate SQLite database paths
+    if "sqlite" in v.lower():
+        # Extract path from URL
+        if ":///" in v:
+            db_path = v.split("///")[1]
+
+            # Validate path for security
+            from ..utils.path_validator import (
+                PathValidationError,
+                validate_database_path,
+            )
+
+            try:
+                # Allow ./data/ for development, /data/ for production
+                validate_database_path(db_path)
+            except PathValidationError as e:
+                raise ValueError(f"Invalid database path: {e}") from e
+
+    return v

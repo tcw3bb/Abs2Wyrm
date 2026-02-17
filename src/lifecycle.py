@@ -1,0 +1,138 @@
+"""
+Application lifecycle management.
+
+Handles startup and shutdown tasks including database initialization,
+worker management, and monitoring setup.
+"""
+
+import logging
+import os
+import traceback
+from contextlib import asynccontextmanager
+from typing import AsyncGenerator
+
+from fastapi import FastAPI
+
+from .monitoring.health import HealthChecker
+from .monitoring.metrics import start_metrics_server
+from .utils.logger import setup_logging
+from .utils.config_validator import validate_and_log_errors
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
+    """
+    Application lifespan context manager.
+
+    Handles startup and shutdown tasks.
+
+    Args:
+        app: FastAPI application instance.
+
+    Yields:
+        None during application runtime.
+    """
+    # Startup
+    logger.info("Starting Audiobookshelf to BookWyrm sync service")
+
+    # Initialize logging
+    log_level = os.getenv("LOG_LEVEL", "INFO")
+    log_file = os.getenv("LOG_FILE", "/data/logs/sync.log")
+    log_max_bytes = int(os.getenv("LOG_MAX_BYTES", "10485760"))
+    log_backup_count = int(os.getenv("LOG_BACKUP_COUNT", "5"))
+    json_format = os.getenv("LOG_JSON_FORMAT", "false").lower() == "true"
+
+    setup_logging(
+        log_level=log_level,
+        log_file=log_file if log_file else None,
+        log_max_bytes=log_max_bytes,
+        log_backup_count=log_backup_count,
+        json_format=json_format,
+    )
+
+    logger.info("Logging configured successfully")
+
+    # Validate configuration
+    try:
+        from .config import get_settings
+
+        settings = get_settings()
+        validate_and_log_errors(settings, fail_on_error=not settings.dev_mode)
+        logger.info("Configuration validation completed")
+    except Exception as e:
+        logger.error(f"Configuration validation failed: {e}")
+        if not os.getenv("DEV_MODE", "false").lower() == "true":
+            raise
+
+    # Initialize database
+    try:
+        from .database import session as db_session
+
+        logger.info("Initializing database")
+        await db_session.init_db()
+        logger.info("Database initialized successfully")
+
+        # Initialize health checker
+        app.state.health_checker = HealthChecker(db_session.get_db)
+        logger.info("Health checker initialized")
+    except ImportError:
+        logger.warning("Database module not available - skipping initialization")
+    except Exception as e:
+        logger.error(f"Failed to initialize database: {e}")
+        logger.error(traceback.format_exc())
+
+    # Start Prometheus metrics server
+    try:
+        metrics_enabled = os.getenv("METRICS_ENABLED", "true").lower() == "true"
+        if metrics_enabled:
+            metrics_port = int(os.getenv("METRICS_PORT", "9090"))
+            start_metrics_server(metrics_port)
+    except Exception as e:
+        logger.error(f"Failed to start metrics server: {e}")
+        logger.error(traceback.format_exc())
+
+    # Store config in app state for health checks
+    bookwyrm_domain = os.getenv("BOOKWYRM_DOMAIN")
+    if bookwyrm_domain:
+        bookwyrm_protocol = os.getenv("BOOKWYRM_PROTOCOL", "https")
+        app.state.bookwyrm_url = f"{bookwyrm_protocol}://{bookwyrm_domain}"
+    else:
+        app.state.bookwyrm_url = None
+
+    # Start background worker
+    worker_enabled = os.getenv("WORKER_ENABLED", "true").lower() == "true"
+    if worker_enabled:
+        try:
+            from .worker import SyncWorker
+            from .database.session import get_db
+
+            logger.info("Starting background worker")
+            worker = SyncWorker(get_db)
+            await worker.start()
+            app.state.worker = worker
+            logger.info("Background worker started successfully")
+        except Exception as e:
+            logger.error(f"Failed to start background worker: {e}")
+            logger.error(traceback.format_exc())
+    else:
+        logger.info("Background worker disabled via WORKER_ENABLED=false")
+
+    logger.info("Application startup complete")
+
+    yield
+
+    # Shutdown
+    logger.info("Shutting down application")
+
+    # Stop background worker
+    if hasattr(app.state, "worker"):
+        try:
+            logger.info("Stopping background worker")
+            await app.state.worker.stop()
+            logger.info("Background worker stopped")
+        except Exception as e:
+            logger.error(f"Error stopping background worker: {e}")
+
+    logger.info("Application shutdown complete")

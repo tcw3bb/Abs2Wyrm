@@ -8,7 +8,9 @@ from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.api.helpers import check_user_authorization, get_user_or_404
 from src.auth.dependencies import get_current_user
+from src.database.helpers import commit_and_refresh
 from src.database.models import BookMapping, User
 from src.database.session import get_db
 from src.middleware.rate_limit import limiter
@@ -70,24 +72,11 @@ async def list_mappings(
         }
     """
     # Authorization: Users can only access their own mappings
-    if current_user.id != user_id:
-        logger.warning(
-            f"Forbidden: User {current_user.id} attempted to access mappings for user {user_id}"
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: can only access own mappings",
-        )
+    check_user_authorization(current_user, user_id, "list mappings")
 
     try:
         # Verify user exists
-        user = await session.get(User, user_id)
-        if user is None:
-            logger.warning(f"User not found: ID {user_id}")
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"User with ID {user_id} not found",
-            )
+        user = await get_user_or_404(session, user_id)
 
         # Query mappings for user with pagination
         result = await session.execute(
@@ -177,24 +166,11 @@ async def create_mapping(
         }
     """
     # Authorization: Users can only create their own mappings
-    if current_user.id != user_id:
-        logger.warning(
-            f"Forbidden: User {current_user.id} attempted to create mapping for user {user_id}"
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: can only create own mappings",
-        )
+    check_user_authorization(current_user, user_id, "create mapping")
 
     try:
         # Verify user exists
-        user = await session.get(User, user_id)
-        if user is None:
-            logger.warning(f"User not found: ID {user_id}")
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"User with ID {user_id} not found",
-            )
+        user = await get_user_or_404(session, user_id)
 
         # Check for duplicate mapping
         existing = await session.execute(
@@ -227,8 +203,7 @@ async def create_mapping(
 
         # Add to DB, commit, refresh
         session.add(new_mapping)
-        await session.commit()
-        await session.refresh(new_mapping)
+        new_mapping = await commit_and_refresh(session, new_mapping)
 
         logger.info(
             f"Created mapping: user={user_id}, abs_item={mapping.abs_library_item_id}, "
@@ -307,14 +282,7 @@ async def update_mapping(
         }
     """
     # Authorization: Users can only update their own mappings
-    if current_user.id != user_id:
-        logger.warning(
-            f"Forbidden: User {current_user.id} attempted to update mapping for user {user_id}"
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: can only update own mappings",
-        )
+    check_user_authorization(current_user, user_id, "update mapping")
 
     try:
         # Query mapping by id and user_id
@@ -346,8 +314,7 @@ async def update_mapping(
             updated_fields.append("is_manual")
 
         # Commit and refresh
-        await session.commit()
-        await session.refresh(existing_mapping)
+        existing_mapping = await commit_and_refresh(session, existing_mapping)
 
         if updated_fields:
             logger.info(
@@ -411,14 +378,7 @@ async def delete_mapping(
         }
     """
     # Authorization: Users can only delete their own mappings
-    if current_user.id != user_id:
-        logger.warning(
-            f"Forbidden: User {current_user.id} attempted to delete mapping for user {user_id}"
-        )
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: can only delete own mappings",
-        )
+    check_user_authorization(current_user, user_id, "delete mapping")
 
     try:
         # Query mapping by id and user_id

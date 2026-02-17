@@ -13,15 +13,11 @@ from typing import Any, Optional
 
 from src.bookwyrm.client import BookWyrmClient
 from src.bookwyrm.models import BookWyrmBook
-from src.matching.confidence import (
-    ConfidenceLevel,
-    ConfidenceScore,
-    create_asin_confidence,
-    create_fuzzy_confidence,
-    create_isbn_confidence,
-)
-from src.matching.fuzzy_match import fuzzy_match_combined
-from src.matching.normalizers import normalize_isbn
+from src.constants import CONFIDENCE_MANUAL_REVIEW_THRESHOLD
+from src.matching.asin_matcher import AsinMatcher
+from src.matching.confidence import ConfidenceLevel, ConfidenceScore
+from src.matching.fuzzy_matcher import FuzzyMatcher
+from src.matching.isbn_matcher import IsbnMatcher
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +103,7 @@ class BookMatcher:
     def __init__(
         self,
         bookwyrm_client: BookWyrmClient,
-        min_confidence: float = 0.80,
+        min_confidence: float = CONFIDENCE_MANUAL_REVIEW_THRESHOLD,
         enable_title_only: bool = False,
     ):
         """
@@ -115,12 +111,17 @@ class BookMatcher:
 
         Args:
             bookwyrm_client: BookWyrm API client.
-            min_confidence: Minimum confidence threshold (default 0.80).
+            min_confidence: Minimum confidence threshold (default CONFIDENCE_MANUAL_REVIEW_THRESHOLD).
             enable_title_only: Enable title-only fuzzy matching (default False).
         """
         self.client = bookwyrm_client
         self.min_confidence = min_confidence
         self.enable_title_only = enable_title_only
+
+        # Initialize strategy matchers
+        self.isbn_matcher = IsbnMatcher(bookwyrm_client)
+        self.asin_matcher = AsinMatcher(bookwyrm_client)
+        self.fuzzy_matcher = FuzzyMatcher(bookwyrm_client, enable_title_only)
 
     async def match_book(
         self, abs_book: dict[str, Any], min_confidence: Optional[float] = None
@@ -153,7 +154,9 @@ class BookMatcher:
             >>> if result.is_auto_addable():
             ...     print(f"Auto-add book {result.book_id}")
         """
-        threshold = min_confidence if min_confidence is not None else self.min_confidence
+        threshold = (
+            min_confidence if min_confidence is not None else self.min_confidence
+        )
 
         # Extract book metadata
         title = abs_book.get("title", "")
@@ -169,46 +172,46 @@ class BookMatcher:
 
         # Strategy 1: ISBN exact match
         if isbn:
-            result = await self._try_isbn_match(isbn, title, author)
-            if result and result.confidence.score >= threshold:
-                logger.info(
-                    f"ISBN match found: {result.book_id} (confidence: {result.confidence.score})"
-                )
-                return result
+            result = await self._try_isbn_match(isbn, title, author, threshold)
             if result:
+                if result.confidence.score >= threshold:
+                    logger.info(
+                        f"ISBN match found: {result.book_id} (confidence: {result.confidence.score})"
+                    )
+                    return result
                 all_candidates.extend(result.candidates)
 
         # Strategy 2: ASIN exact match
         if asin:
-            result = await self._try_asin_match(asin, title, author)
-            if result and result.confidence.score >= threshold:
-                logger.info(
-                    f"ASIN match found: {result.book_id} (confidence: {result.confidence.score})"
-                )
-                return result
+            result = await self._try_asin_match(asin, title, author, threshold)
             if result:
+                if result.confidence.score >= threshold:
+                    logger.info(
+                        f"ASIN match found: {result.book_id} (confidence: {result.confidence.score})"
+                    )
+                    return result
                 all_candidates.extend(result.candidates)
 
         # Strategy 3: Fuzzy title+author match
         if title and author:
             result = await self._try_fuzzy_match(title, author, threshold)
-            if result and result.confidence.score >= threshold:
-                logger.info(
-                    f"Fuzzy match found: {result.book_id} (confidence: {result.confidence.score})"
-                )
-                return result
             if result:
+                if result.confidence.score >= threshold:
+                    logger.info(
+                        f"Fuzzy match found: {result.book_id} (confidence: {result.confidence.score})"
+                    )
+                    return result
                 all_candidates.extend(result.candidates)
 
         # Strategy 4: Fuzzy title-only match (if enabled)
         if self.enable_title_only and title:
             result = await self._try_title_only_match(title, author, threshold)
-            if result and result.confidence.score >= threshold:
-                logger.warning(
-                    f"Title-only match found: {result.book_id} (confidence: {result.confidence.score}) - VERIFY!"
-                )
-                return result
             if result:
+                if result.confidence.score >= threshold:
+                    logger.warning(
+                        f"Title-only match found: {result.book_id} (confidence: {result.confidence.score}) - VERIFY!"
+                    )
+                    return result
                 all_candidates.extend(result.candidates)
 
         # No match found meeting threshold
@@ -232,93 +235,67 @@ class BookMatcher:
         )
 
     async def _try_isbn_match(
-        self, isbn: str, title: str, author: str
+        self, isbn: str, title: str, author: str, threshold: float
     ) -> Optional[MatchResult]:
         """
-        Try to match book by ISBN.
+        Try to match book by ISBN using ISBN matcher strategy.
 
         Args:
             isbn: ISBN string.
             title: Book title (for verification).
             author: Author name (for verification).
+            threshold: Minimum confidence threshold.
 
         Returns:
             MatchResult if ISBN found, None otherwise.
         """
-        try:
-            # Normalize ISBN
-            normalized_isbn = normalize_isbn(isbn)
-            if not normalized_isbn:
-                logger.warning(f"Invalid ISBN: {isbn}")
-                return None
+        match_result = await self.isbn_matcher.try_match(isbn, title, author)
 
-            # Query BookWyrm by ISBN
-            book = await self.client.get_book_by_isbn(normalized_isbn)
+        if match_result:
+            book, confidence = match_result
+            return MatchResult(
+                success=True,
+                book_id=book.id,
+                confidence=confidence,
+                strategy=MatchStrategy.ISBN_EXACT,
+                candidates=[book],
+                timestamp=datetime.utcnow(),
+            )
 
-            if book:
-                book_id = book.id
-                book_title = book.title
-
-                logger.debug(
-                    f"ISBN match candidate: {book_id} - '{book_title}' (ISBN: {normalized_isbn})"
-                )
-
-                # Create high-confidence result
-                confidence = create_isbn_confidence(normalized_isbn, book_id)
-
-                return MatchResult(
-                    success=True,
-                    book_id=book_id,
-                    confidence=confidence,
-                    strategy=MatchStrategy.ISBN_EXACT,
-                    candidates=[book],
-                    timestamp=datetime.utcnow(),
-                )
-
-            logger.debug(f"No ISBN match found for: {normalized_isbn}")
-            return None
-
-        except Exception as e:
-            logger.error(f"Error during ISBN match: {e}")
-            return None
+        return None
 
     async def _try_asin_match(
-        self, asin: str, title: str, author: str
+        self, asin: str, title: str, author: str, threshold: float
     ) -> Optional[MatchResult]:
         """
-        Try to match book by ASIN.
-
-        Note: BookWyrm may not index ASIN, so this uses search.
+        Try to match book by ASIN using ASIN matcher strategy.
 
         Args:
             asin: ASIN string.
             title: Book title (for verification).
             author: Author name (for verification).
+            threshold: Minimum confidence threshold.
 
         Returns:
             MatchResult if ASIN found, None otherwise.
         """
-        try:
-            # Search for ASIN in BookWyrm
-            # Note: BookWyrm may not index ASIN, so this uses search
-            # and the BookWyrmBook model doesn't have ASIN field,
-            # so ASIN matching may not work well in practice
-            results = await self.client.search_book(asin)
+        match_result = await self.asin_matcher.try_match(asin, title, author)
 
-            # Since BookWyrmBook doesn't have asin field, we can't verify ASIN
-            # This strategy may not be effective without BookWyrm ASIN support
-            # For now, skip ASIN matching
-            logger.debug(
-                f"ASIN matching not fully supported (BookWyrm doesn't index ASIN): {asin}"
+        if match_result:
+            book, confidence = match_result
+            return MatchResult(
+                success=True,
+                book_id=book.id,
+                confidence=confidence,
+                strategy=MatchStrategy.ASIN_EXACT,
+                candidates=[book],
+                timestamp=datetime.utcnow(),
             )
-            return None
 
-        except Exception as e:
-            logger.error(f"Error during ASIN match: {e}")
-            return None
+        return None
 
     async def _try_fuzzy_match(
-        self, title: str, author: str, min_confidence: float
+        self, title: str, author: str, threshold: float
     ) -> Optional[MatchResult]:
         """
         Try to match book by fuzzy title+author matching.
@@ -326,52 +303,30 @@ class BookMatcher:
         Args:
             title: Book title.
             author: Author name.
-            min_confidence: Minimum confidence threshold.
+            threshold: Minimum confidence threshold.
 
         Returns:
             MatchResult with best fuzzy match, None if no candidates.
         """
-        try:
-            # Search BookWyrm by title and author
-            search_query = f"{title} {author}"
-            results = await self.client.search_book(title, author=author)
+        match_result = await self.fuzzy_matcher.try_title_author_match(
+            title, author, threshold
+        )
 
-            if not results:
-                logger.debug(f"No search results for: {search_query}")
-                return None
-
-            logger.debug(f"Found {len(results)} candidates for fuzzy matching")
-
-            # Rank all candidates by fuzzy match score
-            ranked = self._rank_candidates(title, author, results)
-
-            if not ranked:
-                return None
-
-            # Get best match
-            best_book, best_confidence = ranked[0]
-            book_id = best_book.id
-            book_title = best_book.title
-
-            logger.debug(
-                f"Best fuzzy match: {book_id} - '{book_title}' (confidence: {best_confidence.score})"
-            )
-
+        if match_result:
+            book, confidence, candidates = match_result
             return MatchResult(
                 success=True,
-                book_id=book_id,
-                confidence=best_confidence,
+                book_id=book.id,
+                confidence=confidence,
                 strategy=MatchStrategy.TITLE_AUTHOR_FUZZY,
-                candidates=results,
+                candidates=candidates,
                 timestamp=datetime.utcnow(),
             )
 
-        except Exception as e:
-            logger.error(f"Error during fuzzy match: {e}")
-            return None
+        return None
 
     async def _try_title_only_match(
-        self, title: str, author: str, min_confidence: float
+        self, title: str, author: str, threshold: float
     ) -> Optional[MatchResult]:
         """
         Try to match book by title only (no author).
@@ -381,80 +336,24 @@ class BookMatcher:
         Args:
             title: Book title.
             author: Author name (for scoring, not search).
-            min_confidence: Minimum confidence threshold.
+            threshold: Minimum confidence threshold.
 
         Returns:
             MatchResult with best title match, None if no candidates.
         """
-        try:
-            # Search by title only
-            results = await self.client.search_book(title)
+        match_result = await self.fuzzy_matcher.try_title_only_match(
+            title, author, threshold
+        )
 
-            if not results:
-                return None
-
-            # Rank candidates (will have lower scores due to missing/wrong author)
-            ranked = self._rank_candidates(title, author, results)
-
-            if not ranked:
-                return None
-
-            # Get best match
-            best_book, best_confidence = ranked[0]
-
-            # Apply penalty for title-only matching
-            # Reduce confidence by 10% to account for missing author verification
-            penalized_score = max(best_confidence.score * 0.9, 0.0)
-            best_confidence.score = round(penalized_score, 3)
-
+        if match_result:
+            book, confidence, candidates = match_result
             return MatchResult(
                 success=True,
-                book_id=best_book.id,
-                confidence=best_confidence,
+                book_id=book.id,
+                confidence=confidence,
                 strategy=MatchStrategy.TITLE_ONLY_FUZZY,
-                candidates=results,
+                candidates=candidates,
                 timestamp=datetime.utcnow(),
             )
 
-        except Exception as e:
-            logger.error(f"Error during title-only match: {e}")
-            return None
-
-    def _rank_candidates(
-        self, title: str, author: str, candidates: list[BookWyrmBook]
-    ) -> list[tuple[BookWyrmBook, ConfidenceScore]]:
-        """
-        Rank candidates by fuzzy match confidence.
-
-        Args:
-            title: Audiobookshelf book title.
-            author: Audiobookshelf book author.
-            candidates: List of BookWyrmBook objects.
-
-        Returns:
-            List of (book, confidence) tuples, sorted by score (highest first).
-        """
-        scored: list[tuple[BookWyrmBook, ConfidenceScore]] = []
-
-        for book in candidates:
-            # Extract BookWyrm book metadata
-            bw_title = book.title
-            bw_author = book.author
-
-            # Calculate fuzzy match score
-            combined_score = fuzzy_match_combined(title, author, bw_title, bw_author)
-
-            # Create confidence score
-            confidence = create_fuzzy_confidence(
-                title_score=combined_score,  # Use combined score for title
-                author_score=combined_score,  # Use same score (already weighted)
-                book_id=book.id,
-                book_title=bw_title,
-            )
-
-            scored.append((book, confidence))
-
-        # Sort by confidence score (highest first)
-        scored.sort(key=lambda x: x[1].score, reverse=True)
-
-        return scored
+        return None

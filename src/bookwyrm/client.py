@@ -15,6 +15,10 @@ import aiohttp
 from src.bookwyrm.exceptions import RateLimitError, SessionExpiredError
 from src.bookwyrm.models import BookWyrmBook
 from src.bookwyrm.session import BookWyrmSession
+from src.constants import (
+    BOOKWYRM_RATE_LIMIT_CAPACITY,
+    BOOKWYRM_RATE_LIMIT_REFILL_RATE,
+)
 from src.utils.retry import retry_async
 
 logger = logging.getLogger(__name__)
@@ -91,7 +95,10 @@ class BookWyrmClient:
         """
         self.session = session
         # 30 requests/minute = 0.5 requests/second
-        self.rate_limiter = RateLimiter(capacity=30, refill_rate=0.5)
+        self.rate_limiter = RateLimiter(
+            capacity=BOOKWYRM_RATE_LIMIT_CAPACITY,
+            refill_rate=BOOKWYRM_RATE_LIMIT_REFILL_RATE,
+        )
 
     async def search_book(
         self,
