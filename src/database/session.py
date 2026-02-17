@@ -23,20 +23,43 @@ from src.database.models import Base
 logger = logging.getLogger(__name__)
 
 
-# Database configuration
-DATABASE_PATH = os.getenv("DATABASE_PATH", "./data/sync.db")
-DATABASE_URL = f"sqlite+aiosqlite:///{DATABASE_PATH}"
+# Database configuration - use DATABASE_URL from environment or Settings
+# This allows PostgreSQL support with RLS while maintaining SQLite default
+def get_database_url() -> str:
+    """Get database URL from environment or use default SQLite path."""
+    # First check for explicit DATABASE_URL
+    db_url = os.getenv("DATABASE_URL")
+    if db_url:
+        return db_url
+    
+    # Fall back to DATABASE_PATH for backward compatibility
+    db_path = os.getenv("DATABASE_PATH", "./data/sync.db")
+    return f"sqlite+aiosqlite:///{db_path}"
+
+
+DATABASE_URL = get_database_url()
 
 # Get query timeout from environment (default: 30 seconds)
 QUERY_TIMEOUT = int(os.getenv("DB_QUERY_TIMEOUT_SECONDS", "30"))
 
-# Create async engine
-# Note: SQLite doesn't support connection pooling parameters
-engine = create_async_engine(
-    DATABASE_URL,
-    echo=os.getenv("DATABASE_ECHO", "false").lower() == "true",
-    connect_args={"timeout": QUERY_TIMEOUT},  # SQLite connection timeout
-)
+# Create async engine with appropriate configuration
+_engine_kwargs = {
+    "echo": os.getenv("DATABASE_ECHO", "false").lower() == "true",
+}
+
+# SQLite-specific configuration
+if "sqlite" in DATABASE_URL.lower():
+    _engine_kwargs["connect_args"] = {"timeout": QUERY_TIMEOUT}
+else:
+    # PostgreSQL and other databases - use connection pooling
+    _engine_kwargs.update({
+        "pool_size": int(os.getenv("DB_POOL_SIZE", "10")),
+        "max_overflow": int(os.getenv("DB_MAX_OVERFLOW", "20")),
+        "pool_timeout": QUERY_TIMEOUT,
+        "pool_recycle": int(os.getenv("DB_POOL_RECYCLE", "3600")),
+    })
+
+engine = create_async_engine(DATABASE_URL, **_engine_kwargs)
 
 # Create async session factory with execution options
 AsyncSessionLocal = async_sessionmaker(

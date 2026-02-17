@@ -290,9 +290,9 @@ class TestBookWyrmClientShelf:
 
         # Act
         with aioresponses() as mock_aiohttp:
-            # Expect POST request with CSRF token
+            # Expect POST request with CSRF token (book_id in URL path)
             mock_aiohttp.post(
-                "https://bookwyrm.example.com/reading-status/start",
+                "https://bookwyrm.example.com/reading-status/start/123",
                 status=200,
             )
 
@@ -349,8 +349,15 @@ class TestBookWyrmClientProgress:
 
         # Act
         with aioresponses() as mock_aiohttp:
+            # Mock the book page request to get readthrough ID
+            mock_aiohttp.get(
+                "https://bookwyrm.example.com/book/123",
+                status=200,
+                body='<div id="edit_readthrough_456">Readthrough</div>',
+            )
+            # Mock the edit-readthrough endpoint
             mock_aiohttp.post(
-                "https://bookwyrm.example.com/reading-status/update",
+                "https://bookwyrm.example.com/edit-readthrough",
                 status=200,
             )
 
@@ -405,8 +412,9 @@ class TestBookWyrmClientFinish:
 
         # Act
         with aioresponses() as mock_aiohttp:
+            # Expect POST request with CSRF token (book_id in URL path)
             mock_aiohttp.post(
-                "https://bookwyrm.example.com/reading-status/finish",
+                "https://bookwyrm.example.com/reading-status/finish/789",
                 status=200,
             )
 
@@ -482,10 +490,10 @@ class TestBookWyrmClientRateLimiting:
 
         # Act & Assert
         with aioresponses() as mock_aiohttp:
-            # All requests return 429
+            # All requests return 429 (book_id in URL path)
             for _ in range(3):
                 mock_aiohttp.post(
-                    "https://bookwyrm.example.com/reading-status/start",
+                    "https://bookwyrm.example.com/reading-status/start/123",
                     status=429,
                     headers={"Retry-After": "60"},
                 )

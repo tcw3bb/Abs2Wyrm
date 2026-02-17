@@ -25,6 +25,7 @@ from src.sync.pause_detector import PauseDetector
 from src.sync.progress_converter import ProgressConverter
 from src.sync.sync_state_manager import SyncStateManager
 from src.utils.circuit_breaker import CircuitBreaker
+from src.utils.date_utils import timestamp_ms_to_date
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +115,8 @@ class ProgressSyncer:
         current_time: float,
         duration: float,
         is_finished: bool = False,
+        started_at: int | None = None,
+        finished_at: int | None = None,
     ) -> bool:
         """
         Sync progress from Audiobookshelf to BookWyrm.
@@ -129,6 +132,8 @@ class ProgressSyncer:
             current_time: Current playback position in seconds.
             duration: Total audiobook duration in seconds.
             is_finished: Whether book is marked as finished.
+            started_at: Optional timestamp (milliseconds) when book was started.
+            finished_at: Optional timestamp (milliseconds) when book was finished.
 
         Returns:
             True if sync was successful, False otherwise.
@@ -146,7 +151,9 @@ class ProgressSyncer:
             ...     abs_book=abs_book,
             ...     current_time=3600,
             ...     duration=7200,
-            ...     is_finished=False
+            ...     is_finished=False,
+            ...     started_at=1668120083771,
+            ...     finished_at=None
             ... )
         """
         start_time = time.time()
@@ -182,9 +189,13 @@ class ProgressSyncer:
 
             logger.info(f"Sync triggered for {abs_book_id}: {reason}")
 
-            # 3. Get or create book mapping
+            # Convert timestamps to date strings for BookWyrm (do this early for mapping creation)
+            start_date = timestamp_ms_to_date(started_at)
+            finish_date = timestamp_ms_to_date(finished_at)
+
+            # 3. Get or create book mapping (pass start_date for adding to shelf)
             mapping = await self.mapping_manager.get_or_create_mapping(
-                user_id, abs_book
+                user_id, abs_book, start_date=start_date
             )
 
             if not mapping:
@@ -209,11 +220,19 @@ class ProgressSyncer:
 
             if is_finished:
                 success = await self.bookwyrm_syncer.sync_finished(
-                    user_id, abs_book_id, bookwyrm_book_id
+                    user_id,
+                    abs_book_id,
+                    bookwyrm_book_id,
+                    finish_date=finish_date,
+                    start_date=start_date,
                 )
             else:
                 success = await self.bookwyrm_syncer.sync_progress(
-                    user_id, abs_book_id, bookwyrm_book_id, progress_percent
+                    user_id,
+                    abs_book_id,
+                    bookwyrm_book_id,
+                    progress_percent,
+                    start_date=start_date,
                 )
 
             if not success:

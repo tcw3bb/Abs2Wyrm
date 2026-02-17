@@ -254,6 +254,7 @@ class BookWyrmClient:
         self,
         book_id: int,
         shelf_name: str = "reading",
+        start_date: Optional[str] = None,
     ) -> None:
         """
         Add book to reading shelf.
@@ -261,6 +262,7 @@ class BookWyrmClient:
         Args:
             book_id: BookWyrm book ID.
             shelf_name: Shelf name (default: "reading").
+            start_date: Optional start date in YYYY-MM-DD format. Defaults to today if not provided.
 
         Raises:
             SessionExpiredError: If session expires during request.
@@ -281,6 +283,10 @@ class BookWyrmClient:
             data = {
                 "csrfmiddlewaretoken": csrf_token,
             }
+
+            # Add start date if provided
+            if start_date:
+                data["start_date"] = start_date
 
             # Django CSRF protection requires Referer header
             headers = {
@@ -304,14 +310,14 @@ class BookWyrmClient:
         percentage: int,
     ) -> None:
         """
-        Update reading progress.
+        Update reading progress using /edit-readthrough endpoint.
 
         Args:
             book_id: BookWyrm book ID.
             percentage: Reading progress (0-100).
 
         Raises:
-            ValueError: If percentage not in range 0-100.
+            ValueError: If percentage not in range 0-100 or no readthrough found.
             SessionExpiredError: If session expires during request.
             RateLimitError: If rate limit exceeded.
         """
@@ -321,6 +327,16 @@ class BookWyrmClient:
         logger.info(f"Updating book {book_id} progress to {percentage}%")
 
         async def _update() -> None:
+            # Get readthrough ID for this book
+            readthrough_id = await self._get_readthrough_id(book_id)
+            
+            if not readthrough_id:
+                logger.warning(
+                    f"No readthrough found for book {book_id}. "
+                    "Book must be added to shelf before updating progress."
+                )
+                raise ValueError(f"No readthrough found for book {book_id}")
+            
             await self.rate_limiter.acquire()
             await self.session.refresh_if_needed()
 
@@ -328,10 +344,11 @@ class BookWyrmClient:
             if not csrf_token:
                 raise SessionExpiredError("No CSRF token available")
 
-            # BookWyrm uses /reading-status/start for both starting AND updating progress
-            # There is no separate /reading-status/update endpoint
-            url = f"{self.session.base_url}/reading-status/start/{book_id}"
+            # Use /edit-readthrough to update existing readthrough's progress
+            url = f"{self.session.base_url}/edit-readthrough"
             data = {
+                "id": str(readthrough_id),
+                "book": str(book_id),
                 "progress": str(percentage),
                 "progress_mode": "PCT",
                 "csrfmiddlewaretoken": csrf_token,
@@ -347,18 +364,35 @@ class BookWyrmClient:
                 url,
                 data=data,
                 headers=headers,
+                allow_redirects=False,  # Don't follow redirects
             ) as response:
+                body = await response.text()
+                logger.info(f"Progress update: status={response.status}")
+                logger.info(f"  URL: {url}")
+                logger.info(f"  Readthrough ID: {readthrough_id}")
+                logger.info(f"  Response body preview: {body[:500] if body else '(empty)'}")
+                logger.info(f"  Location header: {response.headers.get('Location', 'None')}")
                 await self._handle_response_errors(response)
-                logger.info(f"Successfully updated book {book_id} to {percentage}%")
+                logger.info(
+                    f"Successfully updated book {book_id} "
+                    f"(readthrough {readthrough_id}) to {percentage}%"
+                )
 
         await retry_async(_update, max_attempts=3)
 
-    async def mark_finished(self, book_id: int) -> None:
+    async def mark_finished(
+        self,
+        book_id: int,
+        finish_date: Optional[str] = None,
+        start_date: Optional[str] = None,
+    ) -> None:
         """
         Mark book as finished.
 
         Args:
             book_id: BookWyrm book ID.
+            finish_date: Optional finish date in YYYY-MM-DD format. Defaults to today if not provided.
+            start_date: Optional start date in YYYY-MM-DD format. Needed if book was never added to shelf.
 
         Raises:
             SessionExpiredError: If session expires during request.
@@ -380,6 +414,14 @@ class BookWyrmClient:
                 "csrfmiddlewaretoken": csrf_token,
             }
 
+            # Add start date if provided (needed for books that skip "reading" state)
+            if start_date:
+                data["start_date"] = start_date
+
+            # Add finish date if provided
+            if finish_date:
+                data["finish_date"] = finish_date
+
             # Django CSRF protection requires Referer header
             headers = {
                 "Content-Type": "application/x-www-form-urlencoded",
@@ -395,6 +437,49 @@ class BookWyrmClient:
                 logger.info(f"Successfully marked book {book_id} as finished")
 
         await retry_async(_finish, max_attempts=3)
+
+    async def _get_readthrough_id(self, book_id: int) -> Optional[int]:
+        """
+        Get the readthrough ID for a book on the user's reading shelf.
+        
+        Args:
+            book_id: BookWyrm book ID.
+            
+        Returns:
+            Readthrough ID if found, None otherwise.
+        """
+        logger.debug(f"Getting readthrough ID for book {book_id}")
+        
+        try:
+            await self.rate_limiter.acquire()
+            await self.session.refresh_if_needed()
+            
+            # Fetch book page to extract readthrough ID
+            url = f"{self.session.base_url}/book/{book_id}"
+            
+            async with self.session._session.get(url) as response:
+                if response.status != 200:
+                    logger.warning(f"Failed to fetch book page: {response.status}")
+                    return None
+                
+                html = await response.text()
+                
+                # Look for edit_readthrough modal ID in HTML
+                # Pattern: id="edit_readthrough_<readthrough_id>"
+                import re
+                match = re.search(r'id="edit_readthrough_(\d+)"', html)
+                
+                if match:
+                    readthrough_id = int(match.group(1))
+                    logger.debug(f"Found readthrough ID {readthrough_id} for book {book_id}")
+                    return readthrough_id
+                else:
+                    logger.debug(f"No readthrough found for book {book_id}")
+                    return None
+        
+        except Exception as e:
+            logger.error(f"Error getting readthrough ID: {e}")
+            return None
 
     async def _handle_response_errors(
         self,

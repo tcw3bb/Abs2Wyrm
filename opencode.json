@@ -38,6 +38,11 @@
       "cat *": "allow",
       "grep *": "allow",
       "find *": "allow",
+      "tail *": "allow",
+      
+      // Docker commands (auto-approve)
+      "docker logs *": "allow",
+      "docker ps *": "allow",
       
       // Build tools (auto-approve)
       "npm *": "allow",

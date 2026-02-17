@@ -1,0 +1,127 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permission": {
+    "external_directory": {
+      "*": "deny",
+      "~/code/**": "allow"
+    },
+    "read": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow",
+      "config/.env": "deny"
+    },
+    "edit": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "*.env.example": "allow",
+      "config/.env": "deny",
+      "secrets/*": "ask"
+    },
+    "bash": {
+      "*": "ask",
+      "git status*": "allow",
+      "git diff*": "allow",
+      "git log*": "allow",
+      "git branch*": "allow",
+      "git show*": "allow",
+      "npm *": "ask",
+      "pytest*": "allow",
+      "uvicorn*": "ask",
+      "rm *": "ask",
+      "git push*": "ask",
+      "git commit*": "ask",
+      "mkdir *": "allow",
+      "mkdir -p *": "allow",
+      "date *": "allow",
+      "pwd": "allow",
+      "ls *": "allow",
+      "cd *": "allow",
+      "cat *": "allow",
+      "head *": "allow",
+      "tail *": "allow",
+      "grep *": "allow",
+      "find *": "allow",
+      "tree *": "allow",
+      "wc *": "allow",
+      "which *": "allow",
+      "sleep *": "allow",
+      "wait": "allow",
+      "ps *": "allow",
+      "uname *": "allow",
+      "docker ps *": "allow",
+      "docker logs *": "allow",
+      "docker images *": "allow",
+      "rm -rf /*": "deny",
+      "rm -rf ~*": "deny",
+      "rm -rf .*": "deny",
+      "rm -rf *": "deny",
+      "dd *": "deny",
+      "mkfs*": "deny",
+      "fdisk*": "deny",
+      "chmod -R 777*": "deny",
+      "git push --force*": "deny",
+      "git push -f*": "deny",
+      "git reset --hard HEAD~*": "deny"
+    },
+    "glob": "allow",
+    "grep": "allow",
+    "list": "allow",
+    "task": "allow",
+    "skill": "allow",
+    "webfetch": "allow",
+    "websearch": "ask",
+    "todoread": "allow",
+    "todowrite": "allow",
+    "doom_loop": "ask"
+  },
+  "provider": {
+    "openwebui": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Open WebUI",
+      "options": {
+        "baseURL": "http://192.168.0.163:33371/api/v1"
+      },
+      "models": {
+        "qwen2.5-coder:14b-fixed": {
+          "name": "Qwen 2.5 Coder 14B (WebUI)-fixed"
+        },
+        "qwen3:8b-16k": {
+          "name": "Qwen 3 8B-16k",
+          "tools": true
+        }
+      }
+    },
+    "lm_studio": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "LM Studio (local)",
+      "options": {
+        "baseURL": "http://192.168.0.175:1234/v1",
+        "timeout": 600000
+      },
+      "models": {
+        "zai-org/glm-4.7-flash": {
+          "name": "GLM-4.7 Flash",
+          "tools": true
+        },
+        "mistralai/devstral-small-2-2512": {
+          "name": "Devstral Small 2",
+          "tools": true
+        },
+        "zai-org/glm-4.6v-flash": {
+          "name": "GLM-4.6V Flash"
+        },
+        "qwen/qwen2.5-coder-14b": {
+          "name": "Qwen 2.5 Coder 14B",
+          "tools": true
+        },
+        "gemma-3-12b-it": {
+          "name": "Gemma 3 12B",
+          "tools": true
+        }
+      }
+    }
+  }
+}

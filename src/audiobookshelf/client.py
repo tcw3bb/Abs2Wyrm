@@ -361,10 +361,27 @@ class AudiobookshelfClient:
         media = data.get("media", {})
         metadata = media.get("metadata", {})
 
+        # Extract author - handle both authorName (string) and authors (array)
+        author = metadata.get("authorName")
+        if not author:
+            # Try authors array
+            authors = metadata.get("authors", [])
+            if isinstance(authors, list) and len(authors) > 0:
+                # Get first author's name
+                first_author = authors[0]
+                if isinstance(first_author, dict):
+                    author = first_author.get("name", "Unknown")
+                elif isinstance(first_author, str):
+                    author = first_author
+                else:
+                    author = "Unknown"
+            else:
+                author = "Unknown"
+
         return LibraryMetadata(
             id=data.get("id", ""),
             title=metadata.get("title", "Unknown"),
-            author=metadata.get("authorName", "Unknown"),
+            author=author,
             isbn=metadata.get("isbn"),
             asin=metadata.get("asin"),
         )

@@ -1,5 +1,23 @@
 # AGENTS.md - Coding Guidelines
 
+## NEVER EVER DO
+These rules are ABSOLUTE:
+
+## Testing
+- Always test the code before making edits
+- After a fix is implemented put the issue and the fix into TROUBLESHOOT.md at root project folder include Symptom, Root Cause, Solution, Status
+
+### NEVER Publish Sensitive Data
+- NEVER publish passwords, API keys, tokens to git/npm/docker
+- Before ANY commit: verify no secrets included
+
+### NEVER Commit .env Files
+- NEVER commit `.env` to git
+- ALWAYS verify `.env` is in `.gitignore`
+
+### NEVER Hardcode Credentials
+- ALWAYS use environment variables
+
 ## Build / Lint / Test Commands
 
 ### Environment Setup
@@ -66,84 +84,11 @@ pre-commit run --all-files
 
 ### Calling AI Subagents
 
-This project supports spawning AI subagents for parallel development using OpenCode CLI with MiniMax M2.1 models.
-
-**Available Models:**
-
-1. **Chutes MiniMax M2.1 TEE** (2 instances available)
-   - Model: `chutes/MiniMaxAI/MiniMax-M2.1-TEE`
-   - Fast, reliable, good for code generation
-
-2. **NanoGPT MiniMax M2.1** (2 instances available)
-   - Model: `nano-gpt/minimax/minimax-m2.1`
-   - Alternative provider, same model family
-
-**⚠️ IMPORTANT: Permission Model**
-
-OpenCode agents require **interactive approval** for bash commands and file operations. There are two approaches:
-
-**Approach 1: Interactive Mode (Recommended for single agent)**
-```bash
-# Agent runs interactively and prompts for approval
-opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE "Your prompt here"
-```
-
-**Approach 2: Piped Input with Echo (Non-interactive, limited)**
-```bash
-# Agent runs non-interactively but CANNOT execute bash/write files without approval
-echo "Your prompt here" | opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE
-```
-
-**Approach 3: Custom Agents with Pre-approved Permissions (Advanced)**
-```bash
-# Create a custom agent with bash permissions pre-approved
-cd ~/code/audiobook-storygraph
-opencode agent create \
-  --path ./.claude/agents/sync-worker.md \
-  --description "Sync service worker with auto-approved tools" \
-  --mode subagent \
-  --tools "bash,read,write,edit,glob" \
-  --model chutes/MiniMaxAI/MiniMax-M2.1-TEE
-
-# Use the custom agent
-opencode run --agent sync-worker "Your prompt here"
-```
-
-**🚫 DOES NOT WORK: Background Execution**
-```bash
-# ❌ This FAILS - agent cannot prompt for approval in background
-nohup opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE "Task" > log.txt 2>&1 &
-```
-
-**✅ RECOMMENDED STRATEGY FOR THIS PROJECT:**
-
-Since true parallel execution with full permissions isn't supported, use **sequential execution** with interactive agents OR have the primary agent (you) coordinate and delegate work using the Task tool.
-
-**Sequential Execution:**
-```bash
-# Agent 1: Security Audit
-opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE "Run security audit on src/auth/ and src/database/encryption.py. Check for: SQL injection, authentication bypasses, timing attacks, weak crypto. Apply .claude/rules security standards."
-
-# Agent 2: Database Migrations (after Agent 1 completes)
-opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE "Create and test database migration for adding indexes to user_id foreign keys. Apply migration and verify with pytest tests/integration/test_database.py"
-
-# Agent 3: API Client Tests
-opencode run -m nano-gpt/minimax/minimax-m2.1 "Write unit tests for src/audiobookshelf/client.py covering authentication, error handling, and rate limiting. Use pytest-asyncio and aim for 90%+ coverage."
-
-# Agent 4: Documentation Updates (can run parallel with Agent 3 if coordinated)
-opencode run -m nano-gpt/minimax/minimax-m2.1 "Update API documentation in docs/api/ based on current FastAPI endpoints in src/api/. Include authentication examples and error responses."
-```
-
-**Best Practices:**
-
-- ✅ Use interactive mode for agents that need to execute commands
-- ✅ Assign non-overlapping file scopes to avoid conflicts
-- ✅ Use Task tool in primary agent to spawn subagents (built-in OpenCode feature)
-- ✅ Include full context in each prompt (agents don't share state)
-- ✅ Test agent commands manually first before automation
-- ❌ Don't use background execution (`&` and `nohup`) - permission prompts fail
-- ❌ Don't assign same files to multiple agents (causes merge conflicts)
-- ❌ Don't expect agents to auto-approve dangerous operations (rm, git push, etc.)
+**See [AI Subagent Strategy](docs/reference/ai-subagent-strategy.md) for detailed guide on:**
+- Available models and configurations
+- Permission models and approval workflows
+- Sequential vs parallel execution strategies
+- Best practices for spawning subagents
 
 ## Implementation Guides
 
@@ -323,55 +268,12 @@ session.post('/reading-status/start', data={
 - Form-encoded data (not JSON)
 
 ### BookWyrm Anubis DDoS Protection Bypass
-**CRITICAL**: BookWyrm instances (like bookwyrm.social) use Anubis proof-of-work DDoS protection that blocks automated access.
 
-**Two-Stage Bypass Strategy** (implemented in `src/bookwyrm/anubis_solver.py` and `src/bookwyrm/anubis_playwright.py`):
-
-1. **Stage 1: HTTP-Based Solver (Fast, but may fail)**
-   - Extract challenge from HTML: `<script id="anubis_challenge" type="application/json">`
-   - Solve SHA256 proof-of-work: Find nonce where `SHA256(randomData + nonce)` has N leading zero nibbles
-   - Submit solution via GET to `/.within.website/x/cmd/anubis/api/pass-challenge`
-   - **Issue**: Sometimes gets 403 Forbidden (solution rejected or challenge expired)
-
-2. **Stage 2: Playwright Browser Automation (Fallback, reliable)**
-   - Launch headless Chromium with Playwright
-   - Navigate to login page and wait for browser's JavaScript to solve Anubis naturally
-   - Extract session cookies after bypass completes
-   - Transfer cookies to main HTTP session
-   - **Advantage**: 100% success rate, works like a real browser
-
-**Setup Requirements**:
-```bash
-# Install Playwright (already in requirements.txt)
-pip install playwright==1.49.0
-
-# Install browser binaries (required for Docker)
-playwright install chromium
-
-# For Docker: Add to Dockerfile after pip install
-RUN playwright install --with-deps chromium
-```
-
-**How It Works in Production**:
-```python
-# In src/bookwyrm/session.py login()
-anubis_solved = await AnubisSession.solve_and_authenticate(session, login_url)
-
-if not anubis_solved:
-    # HTTP solver failed, use Playwright fallback
-    cookies = await bypass_anubis_with_playwright(login_url, username, password)
-    session.cookie_jar.update_cookies(cookies)
-```
-
-**Key Files**:
-- `src/bookwyrm/anubis_solver.py` - HTTP-based SHA256 proof-of-work solver
-- `src/bookwyrm/anubis_playwright.py` - Browser automation fallback
-- `test_playwright_anubis.py` - Test script to verify Playwright bypass works
-
-**Docker Notes**:
-- Playwright requires system dependencies (installed via `--with-deps`)
-- Adds ~500MB to Docker image (Chromium browser)
-- Worth it for 100% reliable BookWyrm login
+**See [BookWyrm Anubis Bypass Guide](docs/reference/bookwyrm-anubis-bypass.md) for detailed implementation of:**
+- Two-stage bypass strategy (HTTP solver + Playwright fallback)
+- Setup requirements and Docker configuration
+- Production usage patterns
+- Key implementation files
 
 ### Audiobookshelf WebSocket Events
 - Use Socket.IO, not raw WebSocket

@@ -59,7 +59,7 @@ class MappingManager:
         self._db_lock = asyncio.Lock()
 
     async def get_or_create_mapping(
-        self, user_id: int, abs_book: dict[str, Any]
+        self, user_id: int, abs_book: dict[str, Any], start_date: str | None = None
     ) -> Optional[BookMapping]:
         """
         Get existing mapping or create new one via BookMatcher.
@@ -67,6 +67,7 @@ class MappingManager:
         Args:
             user_id: User ID.
             abs_book: Audiobookshelf book metadata.
+            start_date: Optional start date in YYYY-MM-DD format (for adding to shelf).
 
         Returns:
             BookMapping if found or created, None otherwise.
@@ -102,8 +103,19 @@ class MappingManager:
         match_result = await self.book_matcher.match_book(abs_book)
 
         if not match_result.success:
+            title = abs_book.get("title", "Unknown")
+            author = abs_book.get("author", "Unknown")
+            isbn = abs_book.get("isbn", "N/A")
+            asin = abs_book.get("asin", "N/A")
+
             logger.warning(
-                f"No match found for: {abs_book.get('title')} (ID: {abs_book_id})"
+                f"❌ No match found for '{title}' by {author} "
+                f"(ISBN: {isbn}, ASIN: {asin})"
+            )
+            logger.warning(
+                f"💡 Tip: This book may not exist in BookWyrm's database. "
+                f"Try manually adding it at https://bookwyrm.social/create-book "
+                f"or use the /mappings UI to create a manual mapping."
             )
             return None
 
@@ -128,11 +140,14 @@ class MappingManager:
             # This must happen before any progress updates, otherwise BookWyrm returns 404
             try:
                 await self.bookwyrm_client.add_to_shelf(
-                    book_id=match_result.book_id, shelf_name="reading"
+                    book_id=match_result.book_id,
+                    shelf_name="reading",
+                    start_date=start_date,
                 )
                 logger.info(
                     f"Added book {match_result.book_id} to 'reading' shelf "
                     f"for user {user_id}"
+                    + (f" with start date {start_date}" if start_date else "")
                 )
             except Exception as e:
                 # Book might already be on shelf - that's OK, we can still update progress

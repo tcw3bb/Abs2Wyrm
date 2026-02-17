@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 class ProgressPoller:
     """
     Polls Audiobookshelf REST API for progress changes.
-    
+
     This is more reliable than WebSocket events, as ABS doesn't broadcast
     progress updates in real-time via WebSocket for API key authentication.
     """
@@ -27,7 +27,7 @@ class ProgressPoller:
     def __init__(
         self,
         abs_client: AudiobookshelfClient,
-        poll_interval: int = 30,
+        poll_interval: int = 30,  # TODO: Increase to 7200 (2 hours) for production cron-based sync
         min_progress_change: float = 0.01,  # 1% minimum change to trigger callback
     ) -> None:
         """
@@ -35,8 +35,12 @@ class ProgressPoller:
 
         Args:
             abs_client: Audiobookshelf client instance
-            poll_interval: Seconds between polls (default: 30)
+            poll_interval: Seconds between polls (default: 30 for testing, use 7200 for production)
             min_progress_change: Minimum progress change to trigger callback (0.0-1.0)
+
+        Note:
+            For production, consider setting poll_interval to 7200 (2 hours) and triggering
+            via cron job instead of continuous polling to reduce server load.
         """
         self.abs_client = abs_client
         self.poll_interval = poll_interval
@@ -111,7 +115,7 @@ class ProgressPoller:
     async def _check_for_progress_changes(self) -> None:
         """
         Poll REST API and check for progress changes.
-        
+
         Compares current progress with last known progress and triggers
         callbacks for significant changes.
         """
@@ -119,12 +123,12 @@ class ProgressPoller:
             # Get current user progress via REST API
             # We'll need to add a method to AudiobookshelfClient to fetch this
             session = await self.abs_client._get_http_session()
-            
+
             token = self.abs_client._token
             if not token:
                 logger.warning("No token available for progress polling - skipping")
                 return
-            
+
             logger.debug(f"Polling progress from {self.abs_client.base_url}/api/me")
             headers = {"Authorization": f"Bearer {token}"}
             async with session.get(
@@ -165,26 +169,26 @@ class ProgressPoller:
     ) -> list[dict[str, Any]]:
         """
         Filter books to only sync recent/active books.
-        
+
         Strategy:
         - Include ALL in-progress books (not finished)
-        - Include only the LAST 5 finished books (by lastUpdate timestamp)
-        
+        - Include only the LAST 5 finished books (by finishedAt timestamp, fallback to lastUpdate)
+
         This prevents syncing hundreds of old finished books on startup.
-        
+
         Args:
             media_progress: Full list of media progress from Audiobookshelf
-            
+
         Returns:
             Filtered list of relevant books to sync
         """
         in_progress = []
         finished = []
-        
+
         for item in media_progress:
             is_finished = item.get("isFinished", False)
             progress = item.get("progress", 0.0)
-            
+
             # Consider a book "in progress" if:
             # - Not marked as finished, OR
             # - Progress is between 0.01% and 99.9% (to catch edge cases)
@@ -192,18 +196,20 @@ class ProgressPoller:
                 in_progress.append(item)
             else:
                 finished.append(item)
-        
-        # Sort finished books by lastUpdate (most recent first)
-        finished.sort(key=lambda x: x.get("lastUpdate", 0), reverse=True)
-        
+
+        # Sort finished books by finishedAt (most recent first), fallback to lastUpdate
+        finished.sort(
+            key=lambda x: x.get("finishedAt") or x.get("lastUpdate") or 0, reverse=True
+        )
+
         # Take only last 5 finished books
         recent_finished = finished[:5]
-        
+
         logger.info(
             f"Book filter: {len(in_progress)} in-progress, "
             f"{len(recent_finished)} recent finished (out of {len(finished)} total finished)"
         )
-        
+
         return in_progress + recent_finished
 
     async def _process_progress_item(
@@ -221,6 +227,16 @@ class ProgressPoller:
         duration = progress_item.get("duration", 0.0)
         progress = progress_item.get("progress", 0.0)
         is_finished = progress_item.get("isFinished", False)
+        started_at = progress_item.get("startedAt")  # Timestamp in milliseconds
+        finished_at = progress_item.get("finishedAt")  # Timestamp in milliseconds
+
+        # Skip books with invalid duration (0 or negative)
+        # These are usually incomplete/broken audiobook files
+        if duration <= 0:
+            logger.debug(
+                f"Skipping {library_item_id[:8]}... - invalid duration: {duration}"
+            )
+            return
 
         # Get last known progress for this item
         last_known = self._last_progress.get(library_item_id, {})
@@ -229,6 +245,7 @@ class ProgressPoller:
 
         # Check if progress has changed significantly
         progress_delta = abs(progress - last_known_progress)
+
         has_changed = (
             last_update > last_known_update  # Timestamp changed
             and (
@@ -272,6 +289,8 @@ class ProgressPoller:
                     duration=duration,
                     isFinished=is_finished,
                     timestamp=datetime.fromtimestamp(last_update / 1000.0),
+                    startedAt=started_at,
+                    finishedAt=finished_at,
                 )
 
                 # Call all registered callbacks

@@ -49,6 +49,16 @@ class ProgressUpdate(BaseModel):
         default_factory=datetime.utcnow,
         description="Timestamp when event was received",
     )
+    started_at: int | None = Field(
+        default=None,
+        alias="startedAt",
+        description="Timestamp (milliseconds) when book was started",
+    )
+    finished_at: int | None = Field(
+        default=None,
+        alias="finishedAt",
+        description="Timestamp (milliseconds) when book was finished",
+    )
 
     model_config = {"populate_by_name": True}
 

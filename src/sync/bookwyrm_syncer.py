@@ -54,6 +54,7 @@ class BookWyrmSyncer:
         abs_book_id: str,
         bookwyrm_book_id: int,
         progress: float,
+        start_date: str | None = None,
     ) -> bool:
         """
         Sync progress to BookWyrm with circuit breaker and retry.
@@ -63,6 +64,7 @@ class BookWyrmSyncer:
             abs_book_id: Audiobookshelf library item ID.
             bookwyrm_book_id: BookWyrm book ID.
             progress: Progress percentage (0.0-100.0).
+            start_date: Optional start date in YYYY-MM-DD format.
 
         Returns:
             True if successful, False otherwise.
@@ -79,6 +81,7 @@ class BookWyrmSyncer:
                 return False
 
             # Execute with circuit breaker protection
+            # Note: update_progress() doesn't need start_date (only used when adding to shelf)
             await circuit_breaker.call(
                 self.bookwyrm_client.update_progress,
                 book_id=bookwyrm_book_id,
@@ -120,6 +123,8 @@ class BookWyrmSyncer:
         user_id: int,
         abs_book_id: str,
         bookwyrm_book_id: int,
+        finish_date: str | None = None,
+        start_date: str | None = None,
     ) -> bool:
         """
         Mark book as finished in BookWyrm with circuit breaker and retry.
@@ -128,6 +133,8 @@ class BookWyrmSyncer:
             user_id: User ID.
             abs_book_id: Audiobookshelf library item ID.
             bookwyrm_book_id: BookWyrm book ID.
+            finish_date: Optional finish date in YYYY-MM-DD format.
+            start_date: Optional start date in YYYY-MM-DD format (needed if book skipped "reading" state).
 
         Returns:
             True if successful, False otherwise.
@@ -143,6 +150,8 @@ class BookWyrmSyncer:
             await circuit_breaker.call(
                 self.bookwyrm_client.mark_finished,
                 book_id=bookwyrm_book_id,
+                finish_date=finish_date,
+                start_date=start_date,
             )
 
             logger.info(f"Marked BookWyrm book {bookwyrm_book_id} as finished")

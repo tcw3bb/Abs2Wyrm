@@ -1,5 +1,23 @@
 # AGENTS.md - Coding Guidelines
 
+## NEVER EVER DO
+These rules are ABSOLUTE:
+
+## Testing
+- Always test the code before making edits
+- After a fix is implemented put the issue and the fix into TROUBLESHOOT.md at root project folder include Symptom, Root Cause, Solution, Status
+
+### NEVER Publish Sensitive Data
+- NEVER publish passwords, API keys, tokens to git/npm/docker
+- Before ANY commit: verify no secrets included
+
+### NEVER Commit .env Files
+- NEVER commit `.env` to git
+- ALWAYS verify `.env` is in `.gitignore`
+
+### NEVER Hardcode Credentials
+- ALWAYS use environment variables
+
 ## Build / Lint / Test Commands
 
 ### Environment Setup
@@ -45,9 +63,37 @@ mypy src/
 # Lint with flake8
 flake8 src/ tests/
 
+# Check for dead code with vulture
+vulture src/ .vulture_whitelist.py --min-confidence 80
+
 # Run all checks
-black --check src/ tests/ && mypy src/ && flake8 src/ tests/ && pytest
+black --check src/ tests/ && mypy src/ && flake8 src/ tests/ && vulture src/ .vulture_whitelist.py --min-confidence 80 && pytest
 ```
+
+### Pre-commit Hooks
+```bash
+# Install pre-commit hooks (one-time setup)
+pre-commit install
+
+# Run manually on all files
+pre-commit run --all-files
+
+# Hooks run automatically on git commit
+# Includes: black, isort, flake8, mypy, vulture, trailing whitespace, private key detection
+```
+
+### Calling AI Subagents
+
+**See [AI Subagent Strategy](docs/reference/ai-subagent-strategy.md) for detailed guide on:**
+- Available models and configurations
+- Permission models and approval workflows
+- Sequential vs parallel execution strategies
+- Best practices for spawning subagents
+
+## Implementation Guides
+
+Guide should be specific for another AI to do, with prompts, and spawning subagents to speed up work and not conflict with the same files. when calling for subagents, just include in the prompt to call subagents, no fancy claude way of call subagesnt with json or anything like that. Also the prompts should include to keep great code logic, simpleastic and coded securily. also in the guide testing should be included to make sure its working as exspected. Make sure to include updating the MASTER_TODO.md in the Guides never delete items from the MASTER_TODO.md.
+
 
 ### Running the Service
 ```bash
@@ -81,7 +127,7 @@ docker-compose logs -f sync-service
 ### Type Hints
 - **Required** for all function signatures
 - Use Python 3.11+ syntax (`dict[str, int]` instead of `Dict[str, int]`)
-- Use `Optional[T]` instead of `T | None` for consistency
+- Prefer `T | None` for optional types in Python 3.11+ (use `Optional[T]` for Python 3.9/3.10 compatibility if needed)
 - Use `TypedDict`, `dataclass`, or Pydantic models for complex data structures
 - Return `None` explicitly for functions without return value
 - Use `await` correctly in async functions (await all coroutine calls)
@@ -111,12 +157,14 @@ docker-compose logs -f sync-service
 - Don't block async code with synchronous I/O
 
 ### Database
-- Use SQLAlchemy ORM (no raw SQL unless necessary)
-- Use context managers for sessions: `async with db() as session:`
-- Query with `session.query(Model).filter_by(field=value)` not raw filters
+- Use SQLAlchemy 2.0 ORM (no raw SQL unless necessary)
+- Use context managers for sessions: `async with get_db() as session:`
+- Query with `select()` syntax: `stmt = select(Model).where(Model.field == value)` then `await session.execute(stmt)`
+- Use `.is_(True)` or `.is_(False)` for boolean comparisons, not `== True`
 - Commit after each transaction, don't leave transactions open
-- Use indexes on foreign keys and query fields
+- Use indexes on foreign keys and query fields (especially for lookups like `user_id`, `key_prefix`)
 - Use Pydantic schemas for request/response validation
+- See `.claude/rules/rules/languages/python/CLAUDE.md` for security best practices
 
 ### FastAPI Specific
 - Use dependency injection for config, database, clients
@@ -134,11 +182,16 @@ docker-compose logs -f sync-service
 ### Security
 - **Never commit secrets**: `.env`, keys, tokens, passwords
 - Use environment variables for all sensitive data
-- Validate all inputs (Pydantic schemas help)
-- Sanitize URLs and file paths
+- Validate all inputs (Pydantic schemas help) with max length constraints
+- Sanitize URLs and file paths (use `src/utils/path_validator.py` and `src/utils/ssrf_protection.py`)
 - Use HTTPS for all external calls (except localhost)
 - Don't log sensitive data (credentials, user IDs in prod)
 - Encrypt passwords and session cookies with Fernet before storing in database
+- **Authentication**: Use bcrypt with minimum 12 rounds for password hashing
+- **Token generation**: Use `secrets` module, not `random` (see `secrets.token_urlsafe()`)
+- **API key storage**: Hash with bcrypt, store SHA-256 prefix for O(1) indexed lookup
+- **Performance**: Cache expensive operations like encryption key retrieval with `@lru_cache`
+- **Reference**: See `.claude/rules/rules/languages/python/CLAUDE.md` for comprehensive security guidelines
 
 ### Testing
 - Write `async def test_*()` for async code using `pytest-asyncio`
@@ -159,8 +212,11 @@ docker-compose logs -f sync-service
 - Keep functions under 50 lines (split if larger)
 - One logical purpose per module
 - Use `__init__.py` to expose public API
-- Put configuration in `src/config.py`
-- Put data models in `src/database/models.py`
+- Put configuration in `src/config/` directory (environment-based settings)
+- Put data models in `src/database/models.py` (or split by domain: `src/auth/models.py`)
+- Put API schemas in `src/schemas/` (Pydantic models for validation)
+- Put utilities in `src/utils/` (validators, sanitizers, helpers)
+- Put middleware in `src/middleware/` (security headers, rate limiting)
 
 ### Docker
 - Use multi-stage builds for production
@@ -210,6 +266,14 @@ session.post('/reading-status/start', data={
 - Valid session cookie (from login)
 - CSRF token in request data
 - Form-encoded data (not JSON)
+
+### BookWyrm Anubis DDoS Protection Bypass
+
+**See [BookWyrm Anubis Bypass Guide](docs/reference/bookwyrm-anubis-bypass.md) for detailed implementation of:**
+- Two-stage bypass strategy (HTTP solver + Playwright fallback)
+- Setup requirements and Docker configuration
+- Production usage patterns
+- Key implementation files
 
 ### Audiobookshelf WebSocket Events
 - Use Socket.IO, not raw WebSocket
@@ -345,16 +409,43 @@ Multiple triggers needed (not just timeout):
 - **80-89%**: Flag for manual review (medium confidence)
 - **<80%**: Skip with warning (too low)
 
-### SQLAlchemy Async Session Management
+### SQLAlchemy 2.0 Patterns
 ```python
-# WRONG - session not in async context
+# WRONG - SQLAlchemy 1.x query() syntax (deprecated)
 session = Session()
-result = await session.query(User).first()
+result = await session.query(User).filter_by(username="alice").first()
+users = await session.query(User).filter(User.is_active == True).all()
 
-# CORRECT - use async with
+# CORRECT - SQLAlchemy 2.0 select() syntax
+from sqlalchemy import select
+
 async with get_db() as session:
-    result = await session.query(User).first()
+    # Single record
+    stmt = select(User).where(User.username == "alice")
+    result = await session.execute(stmt)
+    user = result.scalar_one_or_none()
+    
+    # Multiple records with boolean comparison
+    stmt = select(User).where(User.is_active.is_(True))
+    result = await session.execute(stmt)
+    users = result.scalars().all()
+    
+    # Efficient lookup with indexed column (e.g., API key prefix)
+    from src.auth.utils import compute_key_prefix
+    key_prefix = compute_key_prefix(raw_key)
+    stmt = select(ApiKey).where(
+        ApiKey.key_prefix == key_prefix,
+        ApiKey.is_active.is_(True)
+    )
+    result = await session.execute(stmt)
+    api_key = result.scalar_one_or_none()
 ```
+
+**Key Patterns**:
+- Use `select(Model).where(conditions)` instead of `session.query(Model).filter()`
+- Use `.is_(True)` / `.is_(False)` for boolean comparisons (not `== True`)
+- Use `.scalar_one_or_none()` for single results, `.scalars().all()` for multiple
+- Always use async context managers: `async with get_db() as session:`
 
 ---
 

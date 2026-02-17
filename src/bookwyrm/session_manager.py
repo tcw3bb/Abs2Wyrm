@@ -172,13 +172,20 @@ class BookWyrmSession:
             # Step 2: POST login with credentials
             password = decrypt_password(self._encrypted_password)
             login_data = {
-                "username": self.username,
+                "localname": self.username,
                 "password": password,
                 "csrfmiddlewaretoken": csrf_token,
             }
 
+            # Django CSRF protection requires Referer and Origin headers
+            headers = {
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Referer": login_url,
+                "Origin": self.base_url,
+            }
+
             async with self._session.post(
-                login_url, data=login_data, allow_redirects=False
+                login_url, data=login_data, headers=headers, allow_redirects=False
             ) as response:
                 # Django redirects to home on successful login (302)
                 if response.status in (200, 302):

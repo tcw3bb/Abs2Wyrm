@@ -22,6 +22,7 @@ from src.database.models import User
 from src.database.session import get_db
 from src.matching import BookMatcher
 from src.sync.pause_detector import PauseDetector
+from src.sync.progress_syncer import ProgressSyncer
 from src.worker.event_router import EventRouter
 
 logger = logging.getLogger(__name__)
@@ -40,14 +41,15 @@ class SyncWorker:
         Initialize sync worker.
 
         Args:
-            db_session_factory: Factory function for creating database sessions.
+            db_session_factory: Factory function to create database sessions.
         """
         self.db_session_factory = db_session_factory
-        self.connections: dict[int, AudiobookshelfClient] = {}
-        self.pollers: dict[int, ProgressPoller] = {}  # Add progress pollers
         self.running = False
-        self.settings = get_settings()
+        self.connections: dict[int, AudiobookshelfClient] = {}  # user_id -> client
+        self.pollers: dict[int, ProgressPoller] = {}  # user_id -> poller
+        self.pause_detectors: dict[int, PauseDetector] = {}  # user_id -> cached PauseDetector
         self._tasks: list[asyncio.Task] = []
+        self.settings = get_settings()
 
         logger.info("SyncWorker initialized")
 
@@ -239,6 +241,7 @@ class SyncWorker:
     async def _create_sync_components(self, user: User) -> dict[str, Any]:
         """
         Create BookWyrm client, BookMatcher, and PauseDetector for a user.
+        Reuses cached PauseDetector to maintain session state across syncs.
 
         Args:
             user: User model instance.
@@ -257,13 +260,17 @@ class SyncWorker:
             bookwyrm_client=bookwyrm_client,
         )
 
-        # Create PauseDetector with user's settings
-        pause_detector = PauseDetector(
-            inactivity_threshold=user.pause_detection_minutes
-            * 60,  # Convert minutes to seconds
-            progress_delta_threshold=user.min_progress_change / 100.0,
-            min_sync_interval=self.settings.min_sync_interval_seconds,
-        )
+        # Use cached PauseDetector for this user (or create if not exists)
+        # This maintains session state so the pause detector can track
+        # when books were last synced, allowing proper min_interval enforcement
+        user_id = int(user.id)  # Convert ColumnElement to int
+        if user_id not in self.pause_detectors:
+            self.pause_detectors[user_id] = PauseDetector(
+                inactivity_threshold=user.pause_detection_minutes * 60,
+                progress_delta_threshold=user.min_progress_change / 100.0,
+                min_sync_interval=self.settings.min_sync_interval_seconds,
+            )
+        pause_detector = self.pause_detectors[user_id]
 
         return {
             "bookwyrm_client": bookwyrm_client,
@@ -308,6 +315,8 @@ class SyncWorker:
             current_time=progress_update.current_time,
             duration=progress_update.duration,
             is_finished=progress_update.is_finished,
+            started_at=progress_update.started_at,
+            finished_at=progress_update.finished_at,
         )
 
         if success:
@@ -337,6 +346,7 @@ class SyncWorker:
             progress_update: Validated progress update from ABS.
             abs_client: Audiobookshelf client instance.
         """
+        components = None
         try:
             logger.debug(
                 f"Received progress event for user {user_id}: {progress_update}"
@@ -368,6 +378,13 @@ class SyncWorker:
                 f"Error handling progress event for user {user_id}: {e}",
                 exc_info=True,
             )
+        finally:
+            # Close BookWyrm session to prevent resource leaks
+            if components and "bookwyrm_client" in components:
+                try:
+                    await components["bookwyrm_client"].session.close()
+                except Exception as e:
+                    logger.debug(f"Error closing BookWyrm session: {e}")
 
     async def add_user(self, user_id: int) -> bool:
         """
