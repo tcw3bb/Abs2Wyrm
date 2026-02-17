@@ -12,7 +12,8 @@ This tests:
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
+
+sys.path.insert(0, ".")
 
 from src.bookwyrm.session import BookWyrmSession
 
@@ -32,21 +33,21 @@ async def test_full_login():
     print(f"\n1. Creating BookWyrm session for {username}@{domain}...")
 
     async with BookWyrmSession(
-        domain=domain,
-        username=username,
-        password=password
+        domain=domain, username=username, password=password
     ) as session:
         print("   ✓ Session created")
 
         print("\n2. Attempting login (will try HTTP solver first, then Playwright)...")
-        print("   NOTE: This will open a visible browser window for Playwright fallback")
+        print(
+            "   NOTE: This will open a visible browser window for Playwright fallback"
+        )
         print("   (You may see a Chrome window briefly appear and disappear)")
 
         try:
             csrf_token = await session.login()
 
-            print(f"\n3. Login Results:")
-            print(f"   ✅ LOGIN SUCCESSFUL!")
+            print("\n3. Login Results:")
+            print("   ✅ LOGIN SUCCESSFUL!")
             print(f"   ✓ CSRF token obtained: {csrf_token[:20]}...")
 
             # Verify authentication
@@ -69,14 +70,14 @@ async def test_full_login():
                 print("  → Integration with sync service is ready")
                 print("  → Can now proceed with BookWyrm API calls")
                 return True
-            else:
-                print("   ❌ Authentication check failed")
-                return False
+            print("   ❌ Authentication check failed")
+            return False
 
         except Exception as e:
             print(f"\n   ❌ Login failed: {e}")
-            print(f"\n   Error details:")
+            print("\n   Error details:")
             import traceback
+
             traceback.print_exc()
             return False
 
@@ -86,6 +87,7 @@ if __name__ == "__main__":
     print("Press Ctrl+C to cancel, or wait 3 seconds to continue...")
 
     import time
+
     try:
         time.sleep(3)
     except KeyboardInterrupt:

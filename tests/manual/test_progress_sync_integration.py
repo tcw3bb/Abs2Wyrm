@@ -12,18 +12,19 @@ Tests the complete flow:
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
 
-from datetime import datetime
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+sys.path.insert(0, ".")
+
+
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from src.bookwyrm.session import BookWyrmSession
 from src.bookwyrm.client import BookWyrmClient
+from src.bookwyrm.session import BookWyrmSession
+from src.database.models import Base, BookMapping, SyncState, User
 from src.matching.book_matcher import BookMatcher
 from src.sync.pause_detector import PauseDetector
 from src.sync.progress_syncer import ProgressSyncer
-from src.database.models import Base, User, BookMapping, SyncState
 
 
 async def setup_test_db():
@@ -35,7 +36,9 @@ async def setup_test_db():
         await conn.run_sync(Base.metadata.create_all)
 
     # Create session factory
-    async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    async_session = async_sessionmaker(
+        engine, class_=AsyncSession, expire_on_commit=False
+    )
 
     return engine, async_session
 
@@ -89,7 +92,9 @@ async def test_progress_sync_e2e():
     username = "Parzival"
     password = "QMC5D2X7NSyp"
 
-    async with BookWyrmSession(domain=domain, username=username, password=password) as bw_session:
+    async with BookWyrmSession(
+        domain=domain, username=username, password=password
+    ) as bw_session:
         await bw_session.login()
         print("   ✓ Authenticated to BookWyrm")
 
@@ -98,8 +103,7 @@ async def test_progress_sync_e2e():
         bw_client = BookWyrmClient(bw_session)
         book_matcher = BookMatcher(bw_client, min_confidence=0.80)
         pause_detector = PauseDetector(
-            progress_delta_threshold=0.05,  # 5%
-            inactivity_threshold=120  # 2 minutes
+            progress_delta_threshold=0.05, inactivity_threshold=120  # 5%  # 2 minutes
         )
 
         async with async_session_factory() as session:
@@ -108,7 +112,7 @@ async def test_progress_sync_e2e():
                 book_matcher=book_matcher,
                 pause_detector=pause_detector,
                 db_session=session,
-                auto_add_threshold=0.90
+                auto_add_threshold=0.90,
             )
             print("   ✓ Progress syncer ready")
 
@@ -121,22 +125,22 @@ async def test_progress_sync_e2e():
                 "id": "abs_dune_123",
                 "title": "Dune",
                 "author": "Frank Herbert",
-                "isbn": "9780441013593"
+                "isbn": "9780441013593",
             }
 
-            print(f"\nSimulating progress update:")
+            print("\nSimulating progress update:")
             print(f"  Book: '{abs_book_1['title']}' by '{abs_book_1['author']}'")
             print(f"  ISBN: {abs_book_1['isbn']}")
-            print(f"  Progress: 25% (5400s / 21600s)")
-            print(f"  Finished: False")
+            print("  Progress: 25% (5400s / 21600s)")
+            print("  Finished: False")
 
             # First sync (will create mapping + sync progress)
             success_1 = await syncer.sync_progress(
                 user_id=user.id,
                 abs_book=abs_book_1,
                 current_time=5400.0,  # 1.5 hours
-                duration=21600.0,      # 6 hours total
-                is_finished=False
+                duration=21600.0,  # 6 hours total
+                is_finished=False,
             )
 
             print(f"\n  Sync result: {'✅ SUCCESS' if success_1 else '❌ FAILED'}")
@@ -144,29 +148,29 @@ async def test_progress_sync_e2e():
             # Verify mapping was created
             stmt = select(BookMapping).where(
                 BookMapping.user_id == user.id,
-                BookMapping.abs_library_item_id == "abs_dune_123"
+                BookMapping.abs_library_item_id == "abs_dune_123",
             )
             result = await session.execute(stmt)
             mapping = result.scalar_one_or_none()
 
             if mapping:
-                print(f"  ✓ Book mapping created:")
+                print("  ✓ Book mapping created:")
                 print(f"    - BookWyrm ID: {mapping.bookwyrm_book_id}")
                 print(f"    - Confidence: {mapping.confidence_score:.3f}")
                 print(f"    - Manual: {mapping.is_manual}")
             else:
-                print(f"  ❌ No mapping created")
+                print("  ❌ No mapping created")
 
             # Verify sync state
             stmt = select(SyncState).where(
                 SyncState.user_id == user.id,
-                SyncState.abs_library_item_id == "abs_dune_123"
+                SyncState.abs_library_item_id == "abs_dune_123",
             )
             result = await session.execute(stmt)
             sync_state = result.scalar_one_or_none()
 
             if sync_state:
-                print(f"  ✓ Sync state created:")
+                print("  ✓ Sync state created:")
                 print(f"    - Last progress: {sync_state.last_progress:.3f}")
                 print(f"    - Sync count: {sync_state.sync_count}")
 
@@ -175,33 +179,35 @@ async def test_progress_sync_e2e():
             print("Test Case 2: Update Existing Book (Idempotency)")
             print("=" * 70)
 
-            print(f"\nSimulating second progress update (same book):")
-            print(f"  Progress: 26% (should skip - less than 5% change)")
+            print("\nSimulating second progress update (same book):")
+            print("  Progress: 26% (should skip - less than 5% change)")
 
             success_2 = await syncer.sync_progress(
                 user_id=user.id,
                 abs_book=abs_book_1,
                 current_time=5600.0,  # Slightly more
                 duration=21600.0,
-                is_finished=False
+                is_finished=False,
             )
 
-            print(f"  Sync result: {'✅ SKIPPED (expected)' if not success_2 else '❌ SYNCED (unexpected)'}")
+            print(
+                f"  Sync result: {'✅ SKIPPED (expected)' if not success_2 else '❌ SYNCED (unexpected)'}"
+            )
 
             # Test Case 3: Significant progress change (should sync)
             print("\n" + "=" * 70)
             print("Test Case 3: Significant Progress Change")
             print("=" * 70)
 
-            print(f"\nSimulating progress update with >5% change:")
-            print(f"  Progress: 50% (10800s / 21600s)")
+            print("\nSimulating progress update with >5% change:")
+            print("  Progress: 50% (10800s / 21600s)")
 
             success_3 = await syncer.sync_progress(
                 user_id=user.id,
                 abs_book=abs_book_1,
                 current_time=10800.0,  # 3 hours
                 duration=21600.0,
-                is_finished=False
+                is_finished=False,
             )
 
             print(f"  Sync result: {'✅ SUCCESS' if success_3 else '❌ FAILED'}")
@@ -211,18 +217,20 @@ async def test_progress_sync_e2e():
             print("Test Case 4: Book Completion")
             print("=" * 70)
 
-            print(f"\nSimulating book completion:")
-            print(f"  Progress: 100% (finished)")
+            print("\nSimulating book completion:")
+            print("  Progress: 100% (finished)")
 
             success_4 = await syncer.sync_progress(
                 user_id=user.id,
                 abs_book=abs_book_1,
                 current_time=21600.0,  # Full duration
                 duration=21600.0,
-                is_finished=True
+                is_finished=True,
             )
 
-            print(f"  Sync result: {'✅ SUCCESS (marked finished)' if success_4 else '❌ FAILED'}")
+            print(
+                f"  Sync result: {'✅ SUCCESS (marked finished)' if success_4 else '❌ FAILED'}"
+            )
 
             # Test Case 5: Book without ISBN (fuzzy match)
             print("\n" + "=" * 70)
@@ -236,17 +244,17 @@ async def test_progress_sync_e2e():
                 # No ISBN - will use fuzzy matching
             }
 
-            print(f"\nSimulating progress update:")
+            print("\nSimulating progress update:")
             print(f"  Book: '{abs_book_2['title']}' by '{abs_book_2['author']}'")
-            print(f"  No ISBN - will attempt fuzzy match")
-            print(f"  Progress: 30%")
+            print("  No ISBN - will attempt fuzzy match")
+            print("  Progress: 30%")
 
             success_5 = await syncer.sync_progress(
                 user_id=user.id,
                 abs_book=abs_book_2,
                 current_time=3600.0,  # 1 hour
-                duration=12000.0,     # 3.33 hours total
-                is_finished=False
+                duration=12000.0,  # 3.33 hours total
+                is_finished=False,
             )
 
             print(f"  Sync result: {'✅ SUCCESS' if success_5 else '❌ FAILED'}")
@@ -254,17 +262,17 @@ async def test_progress_sync_e2e():
             # Check if mapping was created (fuzzy match should succeed with 96% confidence)
             stmt = select(BookMapping).where(
                 BookMapping.user_id == user.id,
-                BookMapping.abs_library_item_id == "abs_gatsby_456"
+                BookMapping.abs_library_item_id == "abs_gatsby_456",
             )
             result = await session.execute(stmt)
             mapping_2 = result.scalar_one_or_none()
 
             if mapping_2:
-                print(f"  ✓ Fuzzy match succeeded:")
+                print("  ✓ Fuzzy match succeeded:")
                 print(f"    - BookWyrm ID: {mapping_2.bookwyrm_book_id}")
                 print(f"    - Confidence: {mapping_2.confidence_score:.3f}")
             else:
-                print(f"  ⚠️  No match found (expected if confidence < 90%)")
+                print("  ⚠️  No match found (expected if confidence < 90%)")
 
             # Summary
             print("\n" + "=" * 70)
@@ -280,18 +288,20 @@ async def test_progress_sync_e2e():
             result = await session.execute(stmt)
             all_syncs = result.scalars().all()
 
-            print(f"\nDatabase state:")
+            print("\nDatabase state:")
             print(f"  - Book mappings created: {len(all_mappings)}")
             print(f"  - Books synced: {len(all_syncs)}")
 
-            print(f"\nTest cases:")
+            print("\nTest cases:")
             print(f"  1. ISBN auto-match: {'✅ PASS' if success_1 else '❌ FAIL'}")
             print(f"  2. Idempotency: {'✅ PASS' if not success_2 else '❌ FAIL'}")
             print(f"  3. Progress update: {'✅ PASS' if success_3 else '❌ FAIL'}")
             print(f"  4. Completion: {'✅ PASS' if success_4 else '❌ FAIL'}")
-            print(f"  5. Fuzzy match: {'✅ PASS' if success_5 else '⚠️  SKIPPED (low confidence)'}")
+            print(
+                f"  5. Fuzzy match: {'✅ PASS' if success_5 else '⚠️  SKIPPED (low confidence)'}"
+            )
 
-            print(f"\n✅ Integration test complete!")
+            print("\n✅ Integration test complete!")
 
             return True
 
@@ -306,5 +316,6 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"\n\n❌ Test failed: {e}")
         import traceback
+
         traceback.print_exc()
         sys.exit(1)

@@ -5,12 +5,9 @@ Tests network failures, retries, circuit breaker, and dead letter queue.
 """
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from aiohttp import ClientError, ClientConnectionError
-
-from src.database.models import BookMapping
+from aiohttp import ClientError
 
 
 @pytest.mark.e2e
@@ -153,7 +150,7 @@ async def test_timeout_error_handled_gracefully(
     # Configure mock to timeout
     async def timeout_error(*args, **kwargs):
         await asyncio.sleep(0.1)
-        raise asyncio.TimeoutError("Request timed out")
+        raise TimeoutError("Request timed out")
 
     mock_bookwyrm_client.update_progress.side_effect = timeout_error
 
@@ -170,7 +167,7 @@ async def test_timeout_error_handled_gracefully(
         # Should fail gracefully (not crash)
         assert success is False
 
-    except asyncio.TimeoutError:
+    except TimeoutError:
         # Without proper error handling, timeout will propagate
         # With proper handling, should return False
         pass  # This is acceptable for now
@@ -247,9 +244,7 @@ async def test_database_error_during_sync(
     async def high_confidence_match(abs_book):
         return create_match_result(success=True, book_id=7777, score=0.95)
 
-    progress_syncer_fixture.book_matcher.match_book.side_effect = (
-        high_confidence_match
-    )
+    progress_syncer_fixture.book_matcher.match_book.side_effect = high_confidence_match
 
     # Attempt sync (will create mapping)
     success = await progress_syncer_fixture.sync_progress(

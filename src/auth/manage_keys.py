@@ -92,9 +92,7 @@ async def cmd_list(args) -> None:
 
             created_str = key.created_at.strftime("%Y-%m-%d %H:%M")
             expires_str = (
-                key.expires_at.strftime("%Y-%m-%d %H:%M")
-                if key.expires_at
-                else "Never"
+                key.expires_at.strftime("%Y-%m-%d %H:%M") if key.expires_at else "Never"
             )
 
             # Check if expired

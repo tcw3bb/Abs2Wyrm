@@ -11,9 +11,11 @@ This approach:
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
+
+sys.path.insert(0, ".")
 
 from playwright.async_api import async_playwright
+
 from src.bookwyrm.anubis_solver import AnubisSolver
 
 
@@ -29,13 +31,13 @@ async def bypass_anubis_with_playwright():
 
         # Navigate to login
         print("1. Loading bookwyrm.social/login...")
-        await page.goto('https://bookwyrm.social/login')
-        await page.wait_for_load_state('networkidle')
+        await page.goto("https://bookwyrm.social/login")
+        await page.wait_for_load_state("networkidle")
 
         # Check for Anubis
         html = await page.content()
 
-        if 'anubis_challenge' not in html:
+        if "anubis_challenge" not in html:
             print("✓ No Anubis challenge - got login page directly!")
             cookies = await context.cookies()
             await browser.close()
@@ -60,9 +62,12 @@ async def bypass_anubis_with_playwright():
         # Now build the pass-challenge URL and navigate to it
         # (Let the browser handle cookies and redirects properly)
         import hashlib
+
         random_data_bytes = bytes.fromhex(challenge.random_data)
         nonce_str = str(nonce)
-        hash_result = hashlib.sha256(random_data_bytes + nonce_str.encode('utf-8')).hexdigest()
+        hash_result = hashlib.sha256(
+            random_data_bytes + nonce_str.encode("utf-8")
+        ).hexdigest()
 
         pass_url = (
             f"https://bookwyrm.social/.within.website/x/cmd/anubis/api/pass-challenge?"
@@ -75,7 +80,7 @@ async def bypass_anubis_with_playwright():
 
         print("4. Submitting solution via browser...")
         await page.goto(pass_url)
-        await page.wait_for_load_state('networkidle')
+        await page.wait_for_load_state("networkidle")
 
         # Check result
         final_url = page.url
@@ -83,16 +88,15 @@ async def bypass_anubis_with_playwright():
 
         print(f"5. Final URL: {final_url}")
 
-        if 'anubis_challenge' not in final_html and 'login' in final_url.lower():
+        if "anubis_challenge" not in final_html and "login" in final_url.lower():
             print("✅ SUCCESS! Anubis bypassed!")
             cookies = await context.cookies()
             await browser.close()
             return True, cookies
-        else:
-            print("✗ Still seeing Anubis or unexpected page")
-            print(f"Page title: {await page.title()}")
-            await browser.close()
-            return False, None
+        print("✗ Still seeing Anubis or unexpected page")
+        print(f"Page title: {await page.title()}")
+        await browser.close()
+        return False, None
 
 
 if __name__ == "__main__":
@@ -103,7 +107,7 @@ if __name__ == "__main__":
         print("COOKIES OBTAINED:")
         print("=" * 70)
         for cookie in cookies or []:
-            if 'anubis' in cookie['name'].lower() or 'csrf' in cookie['name'].lower():
+            if "anubis" in cookie["name"].lower() or "csrf" in cookie["name"].lower():
                 print(f"\n{cookie['name']}:")
                 print(f"  Value: {cookie['value'][:80]}...")
                 print(f"  Domain: {cookie['domain']}")

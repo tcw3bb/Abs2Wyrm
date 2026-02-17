@@ -6,7 +6,6 @@ and circuit breaker states for production monitoring.
 """
 
 import logging
-from typing import Optional
 
 from prometheus_client import (
     CONTENT_TYPE_LATEST,
@@ -103,9 +102,7 @@ class MetricsInstrumentor:
             user_id: User ID.
             event_type: Type of WebSocket event.
         """
-        websocket_events_total.labels(
-            user_id=str(user_id), event_type=event_type
-        ).inc()
+        websocket_events_total.labels(user_id=str(user_id), event_type=event_type).inc()
 
     @staticmethod
     def observe_sync_duration(user_id: int, duration: float) -> None:

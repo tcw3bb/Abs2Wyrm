@@ -2,6 +2,7 @@
 """Test if bookrastinating.com allows login without Anubis."""
 
 import asyncio
+
 import aiohttp
 
 

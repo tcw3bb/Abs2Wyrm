@@ -107,7 +107,9 @@ async def test_external_service_check_healthy(health_checker):
     mock_session.__aenter__ = AsyncMock(return_value=mock_session)
     mock_session.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("src.monitoring.health.aiohttp.ClientSession", return_value=mock_session):
+    with patch(
+        "src.monitoring.health.aiohttp.ClientSession", return_value=mock_session
+    ):
         result = await health_checker.check_external_service(
             "https://example.com", "TestService"
         )
@@ -132,7 +134,9 @@ async def test_external_service_check_server_error(health_checker):
     mock_session.__aenter__ = AsyncMock(return_value=mock_session)
     mock_session.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("src.monitoring.health.aiohttp.ClientSession", return_value=mock_session):
+    with patch(
+        "src.monitoring.health.aiohttp.ClientSession", return_value=mock_session
+    ):
         result = await health_checker.check_external_service(
             "https://example.com", "TestService"
         )
@@ -164,7 +168,9 @@ async def test_external_service_check_timeout():
 
     checker = HealthChecker(mock_factory, timeout=0.1)
 
-    with patch("src.monitoring.health.aiohttp.ClientSession", return_value=mock_session):
+    with patch(
+        "src.monitoring.health.aiohttp.ClientSession", return_value=mock_session
+    ):
         result = await checker.check_external_service(
             "https://example.com", "TestService"
         )
@@ -188,7 +194,9 @@ async def test_external_service_check_unreachable(health_checker):
     mock_session.__aenter__ = AsyncMock(return_value=mock_session)
     mock_session.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("src.monitoring.health.aiohttp.ClientSession", return_value=mock_session):
+    with patch(
+        "src.monitoring.health.aiohttp.ClientSession", return_value=mock_session
+    ):
         result = await health_checker.check_external_service(
             "https://example.com", "TestService"
         )
@@ -260,7 +268,9 @@ async def test_full_check_all_healthy(health_checker):
     mock_session.__aenter__ = AsyncMock(return_value=mock_session)
     mock_session.__aexit__ = AsyncMock(return_value=None)
 
-    with patch("src.monitoring.health.aiohttp.ClientSession", return_value=mock_session):
+    with patch(
+        "src.monitoring.health.aiohttp.ClientSession", return_value=mock_session
+    ):
         result = await health_checker.perform_full_check(
             worker=mock_worker, bookwyrm_url="https://bookwyrm.example.com"
         )

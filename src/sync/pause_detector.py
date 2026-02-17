@@ -11,7 +11,6 @@ Detects when to sync progress to BookWyrm using multiple strategies:
 import logging
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Dict, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +32,7 @@ class ListeningSession:
     book_id: str
     last_update: datetime
     last_progress: float
-    last_sync: Optional[datetime] = None
+    last_sync: datetime | None = None
 
 
 class PauseDetector:
@@ -78,7 +77,7 @@ class PauseDetector:
         self.inactivity_threshold = inactivity_threshold
         self.progress_delta_threshold = progress_delta_threshold
         self.min_sync_interval = min_sync_interval
-        self.sessions: Dict[str, ListeningSession] = {}
+        self.sessions: dict[str, ListeningSession] = {}
 
         logger.debug(
             f"PauseDetector initialized: inactivity={inactivity_threshold}s, "
@@ -92,7 +91,7 @@ class PauseDetector:
         book_id: str,
         current_progress: float,
         is_finished: bool = False,
-    ) -> Tuple[bool, str]:
+    ) -> tuple[bool, str]:
         """
         Determine if progress should be synced to BookWyrm.
 

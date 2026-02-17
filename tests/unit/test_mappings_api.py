@@ -1,16 +1,17 @@
 """Unit tests for mapping API endpoints."""
 
-import pytest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
-from sqlalchemy.ext.asyncio import AsyncSession
+
+import pytest
 from fastapi import FastAPI
-from httpx import AsyncClient, ASGITransport
-from src.database.session import get_db
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from src.api.mappings import router as mappings_router
-from src.database.models import BookMapping, User
 from src.auth.dependencies import get_current_user
 from src.auth.middleware import verify_api_key
+from src.database.session import get_db
 
 
 def create_mock_mapping():
@@ -22,7 +23,7 @@ def create_mock_mapping():
     mapping.bookwyrm_book_id = "12345"
     mapping.confidence_score = 1.0
     mapping.is_manual = True
-    mapping.created_at = datetime.now(timezone.utc)
+    mapping.created_at = datetime.now(UTC)
     return mapping
 
 
@@ -44,7 +45,9 @@ def app():
     async def override_verify_auth():
         return {"user_id": 1, "scopes": ["read", "write"], "api_key_id": 1}
 
-    async def override_get_current_user(session: AsyncSession = None, auth: dict = None):
+    async def override_get_current_user(
+        session: AsyncSession = None, auth: dict = None
+    ):
         return create_mock_user(auth.get("user_id", 1))
 
     app.dependency_overrides[verify_api_key] = override_verify_auth
@@ -70,6 +73,7 @@ async def test_list_mappings_success(app):
         count_result.scalar_one.return_value = 1
 
         call_count = [0]
+
         async def execute(stmt):
             call_count[0] += 1
             return result if call_count[0] == 1 else count_result
@@ -85,7 +89,9 @@ async def test_list_mappings_success(app):
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.get("/api/users/1/mappings", headers={"X-API-Key": "test-api-key"})
+        response = await client.get(
+            "/api/users/1/mappings", headers={"X-API-Key": "test-api-key"}
+        )
 
     assert response.status_code == 200
     data = response.json()
@@ -111,7 +117,9 @@ async def test_list_mappings_user_not_found(app):
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.get("/api/users/999/mappings", headers={"X-API-Key": "test-api-key"})
+        response = await client.get(
+            "/api/users/999/mappings", headers={"X-API-Key": "test-api-key"}
+        )
 
     assert response.status_code == 404
 
@@ -131,12 +139,12 @@ async def test_create_mapping_success(app):
         mock_session.execute = AsyncMock(return_value=result)
         mock_session.add = MagicMock()
         mock_session.commit = AsyncMock()
-        
+
         # Simulate refresh setting the ID and created_at
         async def refresh(obj):
             obj.id = 1
-            obj.created_at = datetime.now(timezone.utc)
-        
+            obj.created_at = datetime.now(UTC)
+
         mock_session.refresh = refresh
 
         yield mock_session
@@ -152,8 +160,8 @@ async def test_create_mapping_success(app):
                 "abs_library_item_id": "li_test123",
                 "bookwyrm_book_id": "12345",
                 "confidence_score": 1.0,
-                "is_manual": True
-            }
+                "is_manual": True,
+            },
         )
 
     assert response.status_code == 201
@@ -182,10 +190,7 @@ async def test_create_mapping_duplicate(app):
         response = await client.post(
             "/api/users/1/mappings",
             headers={"X-API-Key": "test-api-key"},
-            json={
-                "abs_library_item_id": "li_test123",
-                "bookwyrm_book_id": "12345"
-            }
+            json={"abs_library_item_id": "li_test123", "bookwyrm_book_id": "12345"},
         )
 
     assert response.status_code == 400
@@ -215,7 +220,7 @@ async def test_update_mapping_success(app):
         response = await client.patch(
             "/api/users/1/mappings/1",
             headers={"X-API-Key": "test-api-key"},
-            json={"bookwyrm_book_id": "67890"}
+            json={"bookwyrm_book_id": "67890"},
         )
 
     assert response.status_code == 200
@@ -241,7 +246,7 @@ async def test_update_mapping_not_found(app):
         response = await client.patch(
             "/api/users/1/mappings/999",
             headers={"X-API-Key": "test-api-key"},
-            json={"bookwyrm_book_id": "67890"}
+            json={"bookwyrm_book_id": "67890"},
         )
 
     assert response.status_code == 404
@@ -267,7 +272,9 @@ async def test_delete_mapping_success(app):
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.delete("/api/users/1/mappings/1", headers={"X-API-Key": "test-api-key"})
+        response = await client.delete(
+            "/api/users/1/mappings/1", headers={"X-API-Key": "test-api-key"}
+        )
 
     assert response.status_code == 204
 
@@ -289,6 +296,8 @@ async def test_delete_mapping_not_found(app):
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.delete("/api/users/1/mappings/999", headers={"X-API-Key": "test-api-key"})
+        response = await client.delete(
+            "/api/users/1/mappings/999", headers={"X-API-Key": "test-api-key"}
+        )
 
     assert response.status_code == 404

@@ -5,8 +5,6 @@ Enforces strong password policies to prevent weak credentials.
 """
 
 import re
-from typing import Optional
-
 
 # Common weak passwords (small subset for demonstration)
 COMMON_PASSWORDS = {
@@ -26,10 +24,8 @@ COMMON_PASSWORDS = {
 class PasswordValidationError(ValueError):
     """Exception raised for password validation failures."""
 
-    pass
 
-
-def validate_password_strength(password: str) -> tuple[bool, Optional[str]]:
+def validate_password_strength(password: str) -> tuple[bool, str | None]:
     """
     Validate password meets security requirements.
 

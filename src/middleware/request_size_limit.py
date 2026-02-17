@@ -96,8 +96,7 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
                 )
 
         # Content-Length not present or within limits - continue
-        response = await call_next(request)
-        return response
+        return await call_next(request)
 
 
 def create_request_size_limit_middleware(max_size_mb: int = None):

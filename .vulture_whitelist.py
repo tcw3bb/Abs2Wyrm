@@ -40,3 +40,13 @@ _.db_session
 _.client
 _.mock_abs_client
 _.mock_bookwyrm_client
+
+# FastAPI dependency injection variables (used for auth/authorization)
+# These are injected by FastAPI and used for access control checks
+_.authorized_user
+_.library_id
+
+# Exception handling context manager variables (used by __exit__)
+# These are part of the context manager protocol
+_.exc_tb
+_.exc_val

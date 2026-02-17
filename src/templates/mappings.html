@@ -59,7 +59,7 @@
         <div class="card" id="create-card" style="display: none;">
             <h2>Create Manual Mapping</h2>
             <p style="color: #666; margin-bottom: 16px;">Manually link an Audiobookshelf book to a BookWyrm edition</p>
-            
+
             <div class="form-row">
                 <div class="form-group">
                     <label for="abs-book-id">Audiobookshelf Book ID *</label>
@@ -70,14 +70,14 @@
                     <input type="text" id="bookwyrm-book-id" placeholder="e.g., 12345">
                 </div>
             </div>
-            
+
             <div class="form-row">
                 <div class="form-group">
                     <label for="confidence-score">Confidence Score</label>
                     <input type="number" id="confidence-score" min="0" max="1" step="0.05" value="1.0">
                 </div>
             </div>
-            
+
             <button class="btn btn-primary" onclick="manager.createMapping()">Create Mapping</button>
         </div>
     </div>
@@ -88,18 +88,18 @@
                 <h3>Search BookWyrm</h3>
                 <button class="modal-close" onclick="manager.closeSearchModal()">&times;</button>
             </div>
-            
+
             <p style="color: #666; margin-bottom: 16px;">
                 Searching for: <strong id="search-title"></strong>
             </p>
-            
+
             <input type="hidden" id="selected-bw-id">
             <input type="hidden" id="selected-abs-id">
-            
+
             <div class="search-results" id="search-results">
                 <div class="loading"><div class="spinner"></div>Searching...</div>
             </div>
-            
+
             <div class="modal-footer">
                 <button class="btn btn-secondary" onclick="manager.closeSearchModal()">Cancel</button>
                 <button class="btn btn-primary" onclick="manager.applySelectedBook()">Use Selected</button>

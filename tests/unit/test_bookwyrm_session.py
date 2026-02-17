@@ -11,7 +11,6 @@ import pytest
 
 from src.bookwyrm.exceptions import (
     AuthenticationError,
-    CSRFError,
     SessionExpiredError,
 )
 from src.bookwyrm.session import BookWyrmSession
@@ -33,11 +32,9 @@ class TestBookWyrmSessionLogin:
         # Mock HTTP responses
         mock_get_response = AsyncMock()
         mock_get_response.status = 200
-        mock_get_response.text = AsyncMock(
-            return_value="""<html>
+        mock_get_response.text = AsyncMock(return_value="""<html>
             <form><input name="csrfmiddlewaretoken" value="test-csrf-token" /></form>
-            </html>"""
-        )
+            </html>""")
         mock_get_response.raise_for_status = MagicMock()
 
         mock_post_response = AsyncMock()
@@ -90,11 +87,9 @@ class TestBookWyrmSessionLogin:
         # Mock HTTP responses
         mock_get_response = AsyncMock()
         mock_get_response.status = 200
-        mock_get_response.text = AsyncMock(
-            return_value="""<html>
+        mock_get_response.text = AsyncMock(return_value="""<html>
             <form><input name="csrfmiddlewaretoken" value="test-csrf-token" /></form>
-            </html>"""
-        )
+            </html>""")
         mock_get_response.raise_for_status = MagicMock()
 
         mock_post_response = AsyncMock()

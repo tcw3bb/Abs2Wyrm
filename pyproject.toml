@@ -100,6 +100,12 @@ plugins = ["pydantic.mypy"]
 [[tool.mypy.overrides]]
 module = "tests.*"
 disallow_untyped_defs = false
+disallow_incomplete_defs = false
+check_untyped_defs = false
+
+[[tool.mypy.overrides]]
+module = "examples.*"
+disallow_untyped_defs = false
 
 [tool.pytest.ini_options]
 minversion = "7.0"
@@ -127,3 +133,109 @@ exclude_lines = [
     "if TYPE_CHECKING:",
     "@abstractmethod",
 ]
+
+[tool.ruff]
+# Ruff - Fast Python linter (replaces flake8)
+target-version = "py311"
+line-length = 88
+exclude = [
+    ".git",
+    ".venv",
+    "__pycache__",
+    "build",
+    "dist",
+    ".eggs",
+    "*.egg-info",
+]
+
+[tool.ruff.lint]
+# Enable pycodestyle (E, W), Pyflakes (F), pyupgrade (UP), flake8-bugbear (B),
+# flake8-simplify (SIM), isort (I), and more
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # Pyflakes
+    "UP",     # pyupgrade
+    "B",      # flake8-bugbear
+    "SIM",    # flake8-simplify
+    "I",      # isort
+    "N",      # pep8-naming
+    "C4",     # flake8-comprehensions
+    "PT",     # flake8-pytest-style
+    "RET",    # flake8-return
+    "TID",    # flake8-tidy-imports
+    "ARG",    # flake8-unused-arguments
+    "PIE",    # flake8-pie
+    "PL",     # Pylint
+]
+
+ignore = [
+    "E203",   # Whitespace before ':' (conflicts with black)
+    "E501",   # Line too long (handled by black)
+    "PLR0913", # Too many arguments
+    "PLR2004", # Magic value comparison
+    "B008",   # Function call in argument defaults (FastAPI Depends pattern)
+    "ARG001", # Unused function argument (FastAPI request for rate limiting)
+    "ARG002", # Unused method argument (interface implementations)
+    "PLR0911", # Too many return statements (complex validation logic)
+    "PLR0912", # Too many branches (complex validation logic)
+    "PLR0915", # Too many statements (complex initialization logic)
+    "PLW0603", # Global statement (singleton pattern for settings)
+    "N802",   # Function name case (logging handlers compatibility)
+    "N807",   # Function name dunder (magic method override)
+    "E402",   # Module level import not at top (conditional imports)
+    "SIM102", # Nested if statements (more readable in some cases)
+    "PLC0415", # Import not at top-level (lazy/conditional imports)
+]
+
+# Allow autofix for all enabled rules (when `--fix` is provided)
+fixable = ["ALL"]
+unfixable = []
+
+# Allow unused variables when underscore-prefixed
+dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+    "S101",    # Allow assert in tests
+    "ARG",     # Allow unused arguments in test fixtures
+    "PT011",   # Allow pytest.raises() without match
+    "F841",    # Allow unused variables in tests
+    "RET504",  # Allow unnecessary variable assignment before return
+    "B007",    # Allow unused loop variables
+    "SIM117",  # Allow nested with statements
+    "B011",    # Allow assert False
+    "PT015",   # Allow assert False
+    "SIM105",  # Allow try-except-pass
+    "B017",    # Allow broad exception assertions
+    "PT018",   # Allow complex assertions
+    "PLW1510", # Allow subprocess without check
+    "PLR1714", # Allow duplicate comparisons
+]
+"examples/**/*.py" = [
+    "F841",    # Allow unused variables
+]
+"scripts/**/*.py" = [
+    "T201",    # Allow print statements in scripts
+    "PLR1722", # Allow exit() instead of sys.exit()
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.isort]
+known-first-party = ["src"]
+
+[tool.bandit]
+# Bandit - Security vulnerability scanner
+exclude_dirs = ["tests", ".venv", "venv", "build", "dist", "examples"]
+skips = [
+    "B101",  # assert_used (ok in tests)
+    "B104",  # hardcoded_bind_all_interfaces (intentional for Docker/FastAPI)
+    "B105",  # hardcoded_password_string (false positives in examples/schemas)
+    "B106",  # hardcoded_password_funcarg (false positives in examples)
+    "B107",  # hardcoded_password_default (empty string default is acceptable)
+]
+
+[tool.bandit.assert_used]
+exclude = ["*/tests/*"]

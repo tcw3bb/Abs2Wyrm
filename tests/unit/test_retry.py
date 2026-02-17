@@ -11,7 +11,7 @@ from unittest.mock import AsyncMock, MagicMock
 import aiohttp
 import pytest
 
-from src.utils.retry import retry_async, _calculate_delay, _get_retry_after
+from src.utils.retry import _calculate_delay, _get_retry_after, retry_async
 
 
 class TestRetryAsync:
@@ -59,7 +59,7 @@ class TestRetryAsync:
         # Arrange
         mock_func = AsyncMock(
             side_effect=[
-                asyncio.TimeoutError("Timeout"),
+                TimeoutError("Timeout"),
                 "success",
             ]
         )
@@ -177,9 +177,7 @@ class TestRetryAsync:
     async def test_should_raise_after_max_retries_exhausted(self) -> None:
         """Test that error is raised after max retries."""
         # Arrange
-        mock_func = AsyncMock(
-            side_effect=aiohttp.ClientError("Persistent error")
-        )
+        mock_func = AsyncMock(side_effect=aiohttp.ClientError("Persistent error"))
 
         # Act & Assert
         with pytest.raises(aiohttp.ClientError):

@@ -25,7 +25,7 @@ class MappingManager {
         if (!container) return;
 
         container.innerHTML = users.map(user => `
-            <button class="user-btn ${this.currentUserId === user.id ? 'active' : ''}" 
+            <button class="user-btn ${this.currentUserId === user.id ? 'active' : ''}"
                     onclick="manager.selectUser(${user.id})">
                 <span class="user-id">#${user.id}</span> ${user.username}
             </button>
@@ -41,7 +41,7 @@ class MappingManager {
         this.loadMappings();
         this.loadUnmatchedBooks();
         this.loadStats();
-        
+
         document.querySelectorAll('.user-btn').forEach(btn => {
             btn.classList.toggle('active', btn.textContent.includes(userId));
         });
@@ -156,7 +156,7 @@ class MappingManager {
                             <td>${book.author || 'Unknown'}</td>
                             <td>${book.isbn || 'N/A'}</td>
                             <td>
-                                <button class="btn btn-primary" 
+                                <button class="btn btn-primary"
                                         onclick="manager.searchBookwyrm('${book.title}', '${book.author || ''}', '${book.isbn || ''}')">
                                     Search
                                 </button>
@@ -184,11 +184,11 @@ class MappingManager {
     async searchBookwyrm(title, author, isbn) {
         const modal = document.getElementById('search-modal');
         const resultsContainer = document.getElementById('search-results');
-        
+
         document.getElementById('search-title').textContent = title;
         document.getElementById('selected-abs-id').value = '';
         resultsContainer.innerHTML = '<div class="loading"><div class="spinner"></div>Searching BookWyrm...</div>';
-        
+
         modal.classList.add('active');
 
         try {
@@ -282,7 +282,7 @@ class MappingManager {
             document.getElementById('abs-book-id').value = '';
             document.getElementById('bookwyrm-book-id').value = '';
             document.getElementById('confidence-score').value = '1.0';
-            
+
             this.loadMappings();
             this.loadStats();
         } catch (error) {
@@ -313,7 +313,7 @@ class MappingManager {
 
     applySelectedBook() {
         const bwId = document.getElementById('selected-bw-id').value;
-        const absId = document.getElementById('selected-abs-id').value || 
+        const absId = document.getElementById('selected-abs-id').value ||
                       document.querySelector('.search-result-item.selected')?.dataset.absId;
 
         if (!bwId) {

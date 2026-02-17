@@ -4,9 +4,10 @@ Unit tests for book utilities API endpoints.
 Tests unmatched books and BookWyrm search endpoints.
 """
 
-import pytest
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
@@ -16,7 +17,6 @@ from src.database.encryption import encrypt_password
 from src.database.models import Base, BookMapping, User
 from src.database.session import get_db
 from src.main import app
-
 
 # Test database setup
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
@@ -31,7 +31,6 @@ def set_encryption_key(monkeypatch):
     monkeypatch.setenv("ABS_URL", "http://localhost:8080")
     monkeypatch.setenv("BOOKWYRM_DOMAIN", "bookwyrm.example.com")
     monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
-    yield
 
 
 @pytest.fixture

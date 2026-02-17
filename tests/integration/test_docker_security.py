@@ -10,6 +10,7 @@ Tests verify that Docker security enhancements are properly configured:
 
 import os
 import subprocess
+
 import pytest
 
 
@@ -28,7 +29,7 @@ class TestDockerignoreConfiguration:
         dockerignore_path = os.path.join(
             os.path.dirname(__file__), "../../.dockerignore"
         )
-        with open(dockerignore_path, "r") as f:
+        with open(dockerignore_path) as f:
             content = f.read()
 
         assert ".env" in content, ".env not excluded in .dockerignore"
@@ -39,7 +40,7 @@ class TestDockerignoreConfiguration:
         dockerignore_path = os.path.join(
             os.path.dirname(__file__), "../../.dockerignore"
         )
-        with open(dockerignore_path, "r") as f:
+        with open(dockerignore_path) as f:
             content = f.read()
 
         # Check for security-sensitive file patterns
@@ -64,7 +65,7 @@ class TestDockerignoreConfiguration:
         dockerignore_path = os.path.join(
             os.path.dirname(__file__), "../../.dockerignore"
         )
-        with open(dockerignore_path, "r") as f:
+        with open(dockerignore_path) as f:
             content = f.read()
 
         cicd_patterns = [".github/", ".gitea/", ".gitlab-ci.yml", "Jenkinsfile"]
@@ -79,7 +80,7 @@ class TestDockerignoreConfiguration:
         dockerignore_path = os.path.join(
             os.path.dirname(__file__), "../../.dockerignore"
         )
-        with open(dockerignore_path, "r") as f:
+        with open(dockerignore_path) as f:
             content = f.read()
 
         docker_patterns = ["Dockerfile*", "docker-compose*.yml", ".dockerignore"]
@@ -96,7 +97,7 @@ class TestDockerfileHealthCheck:
     def test_dockerfile_uses_curl_healthcheck(self):
         """Verify Dockerfile uses curl for health checks instead of Python."""
         dockerfile_path = os.path.join(os.path.dirname(__file__), "../../Dockerfile")
-        with open(dockerfile_path, "r") as f:
+        with open(dockerfile_path) as f:
             content = f.read()
 
         assert "curl" in content, "curl not found in Dockerfile"
@@ -107,7 +108,7 @@ class TestDockerfileHealthCheck:
     def test_dockerfile_installs_curl(self):
         """Verify Dockerfile installs curl package."""
         dockerfile_path = os.path.join(os.path.dirname(__file__), "../../Dockerfile")
-        with open(dockerfile_path, "r") as f:
+        with open(dockerfile_path) as f:
             content = f.read()
 
         assert (
@@ -117,7 +118,7 @@ class TestDockerfileHealthCheck:
     def test_healthcheck_parameters(self):
         """Verify health check has appropriate parameters."""
         dockerfile_path = os.path.join(os.path.dirname(__file__), "../../Dockerfile")
-        with open(dockerfile_path, "r") as f:
+        with open(dockerfile_path) as f:
             content = f.read()
 
         # Check for health check parameters
@@ -135,7 +136,7 @@ class TestDockerComposeConfiguration:
         compose_path = os.path.join(
             os.path.dirname(__file__), "../../docker-compose.yml"
         )
-        with open(compose_path, "r") as f:
+        with open(compose_path) as f:
             content = f.read()
 
         assert (
@@ -150,7 +151,7 @@ class TestDockerComposeConfiguration:
         compose_path = os.path.join(
             os.path.dirname(__file__), "../../docker-compose.yml"
         )
-        with open(compose_path, "r") as f:
+        with open(compose_path) as f:
             content = f.read()
 
         assert (
@@ -164,7 +165,7 @@ class TestGitignoreConfiguration:
     def test_gitignore_excludes_cosign_keys(self):
         """Verify .gitignore excludes Cosign private keys."""
         gitignore_path = os.path.join(os.path.dirname(__file__), "../../.gitignore")
-        with open(gitignore_path, "r") as f:
+        with open(gitignore_path) as f:
             content = f.read()
 
         assert "cosign.key" in content, "cosign.key not excluded in .gitignore"
@@ -199,9 +200,7 @@ class TestSecurityScripts:
         assert os.access(script_path, os.X_OK), "verify-image.sh not executable"
 
     @pytest.mark.skipif(
-        subprocess.run(
-            ["which", "trivy"], capture_output=True, text=True
-        ).returncode
+        subprocess.run(["which", "trivy"], capture_output=True, text=True).returncode
         != 0,
         reason="Trivy not installed",
     )
@@ -235,7 +234,7 @@ class TestCICDConfiguration:
         workflow_path = os.path.join(
             os.path.dirname(__file__), "../../.github/workflows/security-scan.yml"
         )
-        with open(workflow_path, "r") as f:
+        with open(workflow_path) as f:
             content = f.read()
 
         assert "trivy" in content.lower(), "Trivy scanning not found in workflow"
@@ -248,7 +247,7 @@ class TestCICDConfiguration:
         workflow_path = os.path.join(
             os.path.dirname(__file__), "../../.github/workflows/security-scan.yml"
         )
-        with open(workflow_path, "r") as f:
+        with open(workflow_path) as f:
             content = f.read()
 
         assert (
@@ -271,7 +270,7 @@ class TestImageSigningDocumentation:
         doc_path = os.path.join(
             os.path.dirname(__file__), "../../docs/IMAGE_SIGNING.md"
         )
-        with open(doc_path, "r") as f:
+        with open(doc_path) as f:
             content = f.read().lower()
 
         essential_topics = [
@@ -284,6 +283,4 @@ class TestImageSigningDocumentation:
         ]
 
         for topic in essential_topics:
-            assert (
-                topic in content
-            ), f"Documentation missing essential topic: {topic}"
+            assert topic in content, f"Documentation missing essential topic: {topic}"

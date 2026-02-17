@@ -4,7 +4,7 @@ Unit tests for dead letter queue implementation.
 Tests failed sync persistence, retry logic, and queue management.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 from sqlalchemy import select
@@ -164,7 +164,9 @@ class TestDeadLetterQueue:
         assert updated.last_attempt > initial_attempt_time
 
     @pytest.mark.asyncio
-    async def test_increment_retry_count_multiple_times(self, dlq, test_user, db_session):
+    async def test_increment_retry_count_multiple_times(
+        self, dlq, test_user, db_session
+    ):
         """Test incrementing retry count multiple times."""
         failed = await dlq.add_failed_sync(
             user_id=test_user.id,

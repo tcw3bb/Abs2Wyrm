@@ -5,7 +5,7 @@ Exposes metrics for authentication, API requests, security events,
 and system health for monitoring and alerting.
 """
 
-from prometheus_client import Counter, Histogram, Gauge, Info
+from prometheus_client import Counter, Gauge, Histogram, Info
 
 # Security events counter
 security_events = Counter(
@@ -337,7 +337,9 @@ def set_app_info(version: str, environment: str = "production") -> None:
     Example:
         >>> set_app_info("0.1.0", "production")
     """
-    app_info.info({
-        "version": version,
-        "environment": environment,
-    })
+    app_info.info(
+        {
+            "version": version,
+            "environment": environment,
+        }
+    )

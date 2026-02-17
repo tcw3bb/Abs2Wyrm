@@ -6,12 +6,11 @@ with tolerance for minor differences in spelling, formatting, and punctuation.
 """
 
 from difflib import SequenceMatcher
-from typing import Optional
 
-from src.matching.normalizers import normalize_title, normalize_author
+from src.matching.normalizers import normalize_author, normalize_title
 
 
-def fuzzy_match_title(title1: Optional[str], title2: Optional[str]) -> float:
+def fuzzy_match_title(title1: str | None, title2: str | None) -> float:
     """
     Calculate fuzzy match score for two book titles.
 
@@ -61,12 +60,12 @@ def fuzzy_match_title(title1: Optional[str], title2: Optional[str]) -> float:
         length_ratio = min_len / max_len
         # If one title is less than 50% the length of the other, apply penalty
         if length_ratio < 0.5:
-            similarity *= (0.5 + length_ratio / 2)
+            similarity *= 0.5 + length_ratio / 2
 
     return round(similarity, 3)
 
 
-def fuzzy_match_author(author1: Optional[str], author2: Optional[str]) -> float:
+def fuzzy_match_author(author1: str | None, author2: str | None) -> float:
     """
     Calculate fuzzy match score for two author names.
 
@@ -117,10 +116,10 @@ def fuzzy_match_author(author1: Optional[str], author2: Optional[str]) -> float:
 
 
 def fuzzy_match_combined(
-    title1: Optional[str],
-    author1: Optional[str],
-    title2: Optional[str],
-    author2: Optional[str],
+    title1: str | None,
+    author1: str | None,
+    title2: str | None,
+    author2: str | None,
     title_weight: float = 0.6,
     author_weight: float = 0.4,
 ) -> float:
@@ -166,7 +165,7 @@ def fuzzy_match_combined(
     return round(combined_score, 3)
 
 
-def levenshtein_ratio(s1: Optional[str], s2: Optional[str]) -> float:
+def levenshtein_ratio(s1: str | None, s2: str | None) -> float:
     """
     Calculate Levenshtein similarity ratio.
 

@@ -3,10 +3,11 @@
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
 
-from src.bookwyrm.session import BookWyrmSession
+sys.path.insert(0, ".")
+
 from src.bookwyrm.client import BookWyrmClient
+from src.bookwyrm.session import BookWyrmSession
 from src.matching.book_matcher import BookMatcher
 
 
@@ -17,7 +18,9 @@ async def test_fuzzy():
     username = "Parzival"
     password = "QMC5D2X7NSyp"
 
-    async with BookWyrmSession(domain=domain, username=username, password=password) as session:
+    async with BookWyrmSession(
+        domain=domain, username=username, password=password
+    ) as session:
         await session.login()
 
         client = BookWyrmClient(session)
@@ -50,7 +53,9 @@ async def test_fuzzy():
             print(f"  Auto-add: {result.is_auto_addable()}")
 
             if result.candidates:
-                print(f"  Top match: '{result.candidates[0].title}' by '{result.candidates[0].author}'")
+                print(
+                    f"  Top match: '{result.candidates[0].title}' by '{result.candidates[0].author}'"
+                )
 
 
 if __name__ == "__main__":

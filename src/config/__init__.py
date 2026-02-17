@@ -16,15 +16,13 @@ Usage:
     print(settings.abs_url)
 """
 
-from typing import Optional
-
 from .settings import Settings
 
 __all__ = ["Settings", "get_settings", "reset_settings"]
 
 
 # Global settings instance
-_settings: Optional[Settings] = None
+_settings: Settings | None = None
 
 
 def get_settings() -> Settings:

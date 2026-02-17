@@ -5,7 +5,8 @@ Test if /reading-status/start accepts progress parameter for updates.
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
+
+sys.path.insert(0, ".")
 
 from src.bookwyrm.session import BookWyrmSession
 
@@ -21,7 +22,9 @@ async def test_start_with_progress():
     password = "QMC5D2X7NSyp"
     book_id = 8069  # Dune (Edition)
 
-    async with BookWyrmSession(domain=domain, username=username, password=password) as session:
+    async with BookWyrmSession(
+        domain=domain, username=username, password=password
+    ) as session:
         await session.login()
         print("✓ Authenticated to BookWyrm\n")
 

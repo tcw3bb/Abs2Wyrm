@@ -7,7 +7,7 @@ Tests that manual mappings are used correctly in sync workflow.
 import pytest
 from sqlalchemy import select
 
-from src.database.models import BookMapping, SyncState
+from src.database.models import BookMapping
 from tests.e2e.conftest import create_match_result
 
 
@@ -287,6 +287,7 @@ async def test_update_manual_mapping_mid_progress(
 
     # Create syncer with local pause detector
     from tests.e2e.conftest import mock_book_matcher
+
     syncer = ProgressSyncer(
         bookwyrm_client=mock_bookwyrm_client,
         book_matcher=mock_book_matcher,

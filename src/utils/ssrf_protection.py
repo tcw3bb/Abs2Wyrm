@@ -6,19 +6,15 @@ network resources or cloud metadata endpoints.
 """
 
 import ipaddress
-import socket
-from typing import Optional
-from urllib.parse import urlparse
-
 import logging
+import socket
+from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
 
 
 class SSRFProtectionError(ValueError):
     """Raised when URL validation fails due to SSRF protection."""
-
-    pass
 
 
 # Private IP ranges to block
@@ -56,10 +52,7 @@ def is_private_ip(ip_str: str) -> bool:
     """
     try:
         ip = ipaddress.ip_address(ip_str)
-        for network in PRIVATE_IP_RANGES:
-            if ip in network:
-                return True
-        return False
+        return any(ip in network for network in PRIVATE_IP_RANGES)
     except ValueError:
         # Not a valid IP address
         return False
@@ -86,7 +79,7 @@ def validate_url(
     url: str,
     allow_private: bool = False,
     allow_localhost: bool = False,
-    allowed_schemes: Optional[list[str]] = None,
+    allowed_schemes: list[str] | None = None,
 ) -> bool:
     """
     Validate URL to prevent SSRF attacks.
@@ -151,7 +144,9 @@ def validate_url(
         addr_info = socket.getaddrinfo(hostname, None)
         ip_addresses = [info[4][0] for info in addr_info]
     except socket.gaierror as e:
-        raise SSRFProtectionError(f"Failed to resolve hostname '{hostname}': {e}") from e
+        raise SSRFProtectionError(
+            f"Failed to resolve hostname '{hostname}': {e}"
+        ) from e
     except Exception as e:
         raise SSRFProtectionError(f"Error resolving hostname '{hostname}': {e}") from e
 
@@ -189,7 +184,7 @@ def validate_url_safe(
     url: str,
     allow_private: bool = False,
     allow_localhost: bool = False,
-) -> tuple[bool, Optional[str]]:
+) -> tuple[bool, str | None]:
     """
     Validate URL and return result without raising exception.
 
@@ -217,7 +212,9 @@ def validate_url_safe(
         return False, f"Unexpected error validating URL: {e}"
 
 
-def log_blocked_ssrf_attempt(url: str, reason: str, request_id: Optional[str] = None) -> None:
+def log_blocked_ssrf_attempt(
+    url: str, reason: str, request_id: str | None = None
+) -> None:
     """
     Log a blocked SSRF attempt.
 

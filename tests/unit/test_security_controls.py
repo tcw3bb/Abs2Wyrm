@@ -6,40 +6,37 @@ config validation, and security utilities.
 """
 
 import pytest
-from pathlib import Path
 
+from src.utils.log_sanitizer import (
+    sanitize_dict,
+    sanitize_exception_message,
+    sanitize_log_message,
+    sanitize_url,
+)
 from src.utils.path_validator import (
+    PathValidationError,
     validate_database_path,
     validate_log_path,
-    PathValidationError,
-)
-from src.utils.ssrf_protection import (
-    validate_url,
-    validate_url_safe,
-    is_private_ip,
-    is_metadata_endpoint,
-    SSRFProtectionError,
-)
-from src.utils.log_sanitizer import (
-    sanitize_log_message,
-    sanitize_dict,
-    sanitize_url,
-    sanitize_exception_message,
 )
 from src.utils.security_utils import (
+    generate_api_key,
+    generate_csp_header,
+    generate_csrf_token,
+    generate_nonce,
+    generate_password,
     generate_secure_token,
     generate_secure_token_urlsafe,
-    generate_csrf_token,
-    validate_csrf_token,
-    timing_safe_compare,
-    generate_api_key,
-    generate_password,
-    generate_csp_header,
-    generate_nonce,
     sanitize_filename,
+    timing_safe_compare,
+    validate_csrf_token,
 )
-from src.utils.config_validator import validate_config
-
+from src.utils.ssrf_protection import (
+    SSRFProtectionError,
+    is_metadata_endpoint,
+    is_private_ip,
+    validate_url,
+    validate_url_safe,
+)
 
 # Path Validation Tests
 

@@ -1,7 +1,7 @@
 # Research Findings
 
-**Project**: Audiobookshelf to BookWyrm Sync  
-**Date**: February 8, 2026  
+**Project**: Audiobookshelf to BookWyrm Sync
+**Date**: February 8, 2026
 **Status**: Research Complete
 
 ---
@@ -50,7 +50,7 @@ Authorization: Bearer <token>
 **Libraries & Items**:
 ```
 GET /api/libraries              # Get all libraries
-GET /api/libraries/{id}/items   # Get library items  
+GET /api/libraries/{id}/items   # Get library items
 GET /api/items/{id}             # Get specific item
 ```
 
@@ -71,8 +71,8 @@ POST /api/sessions/{id}/close   # Close session
 
 ### WebSocket System
 
-**Protocol**: Socket.IO  
-**Path**: `/socket.io`  
+**Protocol**: Socket.IO
+**Path**: `/socket.io`
 **Transport**: WebSockets only (no polling)
 
 **Authentication**:

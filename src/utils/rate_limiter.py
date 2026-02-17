@@ -5,7 +5,6 @@ Token bucket rate limiter for API request throttling.
 import asyncio
 import logging
 import time
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -23,7 +22,7 @@ class RateLimiter:
         name: Optional name for logging purposes.
     """
 
-    def __init__(self, capacity: int, refill_rate: float, name: Optional[str] = None):
+    def __init__(self, capacity: int, refill_rate: float, name: str | None = None):
         """
         Initialize rate limiter.
 

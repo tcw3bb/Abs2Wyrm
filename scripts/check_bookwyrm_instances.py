@@ -2,6 +2,7 @@
 """Check which BookWyrm instances have Anubis protection."""
 
 import asyncio
+
 import aiohttp
 
 
@@ -10,24 +11,29 @@ async def check_instance(domain):
     url = f"https://{domain}/login"
 
     try:
-        async with aiohttp.ClientSession() as session:
-            async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as response:
-                if response.status != 200:
-                    return domain, "ERROR", f"Status {response.status}"
+        async with (
+            aiohttp.ClientSession() as session,
+            session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as response,
+        ):
+            if response.status != 200:
+                return domain, "ERROR", f"Status {response.status}"
 
-                html = await response.text()
+            html = await response.text()
 
-                # Check for Anubis
-                if "anubis" in html.lower() or "making sure you're not a bot" in html.lower():
-                    return domain, "BLOCKED", "Has Anubis protection"
+            # Check for Anubis
+            if (
+                "anubis" in html.lower()
+                or "making sure you're not a bot" in html.lower()
+            ):
+                return domain, "BLOCKED", "Has Anubis protection"
 
-                # Check for CSRF token (indicates normal login page)
-                if "csrfmiddlewaretoken" in html or "csrf" in html.lower():
-                    return domain, "OPEN", "No Anubis, has login form"
+            # Check for CSRF token (indicates normal login page)
+            if "csrfmiddlewaretoken" in html or "csrf" in html.lower():
+                return domain, "OPEN", "No Anubis, has login form"
 
-                return domain, "UNKNOWN", "Login page structure unclear"
+            return domain, "UNKNOWN", "Login page structure unclear"
 
-    except asyncio.TimeoutError:
+    except TimeoutError:
         return domain, "TIMEOUT", "Request timed out"
     except Exception as e:
         return domain, "ERROR", str(e)[:50]

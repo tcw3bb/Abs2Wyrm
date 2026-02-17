@@ -20,6 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 import aiohttp
+
 from src.bookwyrm.session import BookWyrmSession
 
 
@@ -68,10 +69,10 @@ async def test_bookwyrm_connection():
         print("Step 4: Testing authenticated request (read-only)...")
         async with session_manager.session.get(
             f"https://{bookwyrm_domain}/user/{username}",
-            headers={"User-Agent": "AudiobookSync/1.0 Testing"}
+            headers={"User-Agent": "AudiobookSync/1.0 Testing"},
         ) as response:
             if response.status == 200:
-                print(f"✓ Successfully accessed profile page\n")
+                print("✓ Successfully accessed profile page\n")
             else:
                 print(f"⚠ Profile request returned status {response.status}\n")
 
@@ -90,6 +91,7 @@ async def test_bookwyrm_connection():
         print(f"\n❌ Connection failed: {e}")
         print(f"Error type: {type(e).__name__}")
         import traceback
+
         traceback.print_exc()
         return False
     finally:

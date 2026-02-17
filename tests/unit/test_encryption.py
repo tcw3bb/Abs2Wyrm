@@ -5,6 +5,7 @@ Tests Fernet-based encryption/decryption of passwords and sessions.
 """
 
 import os
+
 import pytest
 from cryptography.fernet import Fernet
 

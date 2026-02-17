@@ -7,7 +7,8 @@ This verifies our existing BookWyrmSession code works without any Anubis bypass.
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
+
+sys.path.insert(0, ".")
 
 from src.bookwyrm.session import BookWyrmSession
 
@@ -26,9 +27,7 @@ async def test_infosec_exchange():
 
     # Create session (don't login yet - we need an account first)
     async with BookWyrmSession(
-        domain=domain,
-        username="test",  # Placeholder
-        password="test"   # Placeholder
+        domain=domain, username="test", password="test"  # Placeholder  # Placeholder
     ) as session:
         await session.initialize()
 
@@ -44,10 +43,11 @@ async def test_infosec_exchange():
 
             # Debug: Check what we're actually seeing
             if "anubis" in html.lower():
-                print(f"\n   DEBUG: Found 'anubis' in HTML")
+                print("\n   DEBUG: Found 'anubis' in HTML")
                 # Find context around 'anubis'
                 import re
-                matches = re.findall(r'.{0,100}anubis.{0,100}', html, re.IGNORECASE)
+
+                matches = re.findall(r".{0,100}anubis.{0,100}", html, re.IGNORECASE)
                 for match in matches[:3]:
                     print(f"   Context: {match[:200]}")
 
@@ -55,8 +55,7 @@ async def test_infosec_exchange():
             if "anubis_challenge" in html:
                 print("\n   ❌ ANUBIS DETECTED - This shouldn't happen!")
                 return False
-            else:
-                print("\n   ✅ NO ANUBIS - Clean login page!")
+            print("\n   ✅ NO ANUBIS - Clean login page!")
 
             # Check for CSRF token
             csrf = session._extract_csrf_from_cookies()
@@ -86,9 +85,13 @@ async def test_infosec_exchange():
 
         print("\n4. Next Steps:")
         print("   → Request invite at: https://books.infosec.exchange/")
-        print("   → Fill out form (answer: 'How many pages are in your favourite book?')")
+        print(
+            "   → Fill out form (answer: 'How many pages are in your favourite book?')"
+        )
         print("   → Once you have credentials, test full login with:")
-        print(f"      BookWyrmSession(domain='{domain}', username='YOUR_USER', password='YOUR_PASS')")
+        print(
+            f"      BookWyrmSession(domain='{domain}', username='YOUR_USER', password='YOUR_PASS')"
+        )
 
         return True
 

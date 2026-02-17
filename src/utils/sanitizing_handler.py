@@ -6,9 +6,8 @@ data from all log messages.
 """
 
 import logging
-from typing import Optional
 
-from .log_sanitizer import sanitize_log_message, sanitize_exception_message
+from .log_sanitizer import sanitize_exception_message, sanitize_log_message
 
 
 class SanitizingHandler(logging.Handler):
@@ -108,7 +107,9 @@ class SanitizingHandler(logging.Handler):
 
             # Sanitize exception text if already formatted
             if sanitized_record.exc_text:
-                sanitized_record.exc_text = sanitize_log_message(sanitized_record.exc_text)
+                sanitized_record.exc_text = sanitize_log_message(
+                    sanitized_record.exc_text
+                )
 
             # Delegate to target handler
             self.target_handler.emit(sanitized_record)
@@ -117,7 +118,7 @@ class SanitizingHandler(logging.Handler):
             # Handle errors in sanitization itself
             self.handleError(record)
 
-    def setFormatter(self, fmt: Optional[logging.Formatter]) -> None:
+    def setFormatter(self, fmt: logging.Formatter | None) -> None:
         """
         Set formatter for both this handler and target handler.
 

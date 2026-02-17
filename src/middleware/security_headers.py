@@ -7,7 +7,6 @@ common web vulnerabilities like XSS, clickjacking, MIME sniffing, etc.
 
 import logging
 from collections.abc import Awaitable, Callable
-from typing import Optional
 
 from fastapi import Request, Response
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -132,9 +131,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
                 "geolocation=(), microphone=(), camera=(), payment=()"
             )
 
-        logger.debug(
-            f"Security headers added to {request.method} {request.url.path}"
-        )
+        logger.debug(f"Security headers added to {request.method} {request.url.path}")
 
     def _is_https_request(self, request: Request) -> bool:
         """
@@ -155,10 +152,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
         # Check X-Forwarded-Proto header (for reverse proxy scenarios)
         forwarded_proto = request.headers.get("X-Forwarded-Proto", "").lower()
-        if forwarded_proto == "https":
-            return True
-
-        return False
+        return forwarded_proto == "https"
 
     def _get_csp_policy(self) -> str:
         """

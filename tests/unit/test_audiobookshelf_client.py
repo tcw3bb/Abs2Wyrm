@@ -47,7 +47,9 @@ class TestAudiobookshelfClientConnection:
 
         mock_session = MagicMock()  # Use MagicMock, not AsyncMock
         mock_session.post.return_value = mock_context_manager
-        mock_session.closed = False  # Prevent _get_http_session from creating new session
+        mock_session.closed = (
+            False  # Prevent _get_http_session from creating new session
+        )
         mock_session.close = AsyncMock()  # close() needs to be async
 
         client._http_session = mock_session
@@ -81,7 +83,9 @@ class TestAudiobookshelfClientConnection:
 
         mock_session = MagicMock()  # Use MagicMock, not AsyncMock
         mock_session.post.return_value = mock_context_manager
-        mock_session.closed = False  # Prevent _get_http_session from creating new session
+        mock_session.closed = (
+            False  # Prevent _get_http_session from creating new session
+        )
         mock_session.close = AsyncMock()  # close() needs to be async
 
         client._http_session = mock_session
@@ -113,7 +117,9 @@ class TestAudiobookshelfClientConnection:
 
         mock_session = MagicMock()  # Use MagicMock, not AsyncMock
         mock_session.post.return_value = mock_context_manager
-        mock_session.closed = False  # Prevent _get_http_session from creating new session
+        mock_session.closed = (
+            False  # Prevent _get_http_session from creating new session
+        )
         mock_session.close = AsyncMock()  # close() needs to be async
 
         client._http_session = mock_session
@@ -380,7 +386,9 @@ class TestAudiobookshelfClientAPIRequests:
 
         mock_session = MagicMock()  # Use MagicMock, not AsyncMock
         mock_session.get.return_value = mock_context_manager
-        mock_session.closed = False  # Prevent _get_http_session from creating new session
+        mock_session.closed = (
+            False  # Prevent _get_http_session from creating new session
+        )
         mock_session.close = AsyncMock()  # close() needs to be async
 
         client._http_session = mock_session
@@ -435,7 +443,9 @@ class TestAudiobookshelfClientAPIRequests:
 
         mock_session = MagicMock()  # Use MagicMock, not AsyncMock
         mock_session.get.return_value = mock_context_manager
-        mock_session.closed = False  # Prevent _get_http_session from creating new session
+        mock_session.closed = (
+            False  # Prevent _get_http_session from creating new session
+        )
         mock_session.close = AsyncMock()  # close() needs to be async
 
         client._http_session = mock_session
@@ -463,7 +473,9 @@ class TestAudiobookshelfClientErrorHandling:
         # Mock the HTTP session to raise an error
         mock_session = MagicMock()  # Use MagicMock, not AsyncMock
         mock_session.post.side_effect = ClientError("Network error")
-        mock_session.closed = False  # Prevent _get_http_session from creating new session
+        mock_session.closed = (
+            False  # Prevent _get_http_session from creating new session
+        )
         mock_session.close = AsyncMock()  # close() needs to be async
 
         client._http_session = mock_session
@@ -490,7 +502,9 @@ class TestAudiobookshelfClientErrorHandling:
         # Mock the HTTP session to raise an error
         mock_session = MagicMock()  # Use MagicMock, not AsyncMock
         mock_session.get.side_effect = ClientError("Network error")
-        mock_session.closed = False  # Prevent _get_http_session from creating new session
+        mock_session.closed = (
+            False  # Prevent _get_http_session from creating new session
+        )
         mock_session.close = AsyncMock()  # close() needs to be async
 
         client._http_session = mock_session

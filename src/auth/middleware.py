@@ -8,7 +8,6 @@ Uses SHA-256 prefix for fast O(1) lookup, then verifies with bcrypt.
 import hashlib
 import logging
 from datetime import datetime
-from typing import Optional
 
 import bcrypt
 from fastapi import Depends, Header, HTTPException, status
@@ -24,10 +23,10 @@ logger = logging.getLogger(__name__)
 def compute_key_prefix(api_key: str) -> str:
     """
     Compute SHA-256 prefix of API key for fast lookup.
-    
+
     Args:
         api_key: Raw API key string.
-        
+
     Returns:
         str: First 16 characters of SHA-256 hash (64 bits).
     """
@@ -75,19 +74,18 @@ async def verify_api_key(
     try:
         # Compute SHA-256 prefix for O(1) lookup
         key_prefix = compute_key_prefix(x_api_key)
-        
+
         # Query active API keys with matching prefix
         result = await session.execute(
             select(ApiKey).where(
-                ApiKey.is_active.is_(True),
-                ApiKey.key_prefix == key_prefix
+                ApiKey.is_active.is_(True), ApiKey.key_prefix == key_prefix
             )
         )
         api_keys = result.scalars().all()
 
         # Check each key hash (bcrypt verification)
         # Should only be 1-2 keys max with same prefix (hash collision extremely rare)
-        matched_key: Optional[ApiKey] = None
+        matched_key: ApiKey | None = None
         for api_key in api_keys:
             try:
                 if bcrypt.checkpw(
@@ -96,9 +94,7 @@ async def verify_api_key(
                     matched_key = api_key
                     break
             except (ValueError, AttributeError) as e:
-                logger.warning(
-                    f"Invalid key hash format for API key {api_key.id}: {e}"
-                )
+                logger.warning(f"Invalid key hash format for API key {api_key.id}: {e}")
                 continue
 
         if not matched_key:
@@ -142,4 +138,4 @@ async def verify_api_key(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication failed",
             headers={"WWW-Authenticate": "ApiKey"},
-        )
+        ) from e

@@ -1,6 +1,7 @@
 """Enhanced BookWyrm search with confidence scoring."""
 
 import logging
+
 from src.bookwyrm.client import BookWyrmClient
 
 logger = logging.getLogger(__name__)
@@ -139,7 +140,7 @@ class BookWyrmSearchService:
         Returns:
             Confidence score (0.0-1.0)
         """
-        from src.matching.fuzzy_match import fuzzy_match_title, fuzzy_match_author
+        from src.matching.fuzzy_match import fuzzy_match_author, fuzzy_match_title
         from src.matching.normalizers import normalize_isbn
 
         # Check for ISBN match first

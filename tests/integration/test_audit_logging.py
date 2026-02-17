@@ -5,19 +5,20 @@ Tests that audit events are properly recorded to the database
 and can be queried.
 """
 
-import pytest
 from datetime import datetime
+
+import pytest
 from sqlalchemy import select
 
-from src.database.models import AuditLog, User
+from src.database.models import AuditLog
 from src.utils.audit_logger import (
     log_audit_event,
     log_authentication_attempt,
+    log_configuration_change,
+    log_data_access,
+    log_permission_change,
     log_user_creation,
     log_user_deletion,
-    log_permission_change,
-    log_data_access,
-    log_configuration_change,
 )
 
 

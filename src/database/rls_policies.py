@@ -26,35 +26,30 @@ CREATE_POLICY_STATEMENTS = [
         FOR ALL
         USING (id = current_setting('app.current_user_id', true)::integer);
     """,
-
     # Book mappings: Users can only see their own mappings
     """
     CREATE POLICY mapping_isolation_policy ON book_mappings
         FOR ALL
         USING (user_id = current_setting('app.current_user_id', true)::integer);
     """,
-
     # Sync state: Users can only see their own sync state
     """
     CREATE POLICY sync_state_isolation_policy ON sync_state
         FOR ALL
         USING (user_id = current_setting('app.current_user_id', true)::integer);
     """,
-
     # Sync logs: Users can only see their own sync logs
     """
     CREATE POLICY sync_log_isolation_policy ON sync_logs
         FOR ALL
         USING (user_id = current_setting('app.current_user_id', true)::integer);
     """,
-
     # Failed syncs: Users can only see their own failed syncs
     """
     CREATE POLICY failed_sync_isolation_policy ON failed_syncs
         FOR ALL
         USING (user_id = current_setting('app.current_user_id', true)::integer);
     """,
-
     # Audit logs: Users can only see their own audit logs
     # Note: Admin users should have separate policy to see all logs
     """
@@ -75,7 +70,6 @@ CREATE_ADMIN_POLICY_STATEMENTS = [
             OR id = current_setting('app.current_user_id', true)::integer
         );
     """,
-
     # Admin can see all mappings
     """
     CREATE POLICY admin_mapping_policy ON book_mappings
@@ -85,7 +79,6 @@ CREATE_ADMIN_POLICY_STATEMENTS = [
             OR user_id = current_setting('app.current_user_id', true)::integer
         );
     """,
-
     # Admin can see all audit logs
     """
     CREATE POLICY admin_audit_policy ON audit_logs

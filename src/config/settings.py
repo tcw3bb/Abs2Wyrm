@@ -6,7 +6,6 @@ with validation. All settings are type-checked at startup.
 """
 
 import logging
-from typing import Optional
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -54,12 +53,12 @@ class Settings(BaseSettings):
         min_length=32,
     )
 
-    encryption_key_file: Optional[str] = Field(
+    encryption_key_file: str | None = Field(
         default=None,
         description="Path to file containing encryption key (overrides encryption_key)",
     )
 
-    legacy_encryption_keys: Optional[str] = Field(
+    legacy_encryption_keys: str | None = Field(
         default=None,
         description="Comma-separated list of old encryption keys for rotation support",
     )
@@ -155,7 +154,7 @@ class Settings(BaseSettings):
         description="Enable ntfy notifications",
     )
 
-    ntfy_url: Optional[str] = Field(
+    ntfy_url: str | None = Field(
         default=None,
         description="ntfy topic URL for notifications",
     )
@@ -165,7 +164,7 @@ class Settings(BaseSettings):
         description="Enable webhook notifications",
     )
 
-    webhook_url: Optional[str] = Field(
+    webhook_url: str | None = Field(
         default=None,
         description="Webhook URL to POST events to",
     )
@@ -194,7 +193,7 @@ class Settings(BaseSettings):
         description="Log level",
     )
 
-    log_file: Optional[str] = Field(
+    log_file: str | None = Field(
         default="/data/logs/sync.log",
         description="Log file path (empty = console only)",
     )
@@ -370,27 +369,27 @@ class Settings(BaseSettings):
     )
 
     # Default User Configuration (for initial setup)
-    default_user_username: Optional[str] = Field(
+    default_user_username: str | None = Field(
         default=None,
         description="Default Audiobookshelf username (creates user on startup if not exists)",
     )
 
-    default_user_abs_api_key: Optional[str] = Field(
+    default_user_abs_api_key: str | None = Field(
         default=None,
         description="Default user's Audiobookshelf API key",
     )
 
-    default_user_abs_password: Optional[str] = Field(
+    default_user_abs_password: str | None = Field(
         default=None,
         description="Default user's Audiobookshelf password (alternative to API key)",
     )
 
-    default_user_bookwyrm_username: Optional[str] = Field(
+    default_user_bookwyrm_username: str | None = Field(
         default=None,
         description="Default user's BookWyrm username",
     )
 
-    default_user_bookwyrm_password: Optional[str] = Field(
+    default_user_bookwyrm_password: str | None = Field(
         default=None,
         description="Default user's BookWyrm password",
     )
@@ -421,13 +420,13 @@ class Settings(BaseSettings):
 
     @field_validator("ntfy_url")
     @classmethod
-    def validate_ntfy_url_field(cls, v: Optional[str]) -> Optional[str]:
+    def validate_ntfy_url_field(cls, v: str | None) -> str | None:
         """Validate ntfy URL if provided."""
         return validate_ntfy_url(v)
 
     @field_validator("webhook_url")
     @classmethod
-    def validate_webhook_url_field(cls, v: Optional[str]) -> Optional[str]:
+    def validate_webhook_url_field(cls, v: str | None) -> str | None:
         """Validate webhook URL if provided."""
         return validate_webhook_url(v)
 

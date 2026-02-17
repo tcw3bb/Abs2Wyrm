@@ -7,11 +7,11 @@ Tests title and author matching with various edge cases and scenarios.
 import pytest
 
 from src.matching.fuzzy_match import (
-    fuzzy_match_title,
+    calculate_match_confidence,
     fuzzy_match_author,
     fuzzy_match_combined,
+    fuzzy_match_title,
     levenshtein_ratio,
-    calculate_match_confidence,
 )
 
 
@@ -73,7 +73,9 @@ class TestFuzzyMatchTitle:
     def test_should_apply_length_penalty(self) -> None:
         """Test that very different lengths reduce score."""
         # "Dune" vs much longer title
-        score = fuzzy_match_title("Dune", "A Very Long Title That Is Completely Different")
+        score = fuzzy_match_title(
+            "Dune", "A Very Long Title That Is Completely Different"
+        )
         assert score < 0.5
 
     def test_should_handle_numbers_in_titles(self) -> None:
@@ -147,23 +149,17 @@ class TestFuzzyMatchCombined:
 
     def test_should_match_exact_book(self) -> None:
         """Test exact book matching."""
-        score = fuzzy_match_combined(
-            "Dune", "Frank Herbert", "Dune", "Frank Herbert"
-        )
+        score = fuzzy_match_combined("Dune", "Frank Herbert", "Dune", "Frank Herbert")
         assert score == 1.0
 
     def test_should_match_with_author_format_difference(self) -> None:
         """Test matching with author format difference."""
-        score = fuzzy_match_combined(
-            "Dune", "Frank Herbert", "Dune", "Herbert, Frank"
-        )
+        score = fuzzy_match_combined("Dune", "Frank Herbert", "Dune", "Herbert, Frank")
         assert score > 0.95
 
     def test_should_match_with_title_variation(self) -> None:
         """Test matching with title variation."""
-        score = fuzzy_match_combined(
-            "The Martian", "Andy Weir", "Martian", "Andy Weir"
-        )
+        score = fuzzy_match_combined("The Martian", "Andy Weir", "Martian", "Andy Weir")
         assert score > 0.90
 
     def test_should_not_match_different_books(self) -> None:

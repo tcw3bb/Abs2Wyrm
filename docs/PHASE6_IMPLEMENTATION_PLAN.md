@@ -1,8 +1,8 @@
 # Phase 6 Implementation Plan: Progress Sync Logic
 
-**Phase**: 6 - Progress Sync Logic  
-**Duration**: Week 4-5 (~4-5 days)  
-**Prerequisites**: Phases 1-5 complete  
+**Phase**: 6 - Progress Sync Logic
+**Duration**: Week 4-5 (~4-5 days)
+**Prerequisites**: Phases 1-5 complete
 **Goal**: Implement real-time progress synchronization between Audiobookshelf and BookWyrm
 
 ---
@@ -144,7 +144,7 @@ class PauseDetector:
         self.progress_delta_threshold = progress_delta_threshold
         self.min_sync_interval = min_sync_interval
         self.sessions: Dict[str, ListeningSession] = {}
-    
+
     def should_sync(
         self,
         user_id: int,
@@ -154,7 +154,7 @@ class PauseDetector:
     ) -> Tuple[bool, str]:
         """
         Determine if progress should be synced.
-        
+
         Returns:
             Tuple of (should_sync: bool, reason: str)
         """
@@ -175,23 +175,23 @@ class ProgressConverter:
     ) -> float:
         """
         Convert time in seconds to progress percentage.
-        
+
         Args:
             current_time: Current playback position in seconds
             total_duration: Total audiobook duration in seconds
-            
+
         Returns:
             Progress percentage (0.0-1.0)
-            
+
         Raises:
             ValueError: If duration is zero or negative
         """
         if total_duration <= 0:
             raise ValueError(f"Invalid duration: {total_duration}")
-        
+
         if current_time < 0:
             current_time = 0
-        
+
         percentage = current_time / total_duration
         return min(max(percentage, 0.0), 1.0)  # Clamp to 0.0-1.0
 
@@ -300,7 +300,7 @@ class ProgressSyncer:
         self.db_session = db_session
         self.auto_add_threshold = auto_add_threshold
         self.progress_converter = ProgressConverter()
-    
+
     async def sync_progress(
         self,
         user_id: int,
@@ -311,14 +311,14 @@ class ProgressSyncer:
     ) -> bool:
         """
         Sync progress from Audiobookshelf to BookWyrm.
-        
+
         Args:
             user_id: User ID
             abs_book: Audiobookshelf book metadata dict
             current_time: Current playback position (seconds)
             duration: Total audiobook duration (seconds)
             is_finished: Whether book is marked as finished
-            
+
         Returns:
             True if sync was successful, False otherwise
         """
@@ -327,7 +327,7 @@ class ProgressSyncer:
             progress = self.progress_converter.time_to_percentage(
                 current_time, duration
             )
-            
+
             # 2. Check if we should sync (pause detection)
             should_sync, reason = self.pause_detector.should_sync(
                 user_id=user_id,
@@ -335,39 +335,39 @@ class ProgressSyncer:
                 current_progress=progress,
                 is_finished=is_finished,
             )
-            
+
             if not should_sync:
                 logger.debug(f"Skipping sync: {reason}")
                 return False
-            
+
             # 3. Get or create book mapping
             mapping = await self._get_or_create_mapping(user_id, abs_book)
-            
+
             if not mapping:
                 logger.warning(f"No mapping found for book: {abs_book.get('title')}")
                 return False
-            
+
             # 4. Check idempotency (avoid duplicate syncs)
             if await self._is_duplicate_sync(user_id, mapping.bookwyrm_book_id, progress):
                 logger.debug("Skipping duplicate sync")
                 return False
-            
+
             # 5. Sync to BookWyrm
             if is_finished:
                 success = await self._sync_finished(mapping.bookwyrm_book_id)
             else:
                 success = await self._sync_progress(mapping.bookwyrm_book_id, progress)
-            
+
             # 6. Update sync state in database
             if success:
                 await self._update_sync_state(user_id, mapping.bookwyrm_book_id, progress)
-            
+
             return success
-            
+
         except Exception as e:
             logger.error(f"Error syncing progress: {e}")
             return False
-    
+
     async def _get_or_create_mapping(
         self, user_id: int, abs_book: Dict[str, Any]
     ) -> Optional[BookMapping]:
@@ -430,7 +430,7 @@ def syncer(mock_bookwyrm_client, mock_book_matcher, mock_pause_detector, mock_db
 async def test_should_sync_progress_successfully(syncer, mock_book_matcher):
     # Setup
     abs_book = {"id": "123", "title": "Dune", "author": "Frank Herbert"}
-    
+
     # Mock successful match with high confidence
     match_result = MatchResult(
         success=True,
@@ -447,7 +447,7 @@ async def test_should_sync_progress_successfully(syncer, mock_book_matcher):
         timestamp=datetime.utcnow()
     )
     mock_book_matcher.match_book.return_value = match_result
-    
+
     # Execute
     result = await syncer.sync_progress(
         user_id=1,
@@ -456,7 +456,7 @@ async def test_should_sync_progress_successfully(syncer, mock_book_matcher):
         duration=7200,
         is_finished=False
     )
-    
+
     # Assert
     assert result is True
     syncer.bookwyrm_client.update_reading_progress.assert_called_once()

@@ -4,7 +4,7 @@ Unit tests for simplified session validation.
 Tests session validation using endpoint testing rather than DB timestamps.
 """
 
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -52,9 +52,9 @@ async def test_is_session_valid_with_valid_session(session_manager):
     """Test is_session_valid returns True for valid session."""
     # Mock is_authenticated to return True
     session_manager.is_authenticated = AsyncMock(return_value=True)
-    
+
     is_valid = await session_manager.is_session_valid()
-    
+
     assert is_valid is True
     session_manager.is_authenticated.assert_called_once()
 
@@ -64,9 +64,9 @@ async def test_is_session_valid_with_expired_session(session_manager):
     """Test is_session_valid returns False for expired session."""
     # Mock is_authenticated to return False
     session_manager.is_authenticated = AsyncMock(return_value=False)
-    
+
     is_valid = await session_manager.is_session_valid()
-    
+
     assert is_valid is False
     session_manager.is_authenticated.assert_called_once()
 
@@ -77,9 +77,9 @@ async def test_ensure_session_with_valid_session(session_manager):
     # Mock methods
     session_manager.is_session_valid = AsyncMock(return_value=True)
     session_manager.login = AsyncMock()
-    
+
     await session_manager.ensure_session()
-    
+
     # Verify login was NOT called
     session_manager.login.assert_not_called()
 
@@ -90,9 +90,9 @@ async def test_ensure_session_with_expired_session(session_manager):
     # Mock methods
     session_manager.is_session_valid = AsyncMock(return_value=False)
     session_manager.login = AsyncMock()
-    
+
     await session_manager.ensure_session()
-    
+
     # Verify login WAS called
     session_manager.login.assert_called_once()
 
@@ -102,9 +102,9 @@ async def test_refresh_if_needed_is_alias_for_ensure_session(session_manager):
     """Test that refresh_if_needed calls ensure_session (backward compatibility)."""
     # Mock ensure_session
     session_manager.ensure_session = AsyncMock()
-    
+
     await session_manager.refresh_if_needed()
-    
+
     # Verify ensure_session was called
     session_manager.ensure_session.assert_called_once()
 
@@ -114,9 +114,9 @@ async def test_ensure_authenticated_is_alias_for_ensure_session(session_manager)
     """Test that ensure_authenticated calls ensure_session (backward compatibility)."""
     # Mock ensure_session
     session_manager.ensure_session = AsyncMock()
-    
+
     await session_manager.ensure_authenticated()
-    
+
     # Verify ensure_session was called
     session_manager.ensure_session.assert_called_once()
 
@@ -127,24 +127,24 @@ async def test_is_authenticated_detects_redirect_to_login(session_manager):
     # Create mock HTTP session
     mock_http_session = AsyncMock()
     session_manager._session = mock_http_session
-    
+
     # Mock response that redirects to login
     mock_response = MagicMock()
     mock_response.status = 200
     mock_response.url = "https://bookwyrm.example.com/login"
     mock_response.__aenter__ = AsyncMock(return_value=mock_response)
     mock_response.__aexit__ = AsyncMock(return_value=None)
-    
+
     mock_http_session.get = MagicMock(return_value=mock_response)
-    
+
     # Mock session cookie exists
     mock_cookie = MagicMock()
     mock_cookie.key = "sessionid"
     mock_cookie.value = "test_session_id"
     mock_http_session.cookie_jar = [mock_cookie]
-    
+
     is_auth = await session_manager.is_authenticated()
-    
+
     assert is_auth is False
 
 
@@ -154,24 +154,24 @@ async def test_is_authenticated_detects_401_unauthorized(session_manager):
     # Create mock HTTP session
     mock_http_session = AsyncMock()
     session_manager._session = mock_http_session
-    
+
     # Mock response with 401 status
     mock_response = MagicMock()
     mock_response.status = 401
     mock_response.url = "https://bookwyrm.example.com/"
     mock_response.__aenter__ = AsyncMock(return_value=mock_response)
     mock_response.__aexit__ = AsyncMock(return_value=None)
-    
+
     mock_http_session.get = MagicMock(return_value=mock_response)
-    
+
     # Mock session cookie exists
     mock_cookie = MagicMock()
     mock_cookie.key = "sessionid"
     mock_cookie.value = "test_session_id"
     mock_http_session.cookie_jar = [mock_cookie]
-    
+
     is_auth = await session_manager.is_authenticated()
-    
+
     assert is_auth is False
 
 
@@ -181,24 +181,24 @@ async def test_is_authenticated_returns_true_for_valid_session(session_manager):
     # Create mock HTTP session
     mock_http_session = AsyncMock()
     session_manager._session = mock_http_session
-    
+
     # Mock successful response
     mock_response = MagicMock()
     mock_response.status = 200
     mock_response.url = "https://bookwyrm.example.com/"
     mock_response.__aenter__ = AsyncMock(return_value=mock_response)
     mock_response.__aexit__ = AsyncMock(return_value=None)
-    
+
     mock_http_session.get = MagicMock(return_value=mock_response)
-    
+
     # Mock session cookie exists
     mock_cookie = MagicMock()
     mock_cookie.key = "sessionid"
     mock_cookie.value = "test_session_id"
     mock_http_session.cookie_jar = [mock_cookie]
-    
+
     is_auth = await session_manager.is_authenticated()
-    
+
     assert is_auth is True
 
 
@@ -209,9 +209,9 @@ async def test_is_authenticated_returns_false_if_no_session_cookie(session_manag
     mock_http_session = AsyncMock()
     session_manager._session = mock_http_session
     mock_http_session.cookie_jar = []
-    
+
     is_auth = await session_manager.is_authenticated()
-    
+
     assert is_auth is False
     # Should not make HTTP request if no cookie
     mock_http_session.get.assert_not_called()
@@ -223,16 +223,16 @@ async def test_is_authenticated_handles_exceptions(session_manager):
     # Create mock HTTP session that raises exception
     mock_http_session = AsyncMock()
     session_manager._session = mock_http_session
-    
+
     mock_http_session.get.side_effect = Exception("Network error")
-    
+
     # Mock session cookie exists
     mock_cookie = MagicMock()
     mock_cookie.key = "sessionid"
     mock_cookie.value = "test_session_id"
     mock_http_session.cookie_jar = [mock_cookie]
-    
+
     is_auth = await session_manager.is_authenticated()
-    
+
     # Should return False on exception
     assert is_auth is False

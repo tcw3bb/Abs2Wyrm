@@ -6,10 +6,9 @@ used by Audiobookshelf and BookWyrm.
 """
 
 from datetime import datetime
-from typing import Optional
 
 
-def timestamp_ms_to_date(timestamp_ms: Optional[int]) -> Optional[str]:
+def timestamp_ms_to_date(timestamp_ms: int | None) -> str | None:
     """
     Convert millisecond timestamp to YYYY-MM-DD date string.
 
@@ -41,6 +40,6 @@ def timestamp_ms_to_date(timestamp_ms: Optional[int]) -> Optional[str]:
         timestamp_seconds = timestamp_ms / 1000.0
         dt = datetime.fromtimestamp(timestamp_seconds)
         return dt.strftime("%Y-%m-%d")
-    except (ValueError, OSError) as e:
+    except (ValueError, OSError):
         # Invalid timestamp (e.g., year out of range)
         return None

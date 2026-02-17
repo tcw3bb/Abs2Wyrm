@@ -10,7 +10,6 @@ Provides rate limiting for different endpoint types:
 """
 
 import logging
-from typing import Callable
 
 from fastapi import Request, Response
 from slowapi import Limiter
@@ -46,6 +45,7 @@ def get_rate_limit_key(request: Request) -> str:
     if api_key:
         # Use a hash of the API key to avoid storing raw keys
         import hashlib
+
         key_hash = hashlib.sha256(api_key.encode()).hexdigest()[:16]
         return f"apikey:{key_hash}"
 
@@ -56,7 +56,11 @@ def get_rate_limit_key(request: Request) -> str:
 # Initialize limiter with custom key function
 # Note: Rate limiting is automatically disabled in tests (when PYTEST_CURRENT_TEST is set)
 import os
-_is_testing = os.getenv("PYTEST_CURRENT_TEST") is not None or os.getenv("TESTING", "false").lower() == "true"
+
+_is_testing = (
+    os.getenv("PYTEST_CURRENT_TEST") is not None
+    or os.getenv("TESTING", "false").lower() == "true"
+)
 
 limiter = Limiter(
     key_func=get_rate_limit_key,
@@ -101,7 +105,9 @@ def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) -> Res
             "Retry-After": str(retry_after),
             "X-RateLimit-Limit": str(exc.limit),
             "X-RateLimit-Remaining": "0",
-            "X-RateLimit-Reset": str(int(exc.reset_time) if hasattr(exc, "reset_time") else retry_after),
+            "X-RateLimit-Reset": str(
+                int(exc.reset_time) if hasattr(exc, "reset_time") else retry_after
+            ),
         },
     )
 

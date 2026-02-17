@@ -4,8 +4,6 @@ BookWyrm data models.
 Pydantic models for BookWyrm books, editions, and search results.
 """
 
-from typing import Optional
-
 from pydantic import BaseModel, Field
 
 
@@ -19,9 +17,11 @@ class BookWyrmBook(BaseModel):
     id: int = Field(..., description="BookWyrm book ID")
     title: str = Field(..., description="Book title")
     author: str = Field(..., description="Primary author name")
-    cover_url: Optional[str] = Field(None, description="Cover image URL")
-    isbn: Optional[str] = Field(None, description="ISBN-13 or ISBN-10")
-    openlibrary_key: Optional[str] = Field(None, description="OpenLibrary ID (e.g., OL56973184M)")
+    cover_url: str | None = Field(None, description="Cover image URL")
+    isbn: str | None = Field(None, description="ISBN-13 or ISBN-10")
+    openlibrary_key: str | None = Field(
+        None, description="OpenLibrary ID (e.g., OL56973184M)"
+    )
 
     def __repr__(self) -> str:
         return (
@@ -40,11 +40,11 @@ class BookWyrmEdition(BaseModel):
     id: int = Field(..., description="BookWyrm edition ID")
     title: str = Field(..., description="Edition title")
     author: str = Field(..., description="Primary author name")
-    cover_url: Optional[str] = Field(None, description="Cover image URL")
-    isbn: Optional[str] = Field(None, description="ISBN-13 or ISBN-10")
-    work_id: Optional[int] = Field(None, description="Parent work ID")
-    publisher: Optional[str] = Field(None, description="Publisher name")
-    publication_year: Optional[int] = Field(None, description="Year published")
+    cover_url: str | None = Field(None, description="Cover image URL")
+    isbn: str | None = Field(None, description="ISBN-13 or ISBN-10")
+    work_id: int | None = Field(None, description="Parent work ID")
+    publisher: str | None = Field(None, description="Publisher name")
+    publication_year: int | None = Field(None, description="Year published")
 
     def __repr__(self) -> str:
         return (

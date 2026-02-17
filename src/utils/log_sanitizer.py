@@ -7,51 +7,67 @@ Prevents accidental logging of passwords, API keys, tokens, emails, and other PI
 import re
 from typing import Any
 
-
 # Regex patterns for sensitive data
 PATTERNS = [
     # Passwords
     (re.compile(r"password[=:\s]+[^\s&]+", re.IGNORECASE), "password=**REDACTED**"),
     (re.compile(r"passwd[=:\s]+[^\s&]+", re.IGNORECASE), "passwd=**REDACTED**"),
     (re.compile(r"pwd[=:\s]+[^\s&]+", re.IGNORECASE), "pwd=**REDACTED**"),
-
     # API Keys and Tokens
     (re.compile(r"api[_-]?key[=:\s]+[^\s&]+", re.IGNORECASE), "api_key=**REDACTED**"),
     (re.compile(r"apikey[=:\s]+[^\s&]+", re.IGNORECASE), "apikey=**REDACTED**"),
     (re.compile(r"token[=:\s]+[^\s&]+", re.IGNORECASE), "token=**REDACTED**"),
-    (re.compile(r"access[_-]?token[=:\s]+[^\s&]+", re.IGNORECASE), "access_token=**REDACTED**"),
-    (re.compile(r"refresh[_-]?token[=:\s]+[^\s&]+", re.IGNORECASE), "refresh_token=**REDACTED**"),
+    (
+        re.compile(r"access[_-]?token[=:\s]+[^\s&]+", re.IGNORECASE),
+        "access_token=**REDACTED**",
+    ),
+    (
+        re.compile(r"refresh[_-]?token[=:\s]+[^\s&]+", re.IGNORECASE),
+        "refresh_token=**REDACTED**",
+    ),
     (re.compile(r"bearer\s+[^\s]+", re.IGNORECASE), "bearer **REDACTED**"),
-
     # Secret Keys
-    (re.compile(r"secret[_-]?key[=:\s]+[^\s&]+", re.IGNORECASE), "secret_key=**REDACTED**"),
+    (
+        re.compile(r"secret[_-]?key[=:\s]+[^\s&]+", re.IGNORECASE),
+        "secret_key=**REDACTED**",
+    ),
     (re.compile(r"secret[=:\s]+[^\s&]+", re.IGNORECASE), "secret=**REDACTED**"),
-
     # Encryption Keys
-    (re.compile(r"encryption[_-]?key[=:\s]+[^\s&]+", re.IGNORECASE), "encryption_key=**REDACTED**"),
-
+    (
+        re.compile(r"encryption[_-]?key[=:\s]+[^\s&]+", re.IGNORECASE),
+        "encryption_key=**REDACTED**",
+    ),
     # Session IDs and Cookies
-    (re.compile(r"session[_-]?id[=:\s]+[^\s&;]+", re.IGNORECASE), "session_id=**REDACTED**"),
+    (
+        re.compile(r"session[_-]?id[=:\s]+[^\s&;]+", re.IGNORECASE),
+        "session_id=**REDACTED**",
+    ),
     (re.compile(r"sessionid[=:\s]+[^\s&;]+", re.IGNORECASE), "sessionid=**REDACTED**"),
     (re.compile(r"cookie[s]?[=:\s]+[^\s&]+", re.IGNORECASE), "cookie=**REDACTED**"),
-
     # Email Addresses (careful - only redact in certain contexts)
     (re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b"), "**EMAIL**"),
-
     # Credit Card Numbers (PAN)
     (re.compile(r"\b\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}\b"), "**CARD**"),
-
     # Social Security Numbers (US)
     (re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), "**SSN**"),
-
     # JWT Tokens (eyJ... pattern)
-    (re.compile(r"\beyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\b"), "**JWT**"),
-
+    (
+        re.compile(r"\beyJ[A-Za-z0-9_-]*\.eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]*\b"),
+        "**JWT**",
+    ),
     # Authorization Headers
-    (re.compile(r"Authorization[=:\s]+[^\s&]+", re.IGNORECASE), "Authorization=**REDACTED**"),
-
+    (
+        re.compile(r"Authorization[=:\s]+[^\s&]+", re.IGNORECASE),
+        "Authorization=**REDACTED**",
+    ),
     # Private Keys (PEM format markers)
-    (re.compile(r"-----BEGIN\s+(?:RSA\s+)?PRIVATE\s+KEY-----.*?-----END\s+(?:RSA\s+)?PRIVATE\s+KEY-----", re.DOTALL), "**PRIVATE_KEY**"),
+    (
+        re.compile(
+            r"-----BEGIN\s+(?:RSA\s+)?PRIVATE\s+KEY-----.*?-----END\s+(?:RSA\s+)?PRIVATE\s+KEY-----",
+            re.DOTALL,
+        ),
+        "**PRIVATE_KEY**",
+    ),
 ]
 
 
@@ -176,11 +192,7 @@ def sanitize_url(url: str) -> str:
         return url
 
     # Redact credentials in URL (user:pass@)
-    sanitized = re.sub(
-        r"(https?://)([^:/@]+):([^@/]+)@",
-        r"\1***:***@",
-        url
-    )
+    sanitized = re.sub(r"(https?://)([^:/@]+):([^@/]+)@", r"\1***:***@", url)
 
     # Redact sensitive query parameters
     sensitive_params = ["token", "api_key", "apikey", "password", "secret", "key"]

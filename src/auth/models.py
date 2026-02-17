@@ -5,7 +5,6 @@ Defines ApiKey model with bcrypt hashing, scopes, expiration, and usage tracking
 """
 
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy.dialects.postgresql import JSON
@@ -35,7 +34,9 @@ class ApiKey(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     key_hash = Column(String(255), nullable=False, index=True)
-    key_prefix = Column(String(64), nullable=True, index=True)  # SHA-256 prefix for fast lookup
+    key_prefix = Column(
+        String(64), nullable=True, index=True
+    )  # SHA-256 prefix for fast lookup
     name = Column(String(255), nullable=False)
     scopes = Column(JSON, nullable=False, default=list)
     is_active = Column(Boolean, default=True, nullable=False)

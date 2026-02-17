@@ -5,15 +5,15 @@ Tests SQLAlchemy models with relationships and constraints.
 """
 
 import os
-import pytest
 from datetime import datetime
+
+import pytest
 from cryptography.fernet import Fernet
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from src.database.models import Base, User, BookMapping, SyncState, SyncLog
 from src.database.encryption import encrypt_password
-
+from src.database.models import Base, BookMapping, SyncLog, SyncState, User
 
 # Test database URL
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
@@ -49,9 +49,8 @@ def encryption_key():
     yield key
     if original_key:
         os.environ["ENCRYPTION_KEY"] = original_key
-    else:
-        if "ENCRYPTION_KEY" in os.environ:
-            del os.environ["ENCRYPTION_KEY"]
+    elif "ENCRYPTION_KEY" in os.environ:
+        del os.environ["ENCRYPTION_KEY"]
 
 
 @pytest.mark.asyncio

@@ -8,7 +8,7 @@ This package contains middleware for:
 - Rate limiting
 """
 
+from .rate_limit import get_rate_limit_key, limiter
 from .security_headers import SecurityHeadersMiddleware
-from .rate_limit import limiter, get_rate_limit_key
 
 __all__ = ["SecurityHeadersMiddleware", "limiter", "get_rate_limit_key"]

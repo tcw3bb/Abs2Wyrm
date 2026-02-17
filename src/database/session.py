@@ -6,19 +6,18 @@ Provides async session factory and database initialization for SQLAlchemy.
 
 import logging
 import os
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator, Optional
 
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.exc import SQLAlchemyError
 
 from src.database.models import Base
-
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +30,7 @@ def get_database_url() -> str:
     db_url = os.getenv("DATABASE_URL")
     if db_url:
         return db_url
-    
+
     # Fall back to DATABASE_PATH for backward compatibility
     db_path = os.getenv("DATABASE_PATH", "./data/sync.db")
     return f"sqlite+aiosqlite:///{db_path}"
@@ -52,12 +51,14 @@ if "sqlite" in DATABASE_URL.lower():
     _engine_kwargs["connect_args"] = {"timeout": QUERY_TIMEOUT}
 else:
     # PostgreSQL and other databases - use connection pooling
-    _engine_kwargs.update({
-        "pool_size": int(os.getenv("DB_POOL_SIZE", "10")),
-        "max_overflow": int(os.getenv("DB_MAX_OVERFLOW", "20")),
-        "pool_timeout": QUERY_TIMEOUT,
-        "pool_recycle": int(os.getenv("DB_POOL_RECYCLE", "3600")),
-    })
+    _engine_kwargs.update(
+        {
+            "pool_size": int(os.getenv("DB_POOL_SIZE", "10")),
+            "max_overflow": int(os.getenv("DB_MAX_OVERFLOW", "20")),
+            "pool_timeout": QUERY_TIMEOUT,
+            "pool_recycle": int(os.getenv("DB_POOL_RECYCLE", "3600")),
+        }
+    )
 
 engine = create_async_engine(DATABASE_URL, **_engine_kwargs)
 
@@ -88,7 +89,9 @@ async def init_db() -> None:
     except SQLAlchemyError as e:
         # Check if error is about existing indexes (non-fatal)
         error_msg = str(e).lower()
-        if "already exists" in error_msg and ("index" in error_msg or "unique constraint" in error_msg):
+        if "already exists" in error_msg and (
+            "index" in error_msg or "unique constraint" in error_msg
+        ):
             logger.warning(f"Database objects already exist (non-fatal): {e}")
             # Don't raise - this is expected when restarting
         else:
@@ -182,9 +185,7 @@ async def set_rls_user_context(
                 {"is_admin": is_admin},
             )
 
-            logger.debug(
-                f"RLS context set: user_id={user_id}, is_admin={is_admin}"
-            )
+            logger.debug(f"RLS context set: user_id={user_id}, is_admin={is_admin}")
         except Exception as e:
             logger.warning(f"Failed to set RLS context: {e}")
     else:
@@ -194,7 +195,7 @@ async def set_rls_user_context(
 
 @asynccontextmanager
 async def get_db_with_user_context(
-    user_id: Optional[int] = None,
+    user_id: int | None = None,
     is_admin: bool = False,
 ) -> AsyncGenerator[AsyncSession, None]:
     """

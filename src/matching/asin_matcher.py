@@ -5,7 +5,6 @@ Handles exact ASIN (Amazon Standard Identification Number) matching.
 """
 
 import logging
-from typing import Optional
 
 from src.bookwyrm.client import BookWyrmClient
 from src.bookwyrm.models import BookWyrmBook
@@ -33,7 +32,7 @@ class AsinMatcher:
 
     async def try_match(
         self, asin: str, title: str, author: str
-    ) -> Optional[tuple[BookWyrmBook, object]]:
+    ) -> tuple[BookWyrmBook, object] | None:
         """
         Try to match book by ASIN.
 

@@ -10,7 +10,6 @@ from typing import TypeVar
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-
 logger = logging.getLogger(__name__)
 
 # Generic type variable for maintaining type safety in commit_and_refresh

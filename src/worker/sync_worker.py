@@ -6,8 +6,10 @@ to the sync system.
 """
 
 import asyncio
+import contextlib
 import logging
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -43,9 +45,9 @@ class SyncWorker:
         self.running = False
         self.connections: dict[int, AudiobookshelfClient] = {}  # user_id -> client
         self.pollers: dict[int, ProgressPoller] = {}  # user_id -> poller
-        self.pause_detectors: dict[
-            int, PauseDetector
-        ] = {}  # user_id -> cached PauseDetector
+        self.pause_detectors: dict[int, PauseDetector] = (
+            {}
+        )  # user_id -> cached PauseDetector
         self._tasks: list[asyncio.Task] = []
         self.settings = get_settings()
 
@@ -106,10 +108,8 @@ class SyncWorker:
         for task in self._tasks:
             if not task.done():
                 task.cancel()
-                try:
+                with contextlib.suppress(asyncio.CancelledError):
                     await task
-                except asyncio.CancelledError:
-                    pass
 
         self._tasks.clear()
 

@@ -5,12 +5,12 @@ Tests pause detection using multiple strategies: inactivity, progress delta,
 minimum interval, explicit pause events, and edge cases.
 """
 
-import pytest
 from datetime import datetime, timedelta
 from unittest.mock import patch
 
-from src.sync.pause_detector import PauseDetector, ListeningSession
+import pytest
 
+from src.sync.pause_detector import ListeningSession, PauseDetector
 
 # Test fixtures
 

@@ -13,6 +13,7 @@ from pathlib import Path
 # Add src to path
 sys.path.insert(0, str(Path(__file__).parent))
 
+
 def test_wildcard_rejection():
     """Test that wildcard origins are rejected."""
     print("\n1. Testing wildcard origin rejection...")
@@ -24,9 +25,11 @@ def test_wildcard_rejection():
     try:
         # Generate a temporary encryption key
         from cryptography.fernet import Fernet
+
         os.environ["ENCRYPTION_KEY"] = Fernet.generate_key().decode()
 
         from src.config import Settings
+
         Settings()
         print("   ❌ FAIL: Wildcard origin was not rejected!")
         return False
@@ -34,9 +37,8 @@ def test_wildcard_rejection():
         if "wildcard" in str(e).lower():
             print(f"   ✅ PASS: Wildcard rejected with error: {e}")
             return True
-        else:
-            print(f"   ❌ FAIL: Wrong error: {e}")
-            return False
+        print(f"   ❌ FAIL: Wrong error: {e}")
+        return False
     except Exception as e:
         print(f"   ❌ FAIL: Unexpected error: {e}")
         return False
@@ -52,6 +54,7 @@ def test_invalid_origin_format():
 
     try:
         from src.config import Settings
+
         Settings()
         print("   ❌ FAIL: Invalid origin format was not rejected!")
         return False
@@ -59,9 +62,8 @@ def test_invalid_origin_format():
         if "must start with http" in str(e).lower():
             print(f"   ✅ PASS: Invalid format rejected with error: {e}")
             return True
-        else:
-            print(f"   ❌ FAIL: Wrong error: {e}")
-            return False
+        print(f"   ❌ FAIL: Wrong error: {e}")
+        return False
     except Exception as e:
         print(f"   ❌ FAIL: Unexpected error: {e}")
         return False
@@ -77,20 +79,24 @@ def test_valid_configuration():
 
     try:
         from src.config import Settings, reset_settings
+
         reset_settings()  # Clear any cached settings
         settings = Settings()
 
-        if settings.cors_allowed_origins == "http://localhost:3000,https://app.example.com":
+        if (
+            settings.cors_allowed_origins
+            == "http://localhost:3000,https://app.example.com"
+        ):
             print("   ✅ PASS: Valid origins accepted")
             print(f"      Origins: {settings.cors_allowed_origins}")
             print(f"      Allow credentials: {settings.cors_allow_credentials}")
             return True
-        else:
-            print(f"   ❌ FAIL: Origins mismatch: {settings.cors_allowed_origins}")
-            return False
+        print(f"   ❌ FAIL: Origins mismatch: {settings.cors_allowed_origins}")
+        return False
     except Exception as e:
         print(f"   ❌ FAIL: Unexpected error: {e}")
         import traceback
+
         traceback.print_exc()
         return False
     finally:
@@ -108,12 +114,13 @@ def test_default_values():
 
     try:
         from src.config import Settings, reset_settings
+
         reset_settings()  # Clear any cached settings
         settings = Settings()
 
         # Check that defaults are localhost only (safe for development)
         if "localhost" in settings.cors_allowed_origins:
-            print(f"   ✅ PASS: Default origins are safe for development")
+            print("   ✅ PASS: Default origins are safe for development")
             print(f"      Default: {settings.cors_allowed_origins}")
 
             # Verify no wildcards in defaults
@@ -122,12 +129,12 @@ def test_default_values():
                 return False
 
             return True
-        else:
-            print(f"   ❌ FAIL: Unexpected defaults: {settings.cors_allowed_origins}")
-            return False
+        print(f"   ❌ FAIL: Unexpected defaults: {settings.cors_allowed_origins}")
+        return False
     except Exception as e:
         print(f"   ❌ FAIL: Unexpected error: {e}")
         import traceback
+
         traceback.print_exc()
         return False
 
@@ -141,20 +148,21 @@ def test_main_app_loading():
     try:
         # Import to verify syntax is correct
         import importlib.util
+
         spec = importlib.util.spec_from_file_location("main", "src/main.py")
         if spec and spec.loader:
-            module = importlib.util.module_from_spec(spec)
+            importlib.util.module_from_spec(spec)
 
             # We can't fully load it without running the app,
             # but we can at least check the imports work
             print("   ✅ PASS: main.py imports successfully")
             return True
-        else:
-            print("   ❌ FAIL: Could not load main.py")
-            return False
+        print("   ❌ FAIL: Could not load main.py")
+        return False
     except Exception as e:
         print(f"   ❌ FAIL: Error loading main.py: {e}")
         import traceback
+
         traceback.print_exc()
         return False
     finally:
@@ -184,6 +192,7 @@ def main():
         except Exception as e:
             print(f"\n❌ Test failed with exception: {e}")
             import traceback
+
             traceback.print_exc()
             results.append(False)
 
@@ -199,9 +208,8 @@ def main():
     if passed == total:
         print("\n✅ All tests passed! CORS configuration is secure.")
         return 0
-    else:
-        print(f"\n❌ {total - passed} test(s) failed. Please review the output above.")
-        return 1
+    print(f"\n❌ {total - passed} test(s) failed. Please review the output above.")
+    return 1
 
 
 if __name__ == "__main__":

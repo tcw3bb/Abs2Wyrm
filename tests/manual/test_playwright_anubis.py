@@ -5,7 +5,8 @@ Test if Playwright can bypass Anubis by letting the browser solve it naturally.
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
+
+sys.path.insert(0, ".")
 
 
 async def test_playwright_anubis_bypass():
@@ -31,7 +32,7 @@ async def test_playwright_anubis_bypass():
         url = "https://books.infosec.exchange/login"
 
         print(f"\n2. Navigating to {url}...")
-        await page.goto(url, wait_until='networkidle', timeout=30000)
+        await page.goto(url, wait_until="networkidle", timeout=30000)
 
         initial_url = page.url
         print(f"   Initial URL: {initial_url}")
@@ -50,14 +51,14 @@ async def test_playwright_anubis_bypass():
                                document.body.innerText.includes('Password') ||
                                document.querySelector('input[name="username"]') !== null;
                     }""",
-                    timeout=30000
+                    timeout=30000,
                 )
                 print("   ✓ Login form detected!")
 
                 final_url = page.url
                 final_html = await page.content()
 
-                print(f"\n4. Results:")
+                print("\n4. Results:")
                 print(f"   Final URL: {final_url}")
                 print(f"   Anubis still present: {'anubis_challenge' in final_html}")
 
@@ -68,15 +69,17 @@ async def test_playwright_anubis_bypass():
                     cookies = await context.cookies()
                     print(f"\n5. Cookies obtained: {len(cookies)}")
                     for cookie in cookies:
-                        if 'anubis' in cookie['name'].lower() or 'csrf' in cookie['name'].lower():
+                        if (
+                            "anubis" in cookie["name"].lower()
+                            or "csrf" in cookie["name"].lower()
+                        ):
                             print(f"   - {cookie['name']}: {cookie['value'][:40]}...")
 
                     await browser.close()
                     return True
-                else:
-                    print("\n   ❌ FAILED: Still seeing Anubis after wait")
-                    await browser.close()
-                    return False
+                print("\n   ❌ FAILED: Still seeing Anubis after wait")
+                await browser.close()
+                return False
 
             except Exception as e:
                 print(f"\n   ❌ Timeout or error: {e}")

@@ -96,9 +96,7 @@ async def create_book(user: User = Depends(get_current_user)):
     }
 
 
-@router.delete(
-    "/books/{book_id}", dependencies=[Depends(require_scope("books:write"))]
-)
+@router.delete("/books/{book_id}", dependencies=[Depends(require_scope("books:write"))])
 async def delete_book(book_id: int, user: User = Depends(get_current_user)):
     """
     Delete a book.

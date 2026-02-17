@@ -8,15 +8,15 @@ worker management, and monitoring setup.
 import logging
 import os
 import traceback
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
 
 from fastapi import FastAPI
 
 from .monitoring.health import HealthChecker
 from .monitoring.metrics import start_metrics_server
-from .utils.logger import setup_logging
 from .utils.config_validator import validate_and_log_errors
+from .utils.logger import setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +58,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     from .config import get_settings
 
     settings = get_settings()  # Always load settings first
-    
+
     try:
         validate_and_log_errors(settings, fail_on_error=not settings.dev_mode)
         logger.info("Configuration validation completed")
@@ -117,8 +117,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     worker_enabled = os.getenv("WORKER_ENABLED", "true").lower() == "true"
     if worker_enabled:
         try:
-            from .worker import SyncWorker
             from .database.session import get_db
+            from .worker import SyncWorker
 
             logger.info("Starting background worker")
             worker = SyncWorker(get_db)

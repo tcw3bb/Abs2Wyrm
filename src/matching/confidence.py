@@ -7,7 +7,7 @@ a book match should be auto-added, suggested for manual review, or skipped.
 
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 
 class ConfidenceLevel(Enum):
@@ -103,12 +103,11 @@ def get_confidence_level(score: float) -> ConfidenceLevel:
     """
     if score >= 0.95:
         return ConfidenceLevel.VERY_HIGH
-    elif score >= 0.90:
+    if score >= 0.90:
         return ConfidenceLevel.HIGH
-    elif score >= 0.80:
+    if score >= 0.80:
         return ConfidenceLevel.MEDIUM
-    else:
-        return ConfidenceLevel.LOW
+    return ConfidenceLevel.LOW
 
 
 def get_action_for_confidence(score: float) -> str:
@@ -131,14 +130,13 @@ def get_action_for_confidence(score: float) -> str:
     """
     if score >= 0.90:
         return "auto_add"
-    elif score >= 0.80:
+    if score >= 0.80:
         return "suggest"
-    else:
-        return "skip"
+    return "skip"
 
 
 def calculate_confidence(
-    match_scores: dict[str, float], strategy: str, details: Optional[dict] = None
+    match_scores: dict[str, float], strategy: str, details: dict | None = None
 ) -> ConfidenceScore:
     """
     Calculate overall confidence from match scores.

@@ -9,11 +9,14 @@ pytest-aiohttp==1.0.5
 aioresponses==0.7.6
 
 # Code Quality
-black==23.11.0
-mypy==1.7.1
-flake8==6.1.0
-isort==5.12.0
+black==24.2.0
+mypy==1.8.0
+isort==5.13.2
+ruff==0.3.0  # Fast Python linter (replaces flake8)
+flake8==6.1.0  # Legacy support, will be replaced by ruff
 vulture==2.11  # Dead code detection
+bandit[toml]==1.7.7  # Security vulnerability scanner
+detect-secrets==1.4.0  # Prevent API key commits
 pre-commit==3.6.0  # Pre-commit hook management
 
 # Type Stubs

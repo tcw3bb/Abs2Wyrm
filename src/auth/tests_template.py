@@ -8,8 +8,6 @@ Usage:
 """
 
 import asyncio
-import secrets
-from datetime import datetime, timedelta
 
 import bcrypt
 import pytest
@@ -26,7 +24,6 @@ from src.auth import (
 from src.auth.dependencies import get_current_user, require_scope
 from src.auth.middleware import verify_api_key
 from src.auth.models import ApiKey
-from src.database.models import User
 
 
 @pytest.mark.asyncio

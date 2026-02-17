@@ -12,12 +12,14 @@ from contextvars import ContextVar
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import Any, Optional, Union
+from typing import Any
 
 from .sanitizing_handler import wrap_handler_with_sanitizer
 
 # Context variable for request-scoped logging context
-_log_context: ContextVar[dict[str, Any]] = ContextVar("log_context", default={})
+_log_context: ContextVar[dict[str, Any] | None] = ContextVar(
+    "log_context", default=None
+)
 
 
 class JSONFormatter(logging.Formatter):
@@ -111,7 +113,7 @@ class ContextFormatter(logging.Formatter):
 
 def setup_logging(
     log_level: str = "INFO",
-    log_file: Optional[str] = None,
+    log_file: str | None = None,
     log_max_bytes: int = 10485760,
     log_backup_count: int = 5,
     json_format: bool = False,
@@ -136,7 +138,7 @@ def setup_logging(
     root_logger.handlers.clear()
 
     # Create formatter
-    formatter: Union[JSONFormatter, ContextFormatter]
+    formatter: JSONFormatter | ContextFormatter
     if json_format:
         formatter = JSONFormatter()
     else:

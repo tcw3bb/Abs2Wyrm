@@ -16,10 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 
 # Enable detailed logging
-logging.basicConfig(
-    level=logging.DEBUG,
-    format='%(levelname)s [%(name)s] %(message)s'
-)
+logging.basicConfig(level=logging.DEBUG, format="%(levelname)s [%(name)s] %(message)s")
 
 from src.bookwyrm.session import BookWyrmSession
 
@@ -86,6 +83,7 @@ async def test_anubis_solver():
         print()
 
         import traceback
+
         print("Full traceback:")
         traceback.print_exc()
 
@@ -104,7 +102,9 @@ if __name__ == "__main__":
     print()
 
     if success:
-        print("🎉 All tests passed! You can now use bookwyrm.social with the sync service!")
+        print(
+            "🎉 All tests passed! You can now use bookwyrm.social with the sync service!"
+        )
     else:
         print("Tests failed. See errors above.")
 

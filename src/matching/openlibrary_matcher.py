@@ -5,7 +5,6 @@ Handles exact OpenLibrary identifier matching with BookWyrm.
 """
 
 import logging
-from typing import Optional
 
 from src.bookwyrm.client import BookWyrmClient
 from src.bookwyrm.models import BookWyrmBook
@@ -37,7 +36,7 @@ class OpenLibraryMatcher:
 
     async def try_match(
         self, openlibrary_id: str, title: str, author: str
-    ) -> Optional[tuple[BookWyrmBook, object]]:
+    ) -> tuple[BookWyrmBook, object] | None:
         """
         Try to match book by OpenLibrary ID.
 

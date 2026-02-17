@@ -7,7 +7,8 @@ and WebSocket connections to determine overall service health.
 
 import asyncio
 import logging
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 import aiohttp
 from sqlalchemy import text
@@ -58,7 +59,7 @@ class HealthChecker:
                         "status": HealthStatus.HEALTHY,
                         "message": "Database connected",
                     }
-        except asyncio.TimeoutError:
+        except TimeoutError:
             return {
                 "status": HealthStatus.UNHEALTHY,
                 "message": "Database timeout",
@@ -90,12 +91,11 @@ class HealthChecker:
                                 "status": HealthStatus.HEALTHY,
                                 "message": f"{name} reachable",
                             }
-                        else:
-                            return {
-                                "status": HealthStatus.DEGRADED,
-                                "message": f"{name} returned {response.status}",
-                            }
-        except asyncio.TimeoutError:
+                        return {
+                            "status": HealthStatus.DEGRADED,
+                            "message": f"{name} returned {response.status}",
+                        }
+        except TimeoutError:
             return {
                 "status": HealthStatus.DEGRADED,
                 "message": f"{name} timeout",
@@ -108,7 +108,7 @@ class HealthChecker:
             }
 
     async def check_websocket_connections(
-        self, worker: Optional[Any] = None
+        self, worker: Any | None = None
     ) -> dict[str, Any]:
         """
         Check WebSocket connections status.
@@ -138,11 +138,10 @@ class HealthChecker:
                     "status": HealthStatus.HEALTHY,
                     "message": f"{connection_count} active connections",
                 }
-            else:
-                return {
-                    "status": HealthStatus.DEGRADED,
-                    "message": "No active WebSocket connections",
-                }
+            return {
+                "status": HealthStatus.DEGRADED,
+                "message": "No active WebSocket connections",
+            }
         except Exception as e:
             logger.error(f"WebSocket health check failed: {e}")
             return {
@@ -152,8 +151,8 @@ class HealthChecker:
 
     async def perform_full_check(
         self,
-        worker: Optional[Any] = None,
-        bookwyrm_url: Optional[str] = None,
+        worker: Any | None = None,
+        bookwyrm_url: str | None = None,
     ) -> dict[str, Any]:
         """
         Perform all health checks.

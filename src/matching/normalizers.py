@@ -6,10 +6,9 @@ for consistent matching between Audiobookshelf and BookWyrm.
 """
 
 import re
-from typing import Optional
 
 
-def normalize_title(title: Optional[str]) -> str:
+def normalize_title(title: str | None) -> str:
     """
     Normalize book title for matching.
 
@@ -57,7 +56,7 @@ def normalize_title(title: Optional[str]) -> str:
     return normalized.strip()
 
 
-def normalize_author(author: Optional[str]) -> str:
+def normalize_author(author: str | None) -> str:
     """
     Normalize author name for matching.
 
@@ -109,7 +108,7 @@ def normalize_author(author: Optional[str]) -> str:
     return normalized.strip()
 
 
-def normalize_isbn(isbn: Optional[str]) -> str:
+def normalize_isbn(isbn: str | None) -> str:
     """
     Normalize ISBN for matching.
 
@@ -145,14 +144,13 @@ def normalize_isbn(isbn: Optional[str]) -> str:
         if cleaned.isdigit():
             return cleaned
         return ""
-    elif len(cleaned) == 10:
+    if len(cleaned) == 10:
         # ISBN-10 - convert to ISBN-13
         # ISBN-10: 0-12345-678-X → ISBN-13: 978-0-12345-678-?
         # The last digit (check digit) needs to be recalculated
         return isbn10_to_isbn13(cleaned)
-    else:
-        # Invalid length
-        return ""
+    # Invalid length
+    return ""
 
 
 def isbn10_to_isbn13(isbn10: str) -> str:
@@ -216,8 +214,7 @@ def calculate_isbn13_check_digit(isbn12: str) -> int:
         multiplier = 1 if i % 2 == 0 else 3
         total += int(digit) * multiplier
 
-    check_digit = (10 - (total % 10)) % 10
-    return check_digit
+    return (10 - (total % 10)) % 10
 
 
 def remove_articles(text: str) -> str:
@@ -244,8 +241,7 @@ def remove_articles(text: str) -> str:
     # Use word boundary \b to ensure "the" in "theater" isn't removed
     text = re.sub(r"^the\s+", "", text)
     text = re.sub(r"^a\s+", "", text)
-    text = re.sub(r"^an\s+", "", text)
-    return text
+    return re.sub(r"^an\s+", "", text)
 
 
 def remove_subtitle(title: str) -> str:

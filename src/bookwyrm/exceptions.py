@@ -8,25 +8,17 @@ Custom exception classes for BookWyrm authentication and API errors.
 class BookWyrmError(Exception):
     """Base exception for all BookWyrm-related errors."""
 
-    pass
-
 
 class AuthenticationError(BookWyrmError):
     """Raised when authentication fails (login failures)."""
-
-    pass
 
 
 class SessionExpiredError(BookWyrmError):
     """Raised when BookWyrm session has expired."""
 
-    pass
-
 
 class CSRFError(BookWyrmError):
     """Raised when CSRF token is missing or invalid."""
-
-    pass
 
 
 class RateLimitError(BookWyrmError):

@@ -14,7 +14,6 @@ from src.database.encryption import (
 from src.database.models import Base, BookMapping, SyncLog, SyncState, User
 from src.database.session import close_db, get_db, init_db
 
-
 __all__ = [
     # Models
     "Base",

@@ -5,7 +5,7 @@ Provides dependency functions for accessing current user and checking scopes.
 """
 
 import logging
-from typing import Callable
+from collections.abc import Callable
 
 from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
@@ -75,7 +75,7 @@ async def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication failed",
             headers={"WWW-Authenticate": "ApiKey"},
-        )
+        ) from e
 
 
 def require_scope(scope: str) -> Callable:

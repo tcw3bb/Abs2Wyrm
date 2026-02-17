@@ -15,7 +15,7 @@ import asyncio
 import logging
 import sys
 
-from sqlalchemy import Index, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from src.database.session import DATABASE_URL
@@ -38,9 +38,7 @@ async def upgrade() -> None:
     try:
         async with engine.begin() as conn:
             # Create api_keys table
-            await conn.execute(
-                text(
-                    """
+            await conn.execute(text("""
                     CREATE TABLE IF NOT EXISTS api_keys (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
                         user_id INTEGER NOT NULL,
@@ -53,9 +51,7 @@ async def upgrade() -> None:
                         created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                         FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
                     )
-                    """
-                )
-            )
+                    """))
             logger.info("Created api_keys table")
 
             # Create indexes
@@ -68,7 +64,9 @@ async def upgrade() -> None:
 
             for index_sql in indexes:
                 await conn.execute(text(index_sql))
-                logger.info(f"Created index: {index_sql.split('INDEX ')[1].split(' ON')[0]}")
+                logger.info(
+                    f"Created index: {index_sql.split('INDEX ')[1].split(' ON')[0]}"
+                )
 
         logger.info("Migration 001 completed successfully")
 

@@ -5,8 +5,8 @@ Provides WebSocket event listening, event routing, and progress synchronization
 for all active users.
 """
 
-from .sync_worker import SyncWorker
-from .event_router import EventRouter
 from .dead_letter_queue import DeadLetterQueue
+from .event_router import EventRouter
+from .sync_worker import SyncWorker
 
 __all__ = ["SyncWorker", "EventRouter", "DeadLetterQueue"]

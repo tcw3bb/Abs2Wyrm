@@ -9,7 +9,7 @@ import pytest
 from aioresponses import aioresponses
 
 from src.bookwyrm.client import BookWyrmClient
-from src.bookwyrm.exceptions import RateLimitError, SessionExpiredError
+from src.bookwyrm.exceptions import RateLimitError
 from src.bookwyrm.session import BookWyrmSession
 from tests.mocks.mock_bookwyrm_server import create_mock_server
 
@@ -229,16 +229,18 @@ class TestBookWyrmIntegrationFlow:
                 # Simulate session expiration
                 from unittest.mock import patch
 
-                with patch.object(
-                    session, "is_authenticated", side_effect=[False, True]
+                with (
+                    patch.object(
+                        session, "is_authenticated", side_effect=[False, True]
+                    ),
+                    patch.object(session, "login", side_effect=track_login),
                 ):
-                    with patch.object(session, "login", side_effect=track_login):
-                        # This should trigger re-login
-                        client = BookWyrmClient(session)
-                        await client.search_book("test")
+                    # This should trigger re-login
+                    client = BookWyrmClient(session)
+                    await client.search_book("test")
 
-                        # Verify re-login was called
-                        assert login_count == 1
+                    # Verify re-login was called
+                    assert login_count == 1
 
     @pytest.mark.asyncio
     async def test_should_handle_search_and_isbn_lookup_workflow(

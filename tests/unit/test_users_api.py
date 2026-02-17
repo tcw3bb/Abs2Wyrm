@@ -5,7 +5,7 @@ Tests CRUD operations with comprehensive coverage of success cases,
 validation errors, and edge cases.
 """
 
-from typing import AsyncGenerator
+from collections.abc import AsyncGenerator
 
 import pytest
 from cryptography.fernet import Fernet
@@ -19,7 +19,6 @@ from src.database.models import Base, BookMapping, SyncState, User
 from src.database.session import get_db
 from src.main import app
 
-
 # Test database setup
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 TEST_ENCRYPTION_KEY = Fernet.generate_key().decode()
@@ -30,7 +29,6 @@ TEST_ENCRYPTION_KEY = Fernet.generate_key().decode()
 def set_encryption_key(monkeypatch):
     """Set encryption key for all tests."""
     monkeypatch.setenv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
-    yield
 
 
 # Test database setup

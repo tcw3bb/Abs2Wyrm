@@ -75,12 +75,16 @@ async def create_default_user_if_needed(
         encrypted_abs_api_key = None
 
         if settings.default_user_abs_password:
-            encrypted_abs_password = encrypt_password(settings.default_user_abs_password)
+            encrypted_abs_password = encrypt_password(
+                settings.default_user_abs_password
+            )
 
         if settings.default_user_abs_api_key:
             encrypted_abs_api_key = encrypt_password(settings.default_user_abs_api_key)
 
-        encrypted_bw_password = encrypt_password(settings.default_user_bookwyrm_password)
+        encrypted_bw_password = encrypt_password(
+            settings.default_user_bookwyrm_password
+        )
 
         # Create user instance
         user = User(

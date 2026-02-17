@@ -7,7 +7,7 @@ for testing the WebSocket client.
 
 import asyncio
 import logging
-from typing import Any, Optional
+from typing import Any
 
 import socketio
 from aiohttp import web
@@ -57,8 +57,8 @@ class MockABSServer:
         self.sio.attach(self.app)
 
         # Server state
-        self._runner: Optional[web.AppRunner] = None
-        self._site: Optional[web.TCPSite] = None
+        self._runner: web.AppRunner | None = None
+        self._site: web.TCPSite | None = None
         self.connected_clients: list[str] = []
 
         # Setup routes
@@ -84,9 +84,8 @@ class MockABSServer:
                 self.connected_clients.append(sid)
                 logger.debug(f"Client {sid} connected with valid token")
                 return True
-            else:
-                logger.warning(f"Client {sid} rejected: invalid token")
-                return False
+            logger.warning(f"Client {sid} rejected: invalid token")
+            return False
 
         @self.sio.event
         async def disconnect(sid: str) -> None:
@@ -116,8 +115,7 @@ class MockABSServer:
                         }
                     }
                 )
-            else:
-                return web.Response(status=401, text="Invalid credentials")
+            return web.Response(status=401, text="Invalid credentials")
         except Exception as e:
             logger.error(f"Login error: {e}")
             return web.Response(status=400, text="Bad request")

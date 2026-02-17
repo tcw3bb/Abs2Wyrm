@@ -4,13 +4,14 @@ Unit tests for SyncWorker.
 Tests worker startup, connection management, event handling, and shutdown.
 """
 
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
+
 import pytest
-from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch, call
 from cryptography.fernet import Fernet
 
-from src.worker.sync_worker import SyncWorker
 from src.audiobookshelf.models import ProgressUpdate
 from src.database.models import User
+from src.worker.sync_worker import SyncWorker
 
 
 @pytest.fixture
@@ -102,14 +103,18 @@ class TestSyncWorker:
         """Test worker starts and creates connections for all active users."""
         # Mock database query to return users
         mock_result = MagicMock()
-        mock_result.scalars = MagicMock(return_value=MagicMock(all=MagicMock(return_value=mock_users)))
+        mock_result.scalars = MagicMock(
+            return_value=MagicMock(all=MagicMock(return_value=mock_users))
+        )
 
         # Get the session from the factory
         async with mock_db_session() as session:
             session.execute.return_value = mock_result
 
         # Mock AudiobookshelfClient
-        with patch("src.worker.sync_worker.AudiobookshelfClient") as mock_abs_client_class:
+        with patch(
+            "src.worker.sync_worker.AudiobookshelfClient"
+        ) as mock_abs_client_class:
             mock_client = AsyncMock()
             mock_client.connect = AsyncMock()
             mock_client.on_progress_update = MagicMock()
@@ -131,7 +136,9 @@ class TestSyncWorker:
         """Test worker handles case with no active users."""
         # Mock database query to return empty list
         mock_result = MagicMock()
-        mock_result.scalars = MagicMock(return_value=MagicMock(all=MagicMock(return_value=[])))
+        mock_result.scalars = MagicMock(
+            return_value=MagicMock(all=MagicMock(return_value=[]))
+        )
 
         async with mock_db_session() as session:
             session.execute.return_value = mock_result
@@ -151,13 +158,17 @@ class TestSyncWorker:
         """Test worker handles authentication errors gracefully."""
         # Mock database query
         mock_result = MagicMock()
-        mock_result.scalars = MagicMock(return_value=MagicMock(all=MagicMock(return_value=mock_users)))
+        mock_result.scalars = MagicMock(
+            return_value=MagicMock(all=MagicMock(return_value=mock_users))
+        )
 
         async with mock_db_session() as session:
             session.execute.return_value = mock_result
 
         # Mock AudiobookshelfClient to raise auth error
-        with patch("src.worker.sync_worker.AudiobookshelfClient") as mock_abs_client_class:
+        with patch(
+            "src.worker.sync_worker.AudiobookshelfClient"
+        ) as mock_abs_client_class:
             mock_client = AsyncMock()
             mock_client.connect = AsyncMock(side_effect=Exception("Auth failed"))
             mock_abs_client_class.return_value = mock_client
@@ -178,13 +189,17 @@ class TestSyncWorker:
         """Test worker stops gracefully and closes all connections."""
         # Mock database query
         mock_result = MagicMock()
-        mock_result.scalars = MagicMock(return_value=MagicMock(all=MagicMock(return_value=mock_users)))
+        mock_result.scalars = MagicMock(
+            return_value=MagicMock(all=MagicMock(return_value=mock_users))
+        )
 
         async with mock_db_session() as session:
             session.execute.return_value = mock_result
 
         # Mock AudiobookshelfClient
-        with patch("src.worker.sync_worker.AudiobookshelfClient") as mock_abs_client_class:
+        with patch(
+            "src.worker.sync_worker.AudiobookshelfClient"
+        ) as mock_abs_client_class:
             mock_client = AsyncMock()
             mock_client.connect = AsyncMock()
             mock_client.disconnect = AsyncMock()
@@ -315,7 +330,9 @@ class TestSyncWorker:
         async with mock_db_session() as session:
             session.get.return_value = mock_user
 
-        with patch("src.worker.sync_worker.AudiobookshelfClient") as mock_abs_client_class:
+        with patch(
+            "src.worker.sync_worker.AudiobookshelfClient"
+        ) as mock_abs_client_class:
             mock_client = AsyncMock()
             mock_client.connect = AsyncMock()
             mock_client.on_progress_update = MagicMock()
@@ -341,7 +358,9 @@ class TestSyncWorker:
         async with mock_db_session() as session:
             session.get.return_value = mock_user
 
-        with patch("src.worker.sync_worker.AudiobookshelfClient") as mock_abs_client_class:
+        with patch(
+            "src.worker.sync_worker.AudiobookshelfClient"
+        ) as mock_abs_client_class:
             mock_client = AsyncMock()
             mock_client.connect = AsyncMock()
             mock_client.on_progress_update = MagicMock()
@@ -366,7 +385,9 @@ class TestSyncWorker:
         async with mock_db_session() as session:
             session.get.return_value = mock_user
 
-        with patch("src.worker.sync_worker.AudiobookshelfClient") as mock_abs_client_class:
+        with patch(
+            "src.worker.sync_worker.AudiobookshelfClient"
+        ) as mock_abs_client_class:
             mock_client = AsyncMock()
             mock_client.connect = AsyncMock()
             mock_client.disconnect = AsyncMock()
@@ -455,13 +476,17 @@ class TestSyncWorker:
 
         # Mock database query
         mock_result = MagicMock()
-        mock_result.scalars = MagicMock(return_value=MagicMock(all=MagicMock(return_value=users)))
+        mock_result.scalars = MagicMock(
+            return_value=MagicMock(all=MagicMock(return_value=users))
+        )
 
         async with mock_db_session() as session:
             session.execute.return_value = mock_result
 
         # Mock AudiobookshelfClient
-        with patch("src.worker.sync_worker.AudiobookshelfClient") as mock_abs_client_class:
+        with patch(
+            "src.worker.sync_worker.AudiobookshelfClient"
+        ) as mock_abs_client_class:
             mock_clients = []
 
             def create_client(*args, **kwargs):

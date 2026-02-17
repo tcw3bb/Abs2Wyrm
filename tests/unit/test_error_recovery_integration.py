@@ -5,14 +5,13 @@ Tests that circuit breaker and dead letter queue work correctly
 when integrated with ProgressSyncer.
 """
 
-import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
-from src.sync.progress_syncer import ProgressSyncer
-from src.utils.circuit_breaker import CircuitBreakerOpenError, CircuitState
+import pytest
+
 from src.database.models import BookMapping, User
-from src.matching import MatchResult, MatchStrategy
-from src.matching.confidence import ConfidenceScore, ConfidenceLevel
+from src.sync.progress_syncer import ProgressSyncer
+from src.utils.circuit_breaker import CircuitState
 
 
 class TestErrorRecoveryIntegration:
@@ -70,7 +69,9 @@ class TestErrorRecoveryIntegration:
         return detector
 
     @pytest.fixture
-    def syncer(self, mock_bookwyrm_client, mock_book_matcher, mock_pause_detector, db_session):
+    def syncer(
+        self, mock_bookwyrm_client, mock_book_matcher, mock_pause_detector, db_session
+    ):
         """Create ProgressSyncer with error recovery enabled."""
         return ProgressSyncer(
             bookwyrm_client=mock_bookwyrm_client,
@@ -105,7 +106,9 @@ class TestErrorRecoveryIntegration:
     ):
         """Test that failed syncs are added to dead letter queue."""
         # Make BookWyrm client fail
-        mock_bookwyrm_client.update_progress.side_effect = ConnectionError("Network error")
+        mock_bookwyrm_client.update_progress.side_effect = ConnectionError(
+            "Network error"
+        )
 
         abs_book = {
             "id": "abs_123",
@@ -143,7 +146,9 @@ class TestErrorRecoveryIntegration:
     ):
         """Test that circuit breaker opens after failure threshold."""
         # Make BookWyrm client fail consistently
-        mock_bookwyrm_client.update_progress.side_effect = ConnectionError("Network error")
+        mock_bookwyrm_client.update_progress.side_effect = ConnectionError(
+            "Network error"
+        )
 
         abs_book = {
             "id": "abs_123",
@@ -178,7 +183,9 @@ class TestErrorRecoveryIntegration:
     ):
         """Test that open circuit breaker prevents API calls."""
         # Make BookWyrm client fail
-        mock_bookwyrm_client.update_progress.side_effect = ConnectionError("Network error")
+        mock_bookwyrm_client.update_progress.side_effect = ConnectionError(
+            "Network error"
+        )
 
         abs_book = {
             "id": "abs_123",
@@ -218,7 +225,9 @@ class TestErrorRecoveryIntegration:
     ):
         """Test that mark_finished also uses circuit breaker."""
         # Make BookWyrm client fail
-        mock_bookwyrm_client.mark_finished.side_effect = ConnectionError("Network error")
+        mock_bookwyrm_client.mark_finished.side_effect = ConnectionError(
+            "Network error"
+        )
 
         abs_book = {
             "id": "abs_123",
@@ -273,10 +282,7 @@ class TestErrorRecoveryIntegration:
         )
 
         # Count failures for this specific book
-        book_failures = [
-            f for f in failed_syncs
-            if f.abs_library_item_id == "abs_123"
-        ]
+        book_failures = [f for f in failed_syncs if f.abs_library_item_id == "abs_123"]
 
         # If sync was successful, should have no failures
         if success:

@@ -9,8 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
-from src.user_config_pkg.user_config import UserConfig, UserConfigManager
 from src.database.models import Base, User
+from src.user_config_pkg.user_config import UserConfig, UserConfigManager
 
 
 @pytest.fixture

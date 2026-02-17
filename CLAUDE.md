@@ -337,14 +337,14 @@ class RateLimiter:
         self.tokens = capacity
         self.refill_rate = refill_rate
         self.last_refill = time.time()
-    
+
     async def acquire(self):
         # Refill tokens
         now = time.time()
         elapsed = now - self.last_refill
         self.tokens = min(self.capacity, self.tokens + elapsed * self.refill_rate)
         self.last_refill = now
-        
+
         # Wait if no tokens available
         if self.tokens < 1:
             wait_time = (1 - self.tokens) / self.refill_rate
@@ -361,18 +361,18 @@ class BookWyrmSession:
         # Get CSRF token
         login_page = await self.session.get(f"{self.base_url}/login")
         csrf = self.session.cookies.get('csrftoken')
-        
+
         # Login
         await self.session.post(f"{self.base_url}/login", data={
             'username': self.username,
             'password': self.decrypt_password(),
             'csrfmiddlewaretoken': csrf
         })
-        
+
         # Store encrypted session
         encrypted_session = self.encrypt_session(self.session.cookies)
         await self.save_to_db(encrypted_session)
-    
+
     async def refresh_if_needed(self):
         if not await self.is_authenticated():
             await self.login()
@@ -424,12 +424,12 @@ async with get_db() as session:
     stmt = select(User).where(User.username == "alice")
     result = await session.execute(stmt)
     user = result.scalar_one_or_none()
-    
+
     # Multiple records with boolean comparison
     stmt = select(User).where(User.is_active.is_(True))
     result = await session.execute(stmt)
     users = result.scalars().all()
-    
+
     # Efficient lookup with indexed column (e.g., API key prefix)
     from src.auth.utils import compute_key_prefix
     key_prefix = compute_key_prefix(raw_key)
@@ -509,7 +509,7 @@ python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().d
 ```
 
 ### Database Path
-Default: `/data/sync.db` (in Docker)  
+Default: `/data/sync.db` (in Docker)
 Development: `./data/sync.db`
 
 ---

@@ -12,14 +12,11 @@ from typing import Any
 
 from cryptography.fernet import Fernet
 
-
 logger = logging.getLogger(__name__)
 
 
 class ConfigValidationError(Exception):
     """Raised when configuration validation fails."""
-
-    pass
 
 
 def validate_config(settings: Any) -> list[str]:
@@ -327,9 +324,7 @@ def _validate_urls(settings: Any) -> list[str]:
     if hasattr(settings, "webhook_url") and settings.webhook_url:
         webhook_url = settings.webhook_url
         if not webhook_url.startswith(("http://", "https://")):
-            errors.append(
-                "WARNING: WEBHOOK_URL should start with http:// or https://"
-            )
+            errors.append("WARNING: WEBHOOK_URL should start with http:// or https://")
 
     return errors
 

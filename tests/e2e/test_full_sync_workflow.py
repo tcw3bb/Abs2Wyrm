@@ -11,8 +11,6 @@ import pytest
 from sqlalchemy import select
 
 from src.database.models import BookMapping, SyncState
-from src.matching.book_matcher import MatchResult, MatchStrategy
-from src.matching.confidence import ConfidenceLevel, ConfidenceScore
 
 
 @pytest.mark.e2e

@@ -1,6 +1,6 @@
 # Testing Status - Audiobook to BookWyrm Sync
 
-**Last Updated:** 2026-02-17 02:30 UTC  
+**Last Updated:** 2026-02-17 02:30 UTC
 **Status:** ✅ **ALL SYSTEMS OPERATIONAL**
 
 ---
@@ -149,16 +149,16 @@ docker exec audiobook-sync sqlite3 /data/sync.db "SELECT * FROM book_mappings;"
 
 After testing, record results here:
 
-**Test Date:** _______________  
-**Test Book:** _______________  
-**Plappa Play Duration:** _____ minutes  
-**Progress Detected in Logs:** ☐ Yes ☐ No  
-**Progress Synced to BookWyrm:** ☐ Yes ☐ No  
-**Verified on BookWyrm.social:** ☐ Yes ☐ No  
+**Test Date:** _______________
+**Test Book:** _______________
+**Plappa Play Duration:** _____ minutes
+**Progress Detected in Logs:** ☐ Yes ☐ No
+**Progress Synced to BookWyrm:** ☐ Yes ☐ No
+**Verified on BookWyrm.social:** ☐ Yes ☐ No
 
 **Notes:**
-- 
-- 
+-
+-
 
 ---
 

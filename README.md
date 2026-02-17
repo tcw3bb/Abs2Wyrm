@@ -6,7 +6,7 @@ Automatically synchronize audiobook reading progress from Audiobookshelf to Book
 
 ## 🎯 Project Status
 
-**Phase**: Planning Complete - Ready for Implementation  
+**Phase**: Planning Complete - Ready for Implementation
 **Last Updated**: February 8, 2026
 
 ---

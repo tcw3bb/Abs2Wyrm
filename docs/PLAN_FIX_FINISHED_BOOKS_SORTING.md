@@ -1,7 +1,7 @@
 # Implementation Plan: Fix Finished Books Sorting
 
-**Date**: February 17, 2026  
-**Issue**: System syncs old finished books instead of most recently finished books  
+**Date**: February 17, 2026
+**Issue**: System syncs old finished books instead of most recently finished books
 **Status**: Ready for Implementation
 
 ---
@@ -10,9 +10,9 @@
 
 The sync service is currently using `lastUpdate` timestamp to sort finished books, which gets updated whenever the book is touched (library re-scan, metadata edit, etc.), not when the book was actually finished. This causes OLD books to be synced instead of RECENTLY FINISHED books.
 
-**Root Cause**: Wrong sort field  
-**Solution**: Use `finishedAt` timestamp instead of `lastUpdate`  
-**Impact**: One-line fix in `progress_poller.py`  
+**Root Cause**: Wrong sort field
+**Solution**: Use `finishedAt` timestamp instead of `lastUpdate`
+**Impact**: One-line fix in `progress_poller.py`
 **Risk**: Low - simple field change with fallback for missing timestamps
 
 ---
@@ -64,8 +64,8 @@ PROPOSED SORT (by finishedAt):
 
 ### Current Implementation
 
-**File**: `src/audiobookshelf/progress_poller.py`  
-**Method**: `_filter_relevant_books()`  
+**File**: `src/audiobookshelf/progress_poller.py`
+**Method**: `_filter_relevant_books()`
 **Line**: 197
 
 ```python
@@ -189,25 +189,25 @@ docker logs audiobook-sync -f | grep -i "dungeon"
 ## Edge Cases & Considerations
 
 ### Edge Case 1: Books Missing `finishedAt` (6/74 books - 8%)
-**Handling**: Fallback to `lastUpdate`  
-**Impact**: These books will still appear in sort, but lower priority than books with `finishedAt`  
+**Handling**: Fallback to `lastUpdate`
+**Impact**: These books will still appear in sort, but lower priority than books with `finishedAt`
 **Risk**: Low - only affects 8% of books
 
 ### Edge Case 2: Books Finished at Same Timestamp
-**Handling**: Python's `sort()` is stable - preserves original order for ties  
-**Impact**: None - order will be consistent  
+**Handling**: Python's `sort()` is stable - preserves original order for ties
+**Impact**: None - order will be consistent
 **Risk**: None
 
 ### Edge Case 3: User Re-Finishes a Book
-**Scenario**: User re-listens and marks finished again  
-**Behavior**: `finishedAt` gets updated to new timestamp  
-**Impact**: Book will appear as "recently finished" again (correct behavior)  
+**Scenario**: User re-listens and marks finished again
+**Behavior**: `finishedAt` gets updated to new timestamp
+**Impact**: Book will appear as "recently finished" again (correct behavior)
 **Risk**: None
 
 ### Edge Case 4: Migration from Old ABS Version
-**Scenario**: User upgrades ABS, old books don't have `finishedAt`  
-**Behavior**: Falls back to `lastUpdate`  
-**Impact**: Old books without `finishedAt` will be de-prioritized  
+**Scenario**: User upgrades ABS, old books don't have `finishedAt`
+**Behavior**: Falls back to `lastUpdate`
+**Impact**: Old books without `finishedAt` will be de-prioritized
 **Risk**: Low - user can manually trigger sync if needed
 
 ---
@@ -245,9 +245,9 @@ docker-compose restart audiobook-sync
 
 ## Success Criteria
 
-✅ **Primary**: The 5 most recently finished books are synced  
-✅ **Secondary**: Old books like "Dungeon Crawler" are NOT synced unless recently finished  
-✅ **Tertiary**: Books missing `finishedAt` (8%) still handled gracefully  
+✅ **Primary**: The 5 most recently finished books are synced
+✅ **Secondary**: Old books like "Dungeon Crawler" are NOT synced unless recently finished
+✅ **Tertiary**: Books missing `finishedAt` (8%) still handled gracefully
 
 ---
 
@@ -297,5 +297,5 @@ None - this is a standalone fix with no external dependencies.
 
 ---
 
-**Status**: ✅ Ready for implementation  
+**Status**: ✅ Ready for implementation
 **Next Step**: Apply code fix and test

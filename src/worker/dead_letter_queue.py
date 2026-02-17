@@ -6,7 +6,6 @@ Manages persistence and retry of failed sync attempts.
 
 import logging
 from datetime import datetime
-from typing import Optional
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -38,7 +37,7 @@ class DeadLetterQueue:
         abs_library_item_id: str,
         error_message: str,
         error_type: str,
-        bookwyrm_book_id: Optional[str] = None,
+        bookwyrm_book_id: str | None = None,
     ) -> FailedSync:
         """
         Record a failed sync operation.
@@ -109,7 +108,7 @@ class DeadLetterQueue:
         """
         stmt = (
             select(FailedSync)
-            .where(FailedSync.resolved == False)
+            .where(FailedSync.resolved is False)
             .where(FailedSync.retry_count < max_retry_count)
             .order_by(FailedSync.last_attempt)
             .limit(limit)
@@ -179,7 +178,7 @@ class DeadLetterQueue:
                 f"(after {failed_sync.retry_count} retries)"
             )
 
-    async def get_failed_sync(self, failed_sync_id: int) -> Optional[FailedSync]:
+    async def get_failed_sync(self, failed_sync_id: int) -> FailedSync | None:
         """
         Get a specific failed sync record.
 
@@ -197,14 +196,12 @@ class DeadLetterQueue:
         """
         stmt = select(FailedSync).where(FailedSync.id == failed_sync_id)
         result = await self.db_session.execute(stmt)
-        failed_sync = result.scalar_one_or_none()
-
-        return failed_sync
+        return result.scalar_one_or_none()
 
     async def get_all_failed_syncs(
         self,
-        user_id: Optional[int] = None,
-        resolved: Optional[bool] = None,
+        user_id: int | None = None,
+        resolved: bool | None = None,
         limit: int = 100,
     ) -> list[FailedSync]:
         """
@@ -245,8 +242,8 @@ class DeadLetterQueue:
 
     async def count_failed_syncs(
         self,
-        user_id: Optional[int] = None,
-        resolved: Optional[bool] = None,
+        user_id: int | None = None,
+        resolved: bool | None = None,
     ) -> int:
         """
         Count failed syncs with optional filtering.
@@ -277,8 +274,7 @@ class DeadLetterQueue:
         count = result.scalar_one()
 
         logger.debug(
-            f"Counted {count} failed syncs "
-            f"(user_id={user_id}, resolved={resolved})"
+            f"Counted {count} failed syncs " f"(user_id={user_id}, resolved={resolved})"
         )
 
         return count

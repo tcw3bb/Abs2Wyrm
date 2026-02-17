@@ -9,9 +9,6 @@ Simulates BookWyrm's Django form-based authentication including:
 - CSRF validation
 """
 
-from typing import Optional
-from unittest.mock import Mock
-
 from aioresponses import aioresponses
 
 

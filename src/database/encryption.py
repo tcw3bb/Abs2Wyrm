@@ -6,20 +6,16 @@ Supports key rotation by attempting decryption with multiple keys.
 """
 
 import functools
-import os
 import logging
-from typing import Optional
+import os
 
 from cryptography.fernet import Fernet, InvalidToken
-
 
 logger = logging.getLogger(__name__)
 
 
 class EncryptionError(Exception):
     """Raised when encryption or decryption fails."""
-
-    pass
 
 
 @functools.lru_cache(maxsize=1)
@@ -59,8 +55,7 @@ def encrypt_password(plaintext: str) -> bytes:
     try:
         key = _get_encryption_key()
         fernet = Fernet(key)
-        encrypted = fernet.encrypt(plaintext.encode())
-        return encrypted
+        return fernet.encrypt(plaintext.encode())
     except Exception as e:
         logger.error(f"Password encryption failed: {e}")
         raise EncryptionError(f"Failed to encrypt password: {e}") from e
@@ -108,14 +103,13 @@ def encrypt_session(session_data: str) -> bytes:
     try:
         key = _get_encryption_key()
         fernet = Fernet(key)
-        encrypted = fernet.encrypt(session_data.encode())
-        return encrypted
+        return fernet.encrypt(session_data.encode())
     except Exception as e:
         logger.error(f"Session encryption failed: {e}")
         raise EncryptionError(f"Failed to encrypt session: {e}") from e
 
 
-def decrypt_session(encrypted: Optional[bytes]) -> Optional[str]:
+def decrypt_session(encrypted: bytes | None) -> str | None:
     """
     Decrypt session cookie data using Fernet.
 
@@ -171,7 +165,7 @@ def decrypt_data_with_rotation(encrypted_data: bytes, keys: list[bytes]) -> str:
     if not keys:
         raise EncryptionError("No encryption keys provided")
 
-    last_error: Optional[Exception] = None
+    last_error: Exception | None = None
 
     for i, key in enumerate(keys):
         try:
@@ -202,6 +196,5 @@ def decrypt_data_with_rotation(encrypted_data: bytes, keys: list[bytes]) -> str:
     if last_error:
         logger.error(f"{error_msg}: {last_error}")
         raise EncryptionError(f"{error_msg}") from last_error
-    else:
-        logger.error(error_msg)
-        raise EncryptionError(error_msg)
+    logger.error(error_msg)
+    raise EncryptionError(error_msg)

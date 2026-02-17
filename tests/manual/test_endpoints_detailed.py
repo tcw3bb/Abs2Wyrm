@@ -5,10 +5,11 @@ Detailed test of BookWyrm reading-status endpoints.
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
 
-from src.bookwyrm.session import BookWyrmSession
+sys.path.insert(0, ".")
+
 from src.bookwyrm.client import BookWyrmClient
+from src.bookwyrm.session import BookWyrmSession
 
 
 async def test_endpoints():
@@ -22,7 +23,9 @@ async def test_endpoints():
     password = "QMC5D2X7NSyp"
     book_id = 8069  # Dune (Edition)
 
-    async with BookWyrmSession(domain=domain, username=username, password=password) as session:
+    async with BookWyrmSession(
+        domain=domain, username=username, password=password
+    ) as session:
         await session.login()
         print("✓ Authenticated to BookWyrm\n")
 

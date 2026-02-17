@@ -6,16 +6,13 @@ Ensures database files are only created in allowed directories.
 
 import os
 from pathlib import Path
-from typing import Optional
 
 
 class PathValidationError(ValueError):
     """Raised when path validation fails."""
 
-    pass
 
-
-def validate_database_path(path: str, allowed_base_dir: Optional[str] = None) -> str:
+def validate_database_path(path: str, allowed_base_dir: str | None = None) -> str:
     """
     Validate database path to prevent directory traversal attacks.
 
@@ -64,10 +61,7 @@ def validate_database_path(path: str, allowed_base_dir: Optional[str] = None) ->
     # Determine allowed base directory
     if allowed_base_dir is None:
         # Default to /data/ for production, ./data for development
-        if os.path.exists("/data"):
-            allowed_base_dir = "/data"
-        else:
-            allowed_base_dir = "./data"
+        allowed_base_dir = "/data" if os.path.exists("/data") else "./data"
 
     try:
         allowed_base = Path(allowed_base_dir).resolve()
@@ -77,11 +71,11 @@ def validate_database_path(path: str, allowed_base_dir: Optional[str] = None) ->
     # Check if normalized path is within allowed directory
     try:
         normalized_path.relative_to(allowed_base)
-    except ValueError:
+    except ValueError as e:
         raise PathValidationError(
             f"Path '{path}' is outside allowed directory '{allowed_base}'. "
             f"Resolved to '{normalized_path}'"
-        )
+        ) from e
 
     # Additional security checks
     path_str = str(normalized_path)

@@ -40,7 +40,6 @@ Security Notes:
 import argparse
 import sys
 from pathlib import Path
-from typing import Optional
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -90,7 +89,7 @@ def validate_key(key: str) -> bytes:
         ValueError: If key is invalid.
     """
     try:
-        key_bytes = key.encode('utf-8')
+        key_bytes = key.encode("utf-8")
         Fernet(key_bytes)
         return key_bytes
     except Exception as e:
@@ -140,18 +139,15 @@ def re_encrypt_data(encrypted_data: bytes, old_key: bytes, new_key: bytes) -> by
 
         # Re-encrypt with new key
         new_fernet = Fernet(new_key)
-        new_encrypted = new_fernet.encrypt(plaintext)
+        return new_fernet.encrypt(plaintext)
 
-        return new_encrypted
     except InvalidToken as e:
         raise ValueError("Failed to decrypt with old key - key mismatch?") from e
     except Exception as e:
         raise ValueError(f"Re-encryption failed: {e}") from e
 
 
-def perform_rotation(
-    old_key: bytes, new_key: bytes, dry_run: bool = False
-) -> None:
+def perform_rotation(old_key: bytes, new_key: bytes, dry_run: bool = False) -> None:
     """
     Perform key rotation on all encrypted data in database.
 
@@ -289,7 +285,7 @@ See docs/KEY_MANAGEMENT.md for detailed instructions.
     args = parser.parse_args()
 
     # Load old key
-    old_key: Optional[bytes] = None
+    old_key: bytes | None = None
     if args.old_key:
         old_key = validate_key(args.old_key)
     elif args.old_key_file:
@@ -299,7 +295,7 @@ See docs/KEY_MANAGEMENT.md for detailed instructions.
         sys.exit(1)
 
     # Load new key
-    new_key: Optional[bytes] = None
+    new_key: bytes | None = None
     if args.new_key:
         new_key = validate_key(args.new_key)
     elif args.new_key_file:

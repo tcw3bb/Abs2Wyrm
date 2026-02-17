@@ -8,7 +8,6 @@ string comparison, and security header generation.
 import hmac
 import secrets
 import string
-from typing import Optional
 
 
 def generate_secure_token(length: int = 32) -> str:
@@ -195,7 +194,11 @@ def generate_password(
         if not any(c in charset for c in password):
             # Regenerate if requirements not met (recursive, but unlikely to recurse deeply)
             return generate_password(
-                length, include_uppercase, include_lowercase, include_digits, include_special
+                length,
+                include_uppercase,
+                include_lowercase,
+                include_digits,
+                include_special,
             )
 
     return password
@@ -203,13 +206,13 @@ def generate_password(
 
 def generate_csp_header(
     default_src: str = "'self'",
-    script_src: Optional[str] = None,
-    style_src: Optional[str] = None,
-    img_src: Optional[str] = None,
-    connect_src: Optional[str] = None,
-    font_src: Optional[str] = None,
-    frame_src: Optional[str] = None,
-    report_uri: Optional[str] = None,
+    script_src: str | None = None,
+    style_src: str | None = None,
+    img_src: str | None = None,
+    connect_src: str | None = None,
+    font_src: str | None = None,
+    frame_src: str | None = None,
+    report_uri: str | None = None,
 ) -> str:
     """
     Generate Content Security Policy (CSP) header value.

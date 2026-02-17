@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 def client():
     """Create test client."""
     from src.main import app
+
     return TestClient(app)
 
 
@@ -44,10 +45,8 @@ class TestErrorHandlingIntegration:
         # POST to an endpoint with invalid data
         # This would require an actual endpoint that accepts POST
         # For now, this is a placeholder for when we have such endpoints
-        pass
 
     @patch.dict(os.environ, {"DEV_MODE": "true"})
     def test_validation_error_details_in_dev(self, client):
         """Test that validation errors show details in dev mode."""
         # Similar placeholder
-        pass

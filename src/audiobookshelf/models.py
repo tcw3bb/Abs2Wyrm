@@ -6,7 +6,6 @@ Audiobookshelf API and WebSocket events.
 """
 
 from datetime import datetime
-from typing import Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -118,11 +117,11 @@ class LibraryMetadata(BaseModel):
         min_length=1,
         description="Primary author name",
     )
-    isbn: Optional[str] = Field(
+    isbn: str | None = Field(
         default=None,
         description="ISBN-10 or ISBN-13",
     )
-    asin: Optional[str] = Field(
+    asin: str | None = Field(
         default=None,
         description="Amazon ASIN",
     )
@@ -137,7 +136,7 @@ class LibraryMetadata(BaseModel):
 
     @field_validator("isbn")
     @classmethod
-    def validate_isbn(cls, v: Optional[str]) -> Optional[str]:
+    def validate_isbn(cls, v: str | None) -> str | None:
         """Validate and normalize ISBN format."""
         if not v:
             return None

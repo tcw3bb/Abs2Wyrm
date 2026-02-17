@@ -9,7 +9,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Any
 
 from src.bookwyrm.client import BookWyrmClient
 from src.bookwyrm.models import BookWyrmBook
@@ -52,7 +52,7 @@ class MatchResult:
     """
 
     success: bool
-    book_id: Optional[int]
+    book_id: int | None
     confidence: ConfidenceScore
     strategy: MatchStrategy
     candidates: list[BookWyrmBook]
@@ -130,7 +130,7 @@ class BookMatcher:
         self.fuzzy_matcher = FuzzyMatcher(bookwyrm_client, enable_title_only)
 
     async def match_book(
-        self, abs_book: dict[str, Any], min_confidence: Optional[float] = None
+        self, abs_book: dict[str, Any], min_confidence: float | None = None
     ) -> MatchResult:
         """
         Match Audiobookshelf book to BookWyrm book.
@@ -250,7 +250,7 @@ class BookMatcher:
 
     async def _try_isbn_match(
         self, isbn: str, title: str, author: str, threshold: float
-    ) -> Optional[MatchResult]:
+    ) -> MatchResult | None:
         """
         Try to match book by ISBN using ISBN matcher strategy.
 
@@ -280,7 +280,7 @@ class BookMatcher:
 
     async def _try_asin_match(
         self, asin: str, title: str, author: str, threshold: float
-    ) -> Optional[MatchResult]:
+    ) -> MatchResult | None:
         """
         Try to match book by ASIN using ASIN matcher strategy.
 
@@ -310,7 +310,7 @@ class BookMatcher:
 
     async def _try_openlibrary_match(
         self, openlibrary_id: str, title: str, author: str, threshold: float
-    ) -> Optional[MatchResult]:
+    ) -> MatchResult | None:
         """
         Try to match book by OpenLibrary ID using OpenLibrary matcher strategy.
 
@@ -342,7 +342,7 @@ class BookMatcher:
 
     async def _try_fuzzy_match(
         self, title: str, author: str, threshold: float
-    ) -> Optional[MatchResult]:
+    ) -> MatchResult | None:
         """
         Try to match book by fuzzy title+author matching.
 
@@ -373,7 +373,7 @@ class BookMatcher:
 
     async def _try_title_only_match(
         self, title: str, author: str, threshold: float
-    ) -> Optional[MatchResult]:
+    ) -> MatchResult | None:
         """
         Try to match book by title only (no author).
 

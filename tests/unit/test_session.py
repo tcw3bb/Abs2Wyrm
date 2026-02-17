@@ -5,8 +5,9 @@ Tests async session factory and database initialization.
 """
 
 import os
-import pytest
 import tempfile
+
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database.models import Base, User
@@ -21,8 +22,9 @@ async def test_db():
     os.environ["DATABASE_PATH"] = db_path
 
     # Import after setting env
-    from src.database.session import create_async_engine
     from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from src.database.session import create_async_engine
 
     # Create new engine for this test
     test_engine = create_async_engine(f"sqlite+aiosqlite:///{db_path}", echo=False)
@@ -52,7 +54,7 @@ async def test_init_db():
 
     os.environ["DATABASE_PATH"] = db_path
 
-    from src.database.session import init_db, get_db
+    from src.database.session import get_db, init_db
 
     await init_db()
 
@@ -78,8 +80,9 @@ async def test_get_db_context_manager(test_db):
 @pytest.mark.asyncio
 async def test_get_db_commit_on_success(encryption_key, test_db):
     """Test get_db commits transaction on success."""
-    from src.database.encryption import encrypt_password
     from sqlalchemy import select
+
+    from src.database.encryption import encrypt_password
 
     # Create user in transaction
     async with test_db() as session:
@@ -103,8 +106,9 @@ async def test_get_db_commit_on_success(encryption_key, test_db):
 @pytest.mark.asyncio
 async def test_get_db_rollback_on_error(encryption_key, test_db):
     """Test transaction rolls back on error."""
-    from src.database.encryption import encrypt_password
     from sqlalchemy import select
+
+    from src.database.encryption import encrypt_password
 
     # Attempt operation that will fail
     try:
@@ -139,6 +143,5 @@ def encryption_key():
     yield key
     if original_key:
         os.environ["ENCRYPTION_KEY"] = original_key
-    else:
-        if "ENCRYPTION_KEY" in os.environ:
-            del os.environ["ENCRYPTION_KEY"]
+    elif "ENCRYPTION_KEY" in os.environ:
+        del os.environ["ENCRYPTION_KEY"]

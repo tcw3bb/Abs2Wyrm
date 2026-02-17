@@ -7,11 +7,10 @@ to a dedicated audit log table for compliance and security monitoring.
 
 import logging
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
-from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import SQLAlchemyError
-
+from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -20,13 +19,13 @@ async def log_audit_event(
     db: AsyncSession,
     action: str,
     resource_type: str,
-    resource_id: Optional[int] = None,
-    user_id: Optional[int] = None,
-    ip_address: Optional[str] = None,
-    user_agent: Optional[str] = None,
-    request_id: Optional[str] = None,
+    resource_id: int | None = None,
+    user_id: int | None = None,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+    request_id: str | None = None,
     status: str = "success",
-    details: Optional[dict[str, Any]] = None,
+    details: dict[str, Any] | None = None,
 ) -> None:
     """
     Log an audit event to the database.
@@ -113,11 +112,11 @@ async def log_authentication_attempt(
     db: AsyncSession,
     username: str,
     success: bool,
-    ip_address: Optional[str] = None,
-    user_agent: Optional[str] = None,
-    request_id: Optional[str] = None,
-    user_id: Optional[int] = None,
-    failure_reason: Optional[str] = None,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+    request_id: str | None = None,
+    user_id: int | None = None,
+    failure_reason: str | None = None,
 ) -> None:
     """
     Log an authentication attempt.
@@ -163,10 +162,10 @@ async def log_user_creation(
     db: AsyncSession,
     user_id: int,
     username: str,
-    created_by_user_id: Optional[int] = None,
-    ip_address: Optional[str] = None,
-    user_agent: Optional[str] = None,
-    request_id: Optional[str] = None,
+    created_by_user_id: int | None = None,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+    request_id: str | None = None,
 ) -> None:
     """
     Log user creation event.
@@ -199,9 +198,9 @@ async def log_user_deletion(
     user_id: int,
     username: str,
     deleted_by_user_id: int,
-    ip_address: Optional[str] = None,
-    user_agent: Optional[str] = None,
-    request_id: Optional[str] = None,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+    request_id: str | None = None,
 ) -> None:
     """
     Log user deletion event.
@@ -234,9 +233,9 @@ async def log_permission_change(
     user_id: int,
     changed_by_user_id: int,
     permission_change: str,
-    ip_address: Optional[str] = None,
-    user_agent: Optional[str] = None,
-    request_id: Optional[str] = None,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+    request_id: str | None = None,
 ) -> None:
     """
     Log permission/role change event.
@@ -270,9 +269,9 @@ async def log_data_access(
     resource_id: int,
     user_id: int,
     action: str = "read",
-    ip_address: Optional[str] = None,
-    user_agent: Optional[str] = None,
-    request_id: Optional[str] = None,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+    request_id: str | None = None,
 ) -> None:
     """
     Log data access event.
@@ -306,9 +305,9 @@ async def log_configuration_change(
     old_value: Any,
     new_value: Any,
     user_id: int,
-    ip_address: Optional[str] = None,
-    user_agent: Optional[str] = None,
-    request_id: Optional[str] = None,
+    ip_address: str | None = None,
+    user_agent: str | None = None,
+    request_id: str | None = None,
 ) -> None:
     """
     Log configuration change event.

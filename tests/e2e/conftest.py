@@ -6,13 +6,12 @@ for end-to-end testing of the complete sync workflow.
 """
 
 import asyncio
-from typing import AsyncGenerator, Callable, Optional
+from collections.abc import AsyncGenerator
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from aiohttp import web
-from aiohttp.test_utils import TestServer
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from src.database.encryption import encrypt_password
@@ -206,7 +205,7 @@ def mock_book_matcher():
 
     # Default: return None (no match)
     async def default_match(abs_book):
-        from src.matching.book_matcher import MatchResult, ConfidenceBreakdown
+        from src.matching.book_matcher import ConfidenceBreakdown, MatchResult
 
         return MatchResult(
             success=False,
@@ -322,8 +321,8 @@ def sample_abs_book_no_isbn():
 
 
 def create_match_result(
-    success: bool, book_id: Optional[int], score: float
-) -> "MatchResult":
+    success: bool, book_id: int | None, score: float
+) -> Any:  # MatchResult imported conditionally below
     """
     Helper to create MatchResult for testing.
 
@@ -366,7 +365,11 @@ def create_match_result(
         success=success,
         book_id=book_id,
         confidence=confidence,
-        strategy=MatchStrategy.ISBN_EXACT if score >= 0.95 else MatchStrategy.TITLE_AUTHOR_FUZZY,
+        strategy=(
+            MatchStrategy.ISBN_EXACT
+            if score >= 0.95
+            else MatchStrategy.TITLE_AUTHOR_FUZZY
+        ),
         candidates=[],
         timestamp=datetime.utcnow(),
     )

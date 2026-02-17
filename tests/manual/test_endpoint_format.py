@@ -5,7 +5,8 @@ Test which reading-status endpoint format BookWyrm uses.
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
+
+sys.path.insert(0, ".")
 
 from src.bookwyrm.session import BookWyrmSession
 
@@ -21,7 +22,9 @@ async def test_endpoint_formats():
     password = "QMC5D2X7NSyp"
     book_id = 8069  # Dune (Edition)
 
-    async with BookWyrmSession(domain=domain, username=username, password=password) as session:
+    async with BookWyrmSession(
+        domain=domain, username=username, password=password
+    ) as session:
         await session.login()
         print("✓ Authenticated to BookWyrm\n")
 
@@ -56,7 +59,7 @@ async def test_endpoint_formats():
         # Format 2: Book ID in URL path (old research)
         print("Format 2: POST /reading-status/start/{book_id} (book_id in URL)")
         print(f"URL: https://{domain}/reading-status/start/{book_id}")
-        print(f"Data: {{'csrfmiddlewaretoken': '...'}}")
+        print("Data: {'csrfmiddlewaretoken': '...'}")
 
         try:
             async with session._session.post(
@@ -80,7 +83,7 @@ async def test_endpoint_formats():
         # Format 3: Try without CSRF to see if that's the issue
         print("Format 3: POST /reading-status/start/{book_id} (NO CSRF)")
         print(f"URL: https://{domain}/reading-status/start/{book_id}")
-        print(f"Data: {{}}")
+        print("Data: {}")
 
         try:
             async with session._session.post(
@@ -91,7 +94,9 @@ async def test_endpoint_formats():
                 if response.status == 200:
                     print("✅ Format 3 WORKS!\n")
                 elif response.status in [403, 405]:
-                    print(f"❌ Format 3 returns {response.status} (expected - CSRF required)\n")
+                    print(
+                        f"❌ Format 3 returns {response.status} (expected - CSRF required)\n"
+                    )
                 elif response.status == 404:
                     print("❌ Format 3 returns 404\n")
                 else:

@@ -40,59 +40,39 @@ async def upgrade() -> None:
     try:
         async with engine.begin() as conn:
             # Add last_activity_at column (SQLite doesn't support CURRENT_TIMESTAMP in ALTER TABLE)
-            await conn.execute(
-                text(
-                    """
+            await conn.execute(text("""
                     ALTER TABLE users
                     ADD COLUMN last_activity_at DATETIME
-                    """
-                )
-            )
+                    """))
             logger.info("Added last_activity_at column to users table")
 
             # Add session_expires_at column
-            await conn.execute(
-                text(
-                    """
+            await conn.execute(text("""
                     ALTER TABLE users
                     ADD COLUMN session_expires_at DATETIME
-                    """
-                )
-            )
+                    """))
             logger.info("Added session_expires_at column to users table")
 
             # Set default last_activity_at for existing users
-            await conn.execute(
-                text(
-                    """
+            await conn.execute(text("""
                     UPDATE users
                     SET last_activity_at = CURRENT_TIMESTAMP
                     WHERE last_activity_at IS NULL
-                    """
-                )
-            )
+                    """))
             logger.info("Set default last_activity_at for existing users")
 
             # Create index on session_expires_at for efficient cleanup
-            await conn.execute(
-                text(
-                    """
+            await conn.execute(text("""
                     CREATE INDEX IF NOT EXISTS ix_users_session_expires_at
                     ON users (session_expires_at)
-                    """
-                )
-            )
+                    """))
             logger.info("Created index on session_expires_at")
 
             # Create composite index for active session queries
-            await conn.execute(
-                text(
-                    """
+            await conn.execute(text("""
                     CREATE INDEX IF NOT EXISTS ix_users_active_sessions
                     ON users (is_active, session_expires_at)
-                    """
-                )
-            )
+                    """))
             logger.info("Created composite index on is_active and session_expires_at")
 
         logger.info("Migration 002 completed successfully")
@@ -125,14 +105,10 @@ async def downgrade() -> None:
     try:
         async with engine.begin() as conn:
             # Drop indexes
-            await conn.execute(
-                text("DROP INDEX IF EXISTS ix_users_session_expires_at")
-            )
+            await conn.execute(text("DROP INDEX IF EXISTS ix_users_session_expires_at"))
             logger.info("Dropped index ix_users_session_expires_at")
 
-            await conn.execute(
-                text("DROP INDEX IF EXISTS ix_users_active_sessions")
-            )
+            await conn.execute(text("DROP INDEX IF EXISTS ix_users_active_sessions"))
             logger.info("Dropped index ix_users_active_sessions")
 
             logger.warning(

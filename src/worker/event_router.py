@@ -11,12 +11,11 @@ from typing import Any
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.audiobookshelf.models import ProgressUpdate
-from src.sync.progress_syncer import ProgressSyncer
 from src.bookwyrm.client import BookWyrmClient
+from src.database.models import User
 from src.matching import BookMatcher
 from src.sync.pause_detector import PauseDetector
-from src.database.models import User
+from src.sync.progress_syncer import ProgressSyncer
 
 logger = logging.getLogger(__name__)
 

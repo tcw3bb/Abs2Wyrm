@@ -8,8 +8,9 @@ and event callbacks.
 
 import asyncio
 import logging
+from collections.abc import Callable
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Callable, Optional
+from typing import TYPE_CHECKING, Any
 
 import aiohttp
 import socketio  # type: ignore
@@ -38,9 +39,9 @@ class AudiobookshelfClient:
     def __init__(
         self,
         base_url: str,
-        username: Optional[str] = None,
-        password: Optional[str] = None,
-        api_key: Optional[str] = None,
+        username: str | None = None,
+        password: str | None = None,
+        api_key: str | None = None,
         max_reconnect_attempts: int = 10,
     ) -> None:
         """
@@ -66,10 +67,10 @@ class AudiobookshelfClient:
             )
 
         # Authentication
-        self._token: Optional[str] = None
+        self._token: str | None = None
 
         # Socket.IO client
-        self._sio: Optional[socketio.AsyncClient] = None
+        self._sio: socketio.AsyncClient | None = None
 
         # Reconnection state
         self._reconnect_attempts = 0
@@ -84,7 +85,7 @@ class AudiobookshelfClient:
         self.last_activity: dict[str, datetime] = {}
 
         # HTTP session for REST API calls
-        self._http_session: Optional[aiohttp.ClientSession] = None
+        self._http_session: aiohttp.ClientSession | None = None
 
     @classmethod
     def from_user(
@@ -114,8 +115,8 @@ class AudiobookshelfClient:
 
         try:
             # Determine authentication method
-            password: Optional[str] = None
-            api_key: Optional[str] = None
+            password: str | None = None
+            api_key: str | None = None
             username: str = str(user.username)
 
             if user.abs_password is not None:
@@ -194,12 +195,9 @@ class AudiobookshelfClient:
                     logger.info("Successfully authenticated with Audiobookshelf")
                     token_str: str = str(token)
                     return token_str
-                elif response.status == 401:
+                if response.status == 401:
                     raise AuthenticationError("Invalid username or password")
-                else:
-                    raise AuthenticationError(
-                        f"Login failed with status {response.status}"
-                    )
+                raise AuthenticationError(f"Login failed with status {response.status}")
         except aiohttp.ClientError as e:
             raise AuthenticationError(f"HTTP error during login: {e}") from e
 
@@ -406,18 +404,17 @@ class AudiobookshelfClient:
                 if response.status == 200:
                     data = await response.json()
                     return self._parse_library_metadata(data)
-                elif response.status == 401:
+                if response.status == 401:
                     # Clear token to force re-authentication
                     self._token = None
                     raise AuthenticationError("Token expired or invalid")
-                elif response.status == 404:
+                if response.status == 404:
                     raise AudiobookshelfError(
                         f"Library item {library_item_id} not found"
                     )
-                else:
-                    raise AudiobookshelfError(
-                        f"Failed to get library metadata: {response.status}"
-                    )
+                raise AudiobookshelfError(
+                    f"Failed to get library metadata: {response.status}"
+                )
         except aiohttp.ClientError as e:
             raise AudiobookshelfError(
                 f"HTTP error getting library metadata: {e}"
@@ -504,12 +501,11 @@ class AudiobookshelfClient:
                 if response.status == 200:
                     data = await response.json()
                     return data.get("libraryItems", [])
-                elif response.status == 401:
+                if response.status == 401:
                     raise AuthenticationError("Token expired or invalid")
-                else:
-                    raise AudiobookshelfError(
-                        f"Failed to get library items: {response.status}"
-                    )
+                raise AudiobookshelfError(
+                    f"Failed to get library items: {response.status}"
+                )
 
         except aiohttp.ClientError as e:
             raise AudiobookshelfError(f"HTTP error getting library items: {e}") from e

@@ -178,7 +178,9 @@ class TestSettings:
         finally:
             Path(key_file).unlink()
 
-    def test_encryption_key_file_not_found(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_encryption_key_file_not_found(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Test error when encryption key file doesn't exist."""
         monkeypatch.setenv("ABS_URL", "http://localhost:8080")
         monkeypatch.setenv("BOOKWYRM_DOMAIN", "bookwyrm.example.com")
@@ -259,9 +261,7 @@ class TestSettings:
         monkeypatch.setenv("ABS_URL", "http://localhost:8080")
         monkeypatch.setenv("BOOKWYRM_DOMAIN", "bookwyrm.example.com")
         monkeypatch.setenv("ENCRYPTION_KEY", current_key)
-        monkeypatch.setenv(
-            "LEGACY_ENCRYPTION_KEYS", f"{valid_legacy},{invalid_legacy}"
-        )
+        monkeypatch.setenv("LEGACY_ENCRYPTION_KEYS", f"{valid_legacy},{invalid_legacy}")
 
         reset_settings()
         settings = get_settings()

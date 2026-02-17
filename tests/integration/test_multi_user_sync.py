@@ -4,20 +4,19 @@ Integration tests for multi-user sync functionality.
 Tests that multiple users can sync independently with isolated data.
 """
 
-import pytest
 import time
 from datetime import datetime, timedelta
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
-from sqlalchemy.orm import sessionmaker
 from unittest.mock import AsyncMock, MagicMock
 
-from src.database.models import Base, User, BookMapping, SyncState
+import pytest
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from sqlalchemy.orm import sessionmaker
+
 from src.database.encryption import encrypt_password
-from src.user_config_pkg.user_config import UserConfigManager
-from src.sync.progress_syncer import ProgressSyncer
+from src.database.models import Base, BookMapping, SyncState, User
 from src.sync.pause_detector import PauseDetector
-from src.matching.book_matcher import BookMatcher
-from src.audiobookshelf.models import ProgressUpdate
+from src.sync.progress_syncer import ProgressSyncer
+from src.user_config_pkg.user_config import UserConfigManager
 
 
 @pytest.fixture
@@ -154,9 +153,7 @@ class TestMultiUserDataIsolation:
         assert user2_mappings[0].bookwyrm_book_id == "200"
 
     @pytest.mark.asyncio
-    async def test_users_have_separate_sync_state(
-        self, db_session, user1, user2
-    ):
+    async def test_users_have_separate_sync_state(self, db_session, user1, user2):
         """Test that sync states are isolated per user."""
         # Create book mappings first
         mapping1 = BookMapping(
@@ -220,9 +217,7 @@ class TestMultiUserConfigManager:
     """Test config manager with multiple users."""
 
     @pytest.mark.asyncio
-    async def test_cache_isolates_users(
-        self, db_session, user1, user2, config_manager
-    ):
+    async def test_cache_isolates_users(self, db_session, user1, user2, config_manager):
         """Test that cache properly isolates user configs."""
         # Load both configs
         config1 = await config_manager.get_config(user1.id, db_session)
@@ -279,11 +274,13 @@ class TestMultiUserPauseDetection:
         # Create detectors with different thresholds for each user
         detector1 = PauseDetector(
             inactivity_threshold=config_manager.get_pause_threshold(user1.id) * 60,
-            progress_delta_threshold=config_manager.get_min_progress_change(user1.id) / 100,
+            progress_delta_threshold=config_manager.get_min_progress_change(user1.id)
+            / 100,
         )
         detector2 = PauseDetector(
             inactivity_threshold=config_manager.get_pause_threshold(user2.id) * 60,
-            progress_delta_threshold=config_manager.get_min_progress_change(user2.id) / 100,
+            progress_delta_threshold=config_manager.get_min_progress_change(user2.id)
+            / 100,
         )
 
         # First sync for both users (should always sync on first update)
@@ -376,13 +373,11 @@ class TestMultiUserEndToEnd:
         async def mock_find_or_match(user_id, abs_book_id, session, **kwargs):
             if user_id == user1.id:
                 return mapping1
-            elif user_id == user2.id:
+            if user_id == user2.id:
                 return mapping2
             return None
 
-        mock_book_matcher.find_or_match_book = AsyncMock(
-            side_effect=mock_find_or_match
-        )
+        mock_book_matcher.find_or_match_book = AsyncMock(side_effect=mock_find_or_match)
 
         # Create progress syncer with required dependencies
         pause_detector = PauseDetector()

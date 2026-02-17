@@ -6,7 +6,7 @@ for performance optimization.
 """
 
 import logging
-from typing import Any, Dict
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
@@ -30,7 +30,7 @@ class UserConfigManager:
     """Manages per-user sync configuration with caching."""
 
     def __init__(self) -> None:
-        self._cache: Dict[int, UserConfig] = {}
+        self._cache: dict[int, UserConfig] = {}
         self.logger = logging.getLogger(__name__)
 
     async def get_config(self, user_id: int, session: AsyncSession) -> UserConfig:

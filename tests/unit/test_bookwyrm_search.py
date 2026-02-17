@@ -4,13 +4,13 @@ Unit tests for BookWyrmSearchService.
 Tests BookWyrm search with confidence scoring.
 """
 
-import pytest
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 
 from src.bookwyrm.client import BookWyrmClient
 from src.bookwyrm.models import BookWyrmBook
 from src.services.bookwyrm_search import BookWyrmSearchService
-
 
 # Test fixtures
 

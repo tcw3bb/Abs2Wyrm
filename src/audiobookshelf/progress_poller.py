@@ -6,9 +6,11 @@ this module implements a polling mechanism to detect progress changes via REST A
 """
 
 import asyncio
+import contextlib
 import logging
+from collections.abc import Callable
 from datetime import datetime
-from typing import Any, Callable, Optional
+from typing import Any
 
 from src.audiobookshelf.client import AudiobookshelfClient
 from src.audiobookshelf.models import ProgressUpdate
@@ -53,7 +55,7 @@ class ProgressPoller:
         self._progress_callbacks: list[Callable[[ProgressUpdate], None]] = []
 
         # Polling task
-        self._poll_task: Optional[asyncio.Task] = None
+        self._poll_task: asyncio.Task | None = None
         self._running = False
 
     def on_progress_update(self, callback: Callable[[ProgressUpdate], None]) -> None:
@@ -91,10 +93,8 @@ class ProgressPoller:
 
         if self._poll_task and not self._poll_task.done():
             self._poll_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._poll_task
-            except asyncio.CancelledError:
-                pass
 
         logger.info("Progress poller stopped")
 
@@ -103,7 +103,7 @@ class ProgressPoller:
         logger.info(f"Poll loop started, running={self._running}")
         while self._running:
             try:
-                logger.debug(f"Executing poll check...")
+                logger.debug("Executing poll check...")
                 await self._check_for_progress_changes()
             except Exception as e:
                 logger.error(f"Error polling for progress changes: {e}", exc_info=True)
@@ -246,13 +246,11 @@ class ProgressPoller:
         # Check if progress has changed significantly
         progress_delta = abs(progress - last_known_progress)
 
-        has_changed = (
-            last_update > last_known_update  # Timestamp changed
-            and (
-                progress_delta >= self.min_progress_change  # Significant progress change
-                or is_finished  # Book finished
-                or last_known.get("isFinished", False) != is_finished  # Finish status changed
-            )
+        has_changed = last_update > last_known_update and (  # Timestamp changed
+            progress_delta >= self.min_progress_change  # Significant progress change
+            or is_finished  # Book finished
+            or last_known.get("isFinished", False)
+            != is_finished  # Finish status changed
         )
 
         # DEBUG: Log every check (first 3 books only to avoid spam)

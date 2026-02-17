@@ -55,7 +55,7 @@ class BookWyrmSession:
     def __init__(
         self,
         domain: str,
-        username: str, 
+        username: str,
         password: str,
         user_id: Optional[int] = None,  # If provided, use DB session
         db_session: Optional[AsyncSession] = None,
@@ -68,13 +68,13 @@ class BookWyrmSession:
         self.db_session = db_session
         self._session: Optional[aiohttp.ClientSession] = None
         self._authenticated = False
-        
+
     async def login(self) -> None:
         # Unified login logic combining both approaches
-        
+
     async def ensure_authenticated(self) -> None:
         # Unified auth check
-        
+
     async def close(self) -> None:
         # Unified cleanup
 ```
@@ -108,14 +108,14 @@ Extract to shared utility:
 # src/utils/rate_limiter.py
 class TokenBucketLimiter:
     """Reusable token bucket rate limiter for any API client."""
-    
+
     def __init__(self, capacity: int, refill_rate: float):
         self.capacity = capacity
         self.tokens = float(capacity)
         self.refill_rate = refill_rate
         self.last_refill = time.time()
         self._lock = asyncio.Lock()
-    
+
     async def acquire(self) -> None:
         # Token bucket implementation
 
@@ -285,7 +285,7 @@ def _parse_books(self, data: dict | list) -> list[BookWyrmBook]:
         items = data.get("results", [])
     else:
         items = data
-    
+
     books = []
     for item in items:
         try:
@@ -309,7 +309,7 @@ def _parse_single_book(self, item: dict) -> Optional[BookWyrmBook]:
             author=item.get("author", "Unknown"),
             cover_url=item.get("cover"),
         )
-    
+
     # Handle book detail format (has "id" directly)
     return BookWyrmBook(
         id=item["id"],
@@ -336,17 +336,17 @@ def _parse_single_book(self, item: dict) -> Optional[BookWyrmBook]:
 **Recommended Solution:**
 ```python
 def _update_session(
-    self, 
-    session_key: str, 
-    user_id: int, 
-    book_id: str, 
-    now: datetime, 
+    self,
+    session_key: str,
+    user_id: int,
+    book_id: str,
+    now: datetime,
     progress: float,
     synced: bool = False,
 ) -> None:
     """Update session state, optionally marking as synced."""
     existing = self.sessions.get(session_key)
-    
+
     self.sessions[session_key] = ListeningSession(
         user_id=user_id,
         book_id=book_id,
@@ -576,7 +576,7 @@ class AudiobookshelfClient:
 # Before
 user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")]
 
-# After  
+# After
 user_id: int = Path(..., gt=0, description="User ID")
 ```
 

@@ -5,16 +5,16 @@ Tests sync flow orchestration with book matching, pause detection,
 and BookWyrm progress updates.
 """
 
-import pytest
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
-from src.sync.progress_syncer import ProgressSyncer
+import pytest
+
+from src.bookwyrm.models import BookWyrmBook
+from src.database.models import BookMapping, SyncState
 from src.matching import MatchResult, MatchStrategy
 from src.matching.confidence import ConfidenceLevel, ConfidenceScore
-from src.database.models import BookMapping, SyncState
-from src.bookwyrm.models import BookWyrmBook
-
+from src.sync.progress_syncer import ProgressSyncer
 
 # Test fixtures
 

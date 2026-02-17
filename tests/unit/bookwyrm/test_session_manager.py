@@ -8,10 +8,9 @@ import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from aiohttp import ClientSession
 from sqlalchemy import select
 
-from src.bookwyrm.exceptions import AuthenticationError, CSRFError, SessionExpiredError
+from src.bookwyrm.exceptions import AuthenticationError, CSRFError
 from src.bookwyrm.session import BookWyrmSession
 from src.database.encryption import encrypt_password, encrypt_session
 from src.database.models import User
@@ -98,8 +97,9 @@ class TestCSRFToken:
 
         # Patch the cookie iteration directly
         with patch.object(
-            type(session_manager._session.cookie_jar), "__iter__",
-            return_value=iter([mock_cookie])
+            type(session_manager._session.cookie_jar),
+            "__iter__",
+            return_value=iter([mock_cookie]),
         ):
             token = session_manager.get_csrf_token()
             assert token == "test-csrf-token"
@@ -147,19 +147,22 @@ class TestLogin:
         mock_post_response.__aenter__ = AsyncMock(return_value=mock_post_response)
         mock_post_response.__aexit__ = AsyncMock(return_value=None)
 
-        with patch.object(
-            session_manager._session, "get", return_value=mock_get_response
-        ):
-            with patch.object(
+        with (
+            patch.object(
+                session_manager._session, "get", return_value=mock_get_response
+            ),
+            patch.object(
                 session_manager._session, "post", return_value=mock_post_response
-            ):
-                with patch.object(
-                    type(session_manager._session.cookie_jar), "__iter__",
-                    return_value=iter([mock_cookie])
-                ):
-                    await session_manager.login()
+            ),
+            patch.object(
+                type(session_manager._session.cookie_jar),
+                "__iter__",
+                return_value=iter([mock_cookie]),
+            ),
+        ):
+            await session_manager.login()
 
-                    assert session_manager._authenticated is True
+            assert session_manager._authenticated is True
 
     @pytest.mark.asyncio
     async def test_login_no_csrf_token(self, session_manager):
@@ -171,15 +174,18 @@ class TestLogin:
         mock_get_response.__aenter__ = AsyncMock(return_value=mock_get_response)
         mock_get_response.__aexit__ = AsyncMock(return_value=None)
 
-        with patch.object(
-            session_manager._session, "get", return_value=mock_get_response
+        with (
+            patch.object(
+                session_manager._session, "get", return_value=mock_get_response
+            ),
+            patch.object(
+                type(session_manager._session.cookie_jar),
+                "__iter__",
+                return_value=iter([]),
+            ),
+            pytest.raises(CSRFError, match="CSRF token not found"),
         ):
-            with patch.object(
-                type(session_manager._session.cookie_jar), "__iter__",
-                return_value=iter([])
-            ):
-                with pytest.raises(CSRFError, match="CSRF token not found"):
-                    await session_manager.login()
+            await session_manager.login()
 
     @pytest.mark.asyncio
     async def test_login_invalid_credentials(self, session_manager):
@@ -200,20 +206,21 @@ class TestLogin:
         mock_post_response.__aenter__ = AsyncMock(return_value=mock_post_response)
         mock_post_response.__aexit__ = AsyncMock(return_value=None)
 
-        with patch.object(
-            session_manager._session, "get", return_value=mock_get_response
-        ):
-            with patch.object(
+        with (
+            patch.object(
+                session_manager._session, "get", return_value=mock_get_response
+            ),
+            patch.object(
                 session_manager._session, "post", return_value=mock_post_response
-            ):
-                with patch.object(
-                    type(session_manager._session.cookie_jar), "__iter__",
-                    return_value=iter([mock_cookie])
-                ):
-                    with pytest.raises(
-                        AuthenticationError, match="Invalid username or password"
-                    ):
-                        await session_manager.login()
+            ),
+            patch.object(
+                type(session_manager._session.cookie_jar),
+                "__iter__",
+                return_value=iter([mock_cookie]),
+            ),
+            pytest.raises(AuthenticationError, match="Invalid username or password"),
+        ):
+            await session_manager.login()
 
     @pytest.mark.asyncio
     async def test_login_get_page_fails(self, session_manager):
@@ -223,11 +230,13 @@ class TestLogin:
         mock_get_response = AsyncMock()
         mock_get_response.status = 500
 
-        with patch.object(
-            session_manager._session, "get", return_value=mock_get_response
+        with (
+            patch.object(
+                session_manager._session, "get", return_value=mock_get_response
+            ),
+            pytest.raises(AuthenticationError, match="Failed to load login page"),
         ):
-            with pytest.raises(AuthenticationError, match="Failed to load login page"):
-                await session_manager.login()
+            await session_manager.login()
 
 
 class TestSessionPersistence:
@@ -244,7 +253,9 @@ class TestSessionPersistence:
         mock_cookie.value = "test-session-id"
 
         with patch.object(
-            session_manager._session.cookie_jar, "__iter__", return_value=iter([mock_cookie])
+            session_manager._session.cookie_jar,
+            "__iter__",
+            return_value=iter([mock_cookie]),
         ):
             await session_manager._save_session_to_db()
 
@@ -306,9 +317,7 @@ class TestAuthenticationCheck:
         mock_response = AsyncMock()
         mock_response.status = 200
 
-        with patch.object(
-            session_manager._session, "get", return_value=mock_response
-        ):
+        with patch.object(session_manager._session, "get", return_value=mock_response):
             result = await session_manager.is_authenticated()
             assert result is True
 
@@ -323,9 +332,7 @@ class TestAuthenticationCheck:
         mock_response.__aenter__ = AsyncMock(return_value=mock_response)
         mock_response.__aexit__ = AsyncMock(return_value=None)
 
-        with patch.object(
-            session_manager._session, "get", return_value=mock_response
-        ):
+        with patch.object(session_manager._session, "get", return_value=mock_response):
             result = await session_manager.is_authenticated()
             assert result is False
             assert session_manager._authenticated is False
@@ -381,9 +388,7 @@ class TestEnsureAuthenticated:
         mock_response = AsyncMock()
         mock_response.status = 200
 
-        with patch.object(
-            session_manager._session, "get", return_value=mock_response
-        ):
+        with patch.object(session_manager._session, "get", return_value=mock_response):
             await session_manager.ensure_authenticated()
             # Should not raise
 
@@ -423,8 +428,9 @@ class TestEnsureAuthenticated:
                     session_manager._session, "post", return_value=mock_login_post
                 ):
                     with patch.object(
-                        type(session_manager._session.cookie_jar), "__iter__",
-                        return_value=iter([mock_cookie])
+                        type(session_manager._session.cookie_jar),
+                        "__iter__",
+                        return_value=iter([mock_cookie]),
                     ):
                         await session_manager.ensure_authenticated()
                         assert session_manager._authenticated is True

@@ -9,12 +9,12 @@ import pytest
 from src.matching.confidence import (
     ConfidenceLevel,
     ConfidenceScore,
-    get_confidence_level,
-    get_action_for_confidence,
     calculate_confidence,
-    create_isbn_confidence,
     create_asin_confidence,
     create_fuzzy_confidence,
+    create_isbn_confidence,
+    get_action_for_confidence,
+    get_confidence_level,
 )
 
 

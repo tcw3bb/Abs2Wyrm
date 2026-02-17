@@ -13,7 +13,6 @@ import hashlib
 import json
 import logging
 import re
-from typing import Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +43,7 @@ class AnubisSolver:
     """Solves Anubis proof-of-work challenges."""
 
     @staticmethod
-    def extract_challenge(html: str) -> Optional[AnubisChallenge]:
+    def extract_challenge(html: str) -> AnubisChallenge | None:
         """
         Extract Anubis challenge from HTML page.
 
@@ -55,7 +54,9 @@ class AnubisSolver:
             AnubisChallenge if found, None otherwise
         """
         # Look for anubis challenge script tag
-        pattern = r'<script id="anubis_challenge" type="application/json">(.+?)</script>'
+        pattern = (
+            r'<script id="anubis_challenge" type="application/json">(.+?)</script>'
+        )
         match = re.search(pattern, html, re.DOTALL)
 
         if not match:
@@ -88,9 +89,7 @@ class AnubisSolver:
         Raises:
             RuntimeError: If no solution found within max_iterations
         """
-        logger.info(
-            f"Solving Anubis challenge (difficulty={challenge.difficulty})..."
-        )
+        logger.info(f"Solving Anubis challenge (difficulty={challenge.difficulty})...")
 
         random_data_bytes = bytes.fromhex(challenge.random_data)
         difficulty = challenge.difficulty
@@ -100,7 +99,7 @@ class AnubisSolver:
             # Compute SHA256(randomData + nonce)
             # Note: Anubis uses decimal string encoding for the nonce
             nonce_str = str(nonce)
-            hash_input = random_data_bytes + nonce_str.encode('utf-8')
+            hash_input = random_data_bytes + nonce_str.encode("utf-8")
             hash_result = hashlib.sha256(hash_input).digest()
 
             # Check if hash has enough leading zero nibbles
@@ -131,11 +130,7 @@ class AnubisSolver:
         hash_hex = hash_bytes.hex()
 
         # Check first 'difficulty' hex digits are all zero
-        for i in range(difficulty):
-            if hash_hex[i] != "0":
-                return False
-
-        return True
+        return all(hash_hex[i] == "0" for i in range(difficulty))
 
 
 class AnubisSession:
@@ -186,10 +181,14 @@ class AnubisSession:
             # Compute the response hash (same way we computed it during solving)
             random_data_bytes = bytes.fromhex(challenge.random_data)
             nonce_str = str(nonce)
-            hash_result = hashlib.sha256(random_data_bytes + nonce_str.encode('utf-8')).hexdigest()
+            hash_result = hashlib.sha256(
+                random_data_bytes + nonce_str.encode("utf-8")
+            ).hexdigest()
 
             # Build pass-challenge endpoint URL (using GET with query params!)
-            pass_challenge_url = f"{base_url}/.within.website/x/cmd/anubis/api/pass-challenge"
+            pass_challenge_url = (
+                f"{base_url}/.within.website/x/cmd/anubis/api/pass-challenge"
+            )
 
             # Build query parameters (browser uses GET, not POST!)
             params = {
@@ -203,7 +202,7 @@ class AnubisSession:
             # Check if we have the verification cookie
             cookies_present = []
             for cookie in session.cookie_jar:
-                if 'anubis' in cookie.key.lower():
+                if "anubis" in cookie.key.lower():
                     cookies_present.append(f"{cookie.key}={cookie.value[:30]}...")
 
             logger.info(f"Submitting solution via GET to {pass_challenge_url}")
@@ -222,20 +221,20 @@ class AnubisSession:
 
                 # Check status codes
                 if pass_response.status == 403:
-                    logger.error(f"Got 403 Forbidden - Challenge may have expired or solution rejected")
+                    logger.error(
+                        "Got 403 Forbidden - Challenge may have expired or solution rejected"
+                    )
                     logger.error(f"Response: {response_text[:500]}")
                     return False
-                elif pass_response.status in (200, 302):
+                if pass_response.status in (200, 302):
                     # Check if we got redirected back (success!)
                     if "anubis_challenge" not in response_text:
                         logger.info("✓ Anubis challenge passed!")
                         logger.info("✓ Successfully bypassed Anubis protection!")
                         return True
-                    else:
-                        logger.warning("Still seeing Anubis after passing challenge!")
-                        return False
-                else:
-                    logger.warning(f"Unexpected status: {pass_response.status}")
-                    logger.debug(f"Response: {response_text[:500]}")
-                    # Try anyway
-                    return "anubis_challenge" not in response_text
+                    logger.warning("Still seeing Anubis after passing challenge!")
+                    return False
+                logger.warning(f"Unexpected status: {pass_response.status}")
+                logger.debug(f"Response: {response_text[:500]}")
+                # Try anyway
+                return "anubis_challenge" not in response_text

@@ -1,8 +1,8 @@
 # Implementation Guide for AI Agents
 
-**Project**: Audiobookshelf to BookWyrm Sync Service  
-**Target Audience**: AI agents implementing this system  
-**Version**: 1.0  
+**Project**: Audiobookshelf to BookWyrm Sync Service
+**Target Audience**: AI agents implementing this system
+**Version**: 1.0
 **Date**: February 8, 2026
 
 ---
@@ -23,7 +23,7 @@ This guide provides step-by-step instructions for implementing the Audiobookshel
 
 ## Phase 1: Core Infrastructure
 
-**Duration**: Week 1  
+**Duration**: Week 1
 **Parallel Agents**: 3 agents working on separate modules
 
 ### Agent 1: Project Setup & Configuration
@@ -265,7 +265,7 @@ After completion, create a summary of Phase 1 completion and any issues found.
 
 ## Phase 2: Audiobookshelf WebSocket Client
 
-**Duration**: Week 2  
+**Duration**: Week 2
 **Parallel Agents**: 2 agents
 
 ### Agent 1: WebSocket Client Implementation
@@ -383,7 +383,7 @@ After completion, update MASTER_TODO.md Phase 2 tasks for Agent 2.
 
 ## Phase 3: BookWyrm Session Authentication
 
-**Duration**: Week 2-3  
+**Duration**: Week 2-3
 **Parallel Agents**: 2 agents
 
 ### Agent 1: Session Manager Implementation
@@ -509,7 +509,7 @@ After completion, update MASTER_TODO.md Phase 3 tasks for Agent 2.
 
 ## Phase 4: BookWyrm Client with Form-Based API
 
-**Duration**: Week 3  
+**Duration**: Week 3
 **Parallel Agents**: 2 agents
 
 ### Agent 1: BookWyrm Client Implementation
@@ -634,7 +634,7 @@ After completion, update MASTER_TODO.md Phase 4 tasks for Agent 2.
 
 ## Phase 4.5: Multi-User Support
 
-**Duration**: Week 3-4  
+**Duration**: Week 3-4
 **Parallel Agents**: 2 agents
 
 ### Agent 1: User Management API
@@ -794,10 +794,10 @@ logger.error(f"Sync failed: {error}", exc_info=True, extra={'user_id': user_id})
 def test_should_sync_when_progress_delta_exceeds_threshold():
     # Arrange
     syncer = ProgressSyncer(threshold=5)
-    
+
     # Act
     should_sync = syncer.check_sync_needed(old=10, new=16)
-    
+
     # Assert
     assert should_sync is True
 ```
@@ -839,15 +839,15 @@ async def sync_progress(
 ) -> bool:
     """
     Sync audiobook progress to BookWyrm.
-    
+
     Args:
         user_id: User database ID
         book_id: Audiobookshelf library item ID
         progress: Progress as float 0.0-1.0
-        
+
     Returns:
         True if sync succeeded, False otherwise
-        
+
     Raises:
         SessionExpiredError: If BookWyrm session expired
         RateLimitError: If rate limit exceeded
@@ -868,10 +868,10 @@ async def sync_progress(
 def test_feature_description():
     # Arrange - setup test data
     user = create_test_user()
-    
+
     # Act - execute the function
     result = function_under_test(user)
-    
+
     # Assert - verify results
     assert result.success is True
 ```

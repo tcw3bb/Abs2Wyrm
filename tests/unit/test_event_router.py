@@ -4,15 +4,16 @@ Unit tests for EventRouter.
 Tests event validation, routing logic, and error handling.
 """
 
-import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
 from pydantic import ValidationError
 
-from src.worker.event_router import EventRouter, ProgressEvent
 from src.bookwyrm.client import BookWyrmClient
+from src.database.models import User
 from src.matching import BookMatcher
 from src.sync.pause_detector import PauseDetector
-from src.database.models import User
+from src.worker.event_router import EventRouter, ProgressEvent
 
 
 @pytest.fixture
@@ -133,7 +134,10 @@ class TestProgressEvent:
             )
         errors = exc_info.value.errors()
         # Field alias 'currentTime' means the error location is different
-        assert any("current_time" in str(e["loc"]) or "currentTime" in str(e["loc"]) for e in errors)
+        assert any(
+            "current_time" in str(e["loc"]) or "currentTime" in str(e["loc"])
+            for e in errors
+        )
 
     def test_invalid_duration_zero(self):
         """Test validation fails for zero duration."""
@@ -274,9 +278,7 @@ class TestEventRouter:
         # Mock ProgressSyncer to raise exception
         with patch("src.worker.event_router.ProgressSyncer") as mock_syncer_class:
             mock_syncer = MagicMock()
-            mock_syncer.sync_progress = AsyncMock(
-                side_effect=Exception("Test error")
-            )
+            mock_syncer.sync_progress = AsyncMock(side_effect=Exception("Test error"))
             mock_syncer_class.return_value = mock_syncer
 
             success = await event_router.validate_and_route(

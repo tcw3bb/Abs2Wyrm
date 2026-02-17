@@ -16,7 +16,9 @@ class TestSanitizeErrorMessage:
     @pytest.fixture
     def sample_exception(self):
         """Create a sample exception."""
-        return ValueError("Database connection failed: Connection to 192.168.1.100:5432 timed out")
+        return ValueError(
+            "Database connection failed: Connection to 192.168.1.100:5432 timed out"
+        )
 
     @patch.dict(os.environ, {"DEV_MODE": "false"})
     def test_production_mode_generic_message(self, sample_exception):

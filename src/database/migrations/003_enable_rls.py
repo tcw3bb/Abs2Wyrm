@@ -16,17 +16,15 @@ import logging
 import os
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from src.database.rls_policies import (
-    get_enable_rls_sql,
     get_create_policy_sql,
-    get_drop_policy_sql,
     get_disable_rls_sql,
+    get_drop_policy_sql,
+    get_enable_rls_sql,
     is_rls_supported,
 )
-
 
 logger = logging.getLogger(__name__)
 

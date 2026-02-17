@@ -8,7 +8,6 @@ import hashlib
 import logging
 import secrets
 from datetime import datetime, timedelta
-from typing import Optional
 
 import bcrypt
 from sqlalchemy import select
@@ -23,10 +22,10 @@ logger = logging.getLogger(__name__)
 def compute_key_prefix(api_key: str) -> str:
     """
     Compute SHA-256 prefix of API key for fast lookup.
-    
+
     Args:
         api_key: Raw API key string.
-        
+
     Returns:
         str: First 16 characters of SHA-256 hash (64 bits).
     """
@@ -38,7 +37,7 @@ async def create_api_key(
     user_id: int,
     name: str,
     scopes: list[str],
-    days_valid: Optional[int] = 365,
+    days_valid: int | None = 365,
 ) -> str:
     """
     Create a new API key for a user.
@@ -109,9 +108,7 @@ async def create_api_key(
     await session.commit()
     await session.refresh(api_key)
 
-    logger.info(
-        f"Created API key {api_key.id} for user {user_id} with scopes {scopes}"
-    )
+    logger.info(f"Created API key {api_key.id} for user {user_id} with scopes {scopes}")
 
     return raw_key
 
@@ -165,7 +162,9 @@ async def list_user_api_keys(session: AsyncSession, user_id: int) -> list[ApiKey
                 print(f"{key.name}: active={key.is_active}, scopes={key.scopes}")
     """
     result = await session.execute(
-        select(ApiKey).where(ApiKey.user_id == user_id).order_by(ApiKey.created_at.desc())
+        select(ApiKey)
+        .where(ApiKey.user_id == user_id)
+        .order_by(ApiKey.created_at.desc())
     )
     return result.scalars().all()
 
@@ -211,7 +210,7 @@ async def cleanup_expired_keys(session: AsyncSession) -> int:
 
 
 async def rotate_api_key(
-    session: AsyncSession, api_key_id: int, days_valid: Optional[int] = 365
+    session: AsyncSession, api_key_id: int, days_valid: int | None = 365
 ) -> str:
     """
     Rotate an API key by creating a new one with same settings.

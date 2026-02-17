@@ -4,14 +4,14 @@ Unit tests for BookMatcher orchestrator.
 Tests multi-strategy book matching with confidence scoring.
 """
 
-import pytest
 from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 
 from src.bookwyrm.models import BookWyrmBook
 from src.matching.book_matcher import BookMatcher, MatchResult, MatchStrategy
 from src.matching.confidence import ConfidenceLevel
-
 
 # Test fixtures
 

@@ -5,10 +5,11 @@ Diagnostic script to check if ISBN lookup returns Work or Edition IDs.
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
 
-from src.bookwyrm.session import BookWyrmSession
+sys.path.insert(0, ".")
+
 from src.bookwyrm.client import BookWyrmClient
+from src.bookwyrm.session import BookWyrmSession
 
 
 async def test_book_id_type():
@@ -21,7 +22,9 @@ async def test_book_id_type():
     username = "Parzival"
     password = "QMC5D2X7NSyp"
 
-    async with BookWyrmSession(domain=domain, username=username, password=password) as session:
+    async with BookWyrmSession(
+        domain=domain, username=username, password=password
+    ) as session:
         await session.login()
         print("✓ Authenticated to BookWyrm\n")
 
@@ -34,13 +37,13 @@ async def test_book_id_type():
         book = await client.get_book_by_isbn(isbn)
 
         if book:
-            print(f"\nBook found:")
+            print("\nBook found:")
             print(f"  ID: {book.id}")
             print(f"  Title: {book.title}")
             print(f"  Author: {book.author}")
 
             # Try to fetch the book details to see its type
-            import aiohttp
+
             url = f"https://{domain}/book/{book.id}.json"
             print(f"\nFetching book details from: {url}")
 

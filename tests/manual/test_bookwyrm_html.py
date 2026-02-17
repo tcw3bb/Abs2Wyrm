@@ -2,6 +2,7 @@
 """Fetch and display BookWyrm login page HTML to inspect CSRF token."""
 
 import asyncio
+
 import aiohttp
 
 
@@ -31,10 +32,10 @@ async def fetch_login_page():
             import re
 
             patterns = [
-                (r'csrfmiddlewaretoken', "csrfmiddlewaretoken keyword"),
-                (r'csrf[_-]?token', "csrf_token/csrf-token"),
+                (r"csrfmiddlewaretoken", "csrfmiddlewaretoken keyword"),
+                (r"csrf[_-]?token", "csrf_token/csrf-token"),
                 (r'name=["\']([^"\']*csrf[^"\']*)["\']', "name attribute with csrf"),
-                (r'<input[^>]*hidden[^>]*>', "hidden input fields"),
+                (r"<input[^>]*hidden[^>]*>", "hidden input fields"),
             ]
 
             for pattern, desc in patterns:

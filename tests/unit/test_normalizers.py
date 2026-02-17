@@ -5,17 +5,15 @@ Tests book title, author name, and ISBN normalization
 for consistent matching.
 """
 
-import pytest
-
 from src.matching.normalizers import (
-    normalize_title,
+    calculate_isbn13_check_digit,
+    isbn10_to_isbn13,
     normalize_author,
     normalize_isbn,
-    isbn10_to_isbn13,
-    calculate_isbn13_check_digit,
+    normalize_title,
+    normalize_whitespace,
     remove_articles,
     remove_subtitle,
-    normalize_whitespace,
 )
 
 
@@ -90,7 +88,9 @@ class TestNormalizeTitle:
     def test_should_handle_numbers(self) -> None:
         """Test title with numbers."""
         assert normalize_title("1984") == "1984"
-        assert normalize_title("Catch-22") == "catch"  # Hyphen triggers subtitle removal
+        assert (
+            normalize_title("Catch-22") == "catch"
+        )  # Hyphen triggers subtitle removal
         assert normalize_title("2001: A Space Odyssey") == "2001"
 
 

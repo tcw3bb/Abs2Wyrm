@@ -34,13 +34,9 @@ async def upgrade() -> None:
     try:
         async with engine.begin() as conn:
             # Add abs_api_key column
-            await conn.execute(
-                text(
-                    """
+            await conn.execute(text("""
                     ALTER TABLE users ADD COLUMN abs_api_key BLOB
-                    """
-                )
-            )
+                    """))
             logger.info("Added abs_api_key column to users table")
 
             # Note: SQLite doesn't support modifying column constraints easily
@@ -68,7 +64,7 @@ async def downgrade() -> None:
     engine = create_async_engine(DATABASE_URL, echo=True)
 
     try:
-        async with engine.begin() as conn:
+        async with engine.begin():
             # SQLite doesn't support DROP COLUMN directly
             # Would need to recreate table without the column
             # For now, just log a warning

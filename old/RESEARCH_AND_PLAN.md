@@ -1,8 +1,8 @@
 # Audiobookshelf to BookWyrm Integration - Complete Implementation Plan
 
-**Project**: Audiobookshelf to BookWyrm Automatic Synchronization  
-**Version**: 1.0  
-**Date**: February 8, 2026  
+**Project**: Audiobookshelf to BookWyrm Automatic Synchronization
+**Version**: 1.0
+**Date**: February 8, 2026
 **Status**: Planning Phase
 
 ## Table of Contents

@@ -91,25 +91,25 @@ services:
       - CONNECTION_TIMEOUT_SECONDS=${CONNECTION_TIMEOUT_SECONDS:-30}
       - WS_RECONNECT_DELAY_SECONDS=${WS_RECONNECT_DELAY_SECONDS:-5}
       - WS_MAX_RECONNECT_ATTEMPTS=${WS_MAX_RECONNECT_ATTEMPTS:-0}
-    
+
     env_file:
       - .env
-    
+
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
       timeout: 3s
       retries: 3
       start_period: 5s
-    
+
     networks:
       - audiobook-sync-network
-    
+
     # Uncomment dependencies when running ABS/BookWyrm in docker-compose
     # depends_on:
     #   - audiobookshelf
     #   - bookwyrm
-    
+
     labels:
       - "com.example.description=Audiobookshelf to BookWyrm sync service"
       - "com.example.version=0.1.0"

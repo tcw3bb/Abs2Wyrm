@@ -4,7 +4,7 @@ import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
-from sqlalchemy import select, func
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,9 +15,9 @@ from src.database.session import get_db
 from src.middleware.rate_limit import limiter
 from src.schemas.mappings import (
     MappingCreate,
-    MappingUpdate,
-    MappingResponse,
     MappingListResponse,
+    MappingResponse,
+    MappingUpdate,
 )
 
 logger = logging.getLogger(__name__)

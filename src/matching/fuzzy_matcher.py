@@ -5,7 +5,6 @@ Handles title/author similarity-based matching with confidence scoring.
 """
 
 import logging
-from typing import Optional
 
 from src.bookwyrm.client import BookWyrmClient
 from src.bookwyrm.models import BookWyrmBook
@@ -39,7 +38,7 @@ class FuzzyMatcher:
 
     async def try_title_author_match(
         self, title: str, author: str, min_confidence: float
-    ) -> Optional[tuple[BookWyrmBook, ConfidenceScore, list[BookWyrmBook]]]:
+    ) -> tuple[BookWyrmBook, ConfidenceScore, list[BookWyrmBook]] | None:
         """
         Try to match book by fuzzy title+author matching.
 
@@ -86,7 +85,7 @@ class FuzzyMatcher:
 
     async def try_title_only_match(
         self, title: str, author: str, min_confidence: float
-    ) -> Optional[tuple[BookWyrmBook, ConfidenceScore, list[BookWyrmBook]]]:
+    ) -> tuple[BookWyrmBook, ConfidenceScore, list[BookWyrmBook]] | None:
         """
         Try to match book by title only (no author).
 

@@ -6,6 +6,7 @@ Tests the login flow step-by-step with detailed logging.
 """
 
 import asyncio
+
 import aiohttp
 
 
@@ -50,14 +51,18 @@ async def test_bookwyrm_login_debug():
 
                 # Check for CSRF token in cookies
                 csrf_token = None
-                if 'csrftoken' in session.cookie_jar._cookies.get(domain, {}):
-                    csrf_token = session.cookie_jar._cookies[domain]['csrftoken'].value
+                if "csrftoken" in session.cookie_jar._cookies.get(domain, {}):
+                    csrf_token = session.cookie_jar._cookies[domain]["csrftoken"].value
                     print(f"  CSRF token from cookies: {csrf_token[:20]}...")
                 else:
                     print("  ⚠ No CSRF token in cookies, checking HTML...")
                     # Try to extract from HTML
                     import re
-                    match = re.search(r'name=["\']csrfmiddlewaretoken["\'] value=["\']([^"\']+)["\']', html)
+
+                    match = re.search(
+                        r'name=["\']csrfmiddlewaretoken["\'] value=["\']([^"\']+)["\']',
+                        html,
+                    )
                     if match:
                         csrf_token = match.group(1)
                         print(f"  CSRF token from HTML: {csrf_token[:20]}...")
@@ -92,13 +97,13 @@ async def test_bookwyrm_login_debug():
                 f"{base_url}/login",
                 data=login_data,
                 headers=login_headers,
-                allow_redirects=False  # Don't follow redirects to see actual response
+                allow_redirects=False,  # Don't follow redirects to see actual response
             ) as response:
                 print(f"  Login POST status: {response.status}")
                 print(f"  Response headers: {dict(response.headers)}")
 
                 # Check cookies
-                print(f"\n  Cookies after login:")
+                print("\n  Cookies after login:")
                 for cookie in session.cookie_jar:
                     print(f"    {cookie.key}: {cookie.value[:30]}...")
 
@@ -107,16 +112,16 @@ async def test_bookwyrm_login_debug():
                     text = await response.text()
                     print(f"Response body: {text[:1000]}")
                     return False
-                elif response.status in (200, 302):
+                if response.status in (200, 302):
                     print("\n✅ Login appears successful!")
                     return True
-                else:
-                    print(f"\n⚠ Unexpected status: {response.status}")
-                    return False
+                print(f"\n⚠ Unexpected status: {response.status}")
+                return False
 
         except Exception as e:
             print(f"\n❌ Error: {e}")
             import traceback
+
             traceback.print_exc()
             return False
 
@@ -128,4 +133,6 @@ if __name__ == "__main__":
     print()
 
     success = asyncio.run(test_bookwyrm_login_debug())
-    exit(0 if success else 1)
+    import sys
+
+    sys.exit(0 if success else 1)

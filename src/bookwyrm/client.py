@@ -6,7 +6,7 @@ using BookWyrm's form-based API with session authentication.
 """
 
 import logging
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
 import aiohttp
 
@@ -113,7 +113,7 @@ class BookWyrmClient:
     async def search_book(
         self,
         title: str,
-        author: Optional[str] = None,
+        author: str | None = None,
     ) -> list[BookWyrmBook]:
         """
         Search for books on BookWyrm.
@@ -158,7 +158,7 @@ class BookWyrmClient:
 
         return await retry_async(_search, max_attempts=3)
 
-    async def get_book_by_isbn(self, isbn: str) -> Optional[BookWyrmBook]:
+    async def get_book_by_isbn(self, isbn: str) -> BookWyrmBook | None:
         """
         Lookup book by ISBN.
 
@@ -174,7 +174,7 @@ class BookWyrmClient:
         """
         logger.info(f"Looking up book by ISBN: {isbn}")
 
-        async def _lookup() -> Optional[BookWyrmBook]:
+        async def _lookup() -> BookWyrmBook | None:
             await self.rate_limiter.acquire()
             await self.session.refresh_if_needed()
 
@@ -198,17 +198,16 @@ class BookWyrmClient:
                         logger.info(f"Found book: {book.title} (ID: {book.id})")
                         return book
                     return None
-                else:
-                    # Fallback for dict format
-                    book = self._parse_book(data)
-                    logger.info(f"Found book: {book.title} (ID: {book.id})")
-                    return book
+                # Fallback for dict format
+                book = self._parse_book(data)
+                logger.info(f"Found book: {book.title} (ID: {book.id})")
+                return book
 
         return await retry_async(_lookup, max_attempts=3)
 
     async def get_book_by_openlibrary_id(
         self, openlibrary_id: str
-    ) -> Optional[BookWyrmBook]:
+    ) -> BookWyrmBook | None:
         """
         Lookup book by OpenLibrary ID.
 
@@ -224,7 +223,7 @@ class BookWyrmClient:
         """
         logger.info(f"Looking up book by OpenLibrary ID: {openlibrary_id}")
 
-        async def _lookup() -> Optional[BookWyrmBook]:
+        async def _lookup() -> BookWyrmBook | None:
             await self.rate_limiter.acquire()
             await self.session.refresh_if_needed()
 
@@ -246,7 +245,7 @@ class BookWyrmClient:
                     book = self._parse_book(data)
                     logger.info(f"Found book: {book.title} (ID: {book.id})")
                     return book
-                elif isinstance(data, list) and data:
+                if isinstance(data, list) and data:
                     books = self._parse_search_results_array(data)
                     if books:
                         book = books[0]
@@ -262,7 +261,7 @@ class BookWyrmClient:
         self,
         book_id: int,
         shelf_name: str = "reading",
-        start_date: Optional[str] = None,
+        start_date: str | None = None,
     ) -> None:
         """
         Add book to reading shelf.
@@ -396,8 +395,8 @@ class BookWyrmClient:
     async def mark_finished(
         self,
         book_id: int,
-        finish_date: Optional[str] = None,
-        start_date: Optional[str] = None,
+        finish_date: str | None = None,
+        start_date: str | None = None,
     ) -> None:
         """
         Mark book as finished.
@@ -453,7 +452,7 @@ class BookWyrmClient:
 
         await retry_async(_finish, max_attempts=3)
 
-    async def _get_readthrough_id(self, book_id: int) -> Optional[int]:
+    async def _get_readthrough_id(self, book_id: int) -> int | None:
         """
         Get the readthrough ID for a book on the user's reading shelf.
 
@@ -491,9 +490,8 @@ class BookWyrmClient:
                         f"Found readthrough ID {readthrough_id} for book {book_id}"
                     )
                     return readthrough_id
-                else:
-                    logger.debug(f"No readthrough found for book {book_id}")
-                    return None
+                logger.debug(f"No readthrough found for book {book_id}")
+                return None
 
         except Exception as e:
             logger.error(f"Error getting readthrough ID: {e}")
@@ -576,9 +574,8 @@ class BookWyrmClient:
                 author_obj = authors[0]
                 if isinstance(author_obj, dict):
                     return author_obj.get("name", "Unknown Author")
-                else:
-                    return str(author_obj)
-            elif isinstance(authors, str):
+                return str(author_obj)
+            if isinstance(authors, str):
                 return authors
 
         # Check for author field (simple string format from array results)

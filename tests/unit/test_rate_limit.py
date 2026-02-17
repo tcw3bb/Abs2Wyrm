@@ -4,21 +4,18 @@ Unit tests for rate limiting middleware.
 Tests rate limit enforcement, headers, and different limits for different endpoint types.
 """
 
-import asyncio
 import logging
 from unittest.mock import Mock, patch
 
-import pytest
-from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse
+from fastapi import Request
 from slowapi import Limiter
 from slowapi.errors import RateLimitExceeded
 
 from src.middleware.rate_limit import (
     get_rate_limit_key,
+    get_rate_limits,
     limiter,
     rate_limit_exceeded_handler,
-    get_rate_limits,
 )
 
 logger = logging.getLogger(__name__)

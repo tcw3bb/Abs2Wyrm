@@ -33,6 +33,7 @@ import argparse
 import os
 import sys
 from pathlib import Path
+
 from cryptography.fernet import Fernet
 
 
@@ -81,7 +82,7 @@ def print_key_for_env(key: bytes) -> None:
     Args:
         key: Fernet key bytes to print.
     """
-    key_str = key.decode('utf-8')
+    key_str = key.decode("utf-8")
     print(f"ENCRYPTION_KEY={key_str}")
 
 
@@ -92,7 +93,7 @@ def print_key_raw(key: bytes) -> None:
     Args:
         key: Fernet key bytes to print.
     """
-    print(key.decode('utf-8'))
+    print(key.decode("utf-8"))
 
 
 def main() -> None:
@@ -160,7 +161,10 @@ Security Notes:
         print("\nUsage:", file=sys.stderr)
         print("  - Add to .env: ENCRYPTION_KEY=<key>", file=sys.stderr)
         print("  - Set in environment: export ENCRYPTION_KEY=<key>", file=sys.stderr)
-        print("  - Save to file: python scripts/generate_key.py --output /path/to/keyfile", file=sys.stderr)
+        print(
+            "  - Save to file: python scripts/generate_key.py --output /path/to/keyfile",
+            file=sys.stderr,
+        )
 
 
 if __name__ == "__main__":

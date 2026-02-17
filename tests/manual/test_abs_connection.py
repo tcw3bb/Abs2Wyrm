@@ -51,6 +51,7 @@ async def test_connection():
         print(f"\n❌ Connection failed: {e}")
         print(f"\nError type: {type(e).__name__}")
         import traceback
+
         traceback.print_exc()
         return False
 

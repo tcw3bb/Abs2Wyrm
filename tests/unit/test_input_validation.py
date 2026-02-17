@@ -5,26 +5,23 @@ Tests path parameter validation, request size limits, password requirements,
 query timeouts, and string max lengths.
 """
 
-import asyncio
 import pytest
-from fastapi import Path
 from pydantic import ValidationError
 
-from src.utils.validators import validate_user_id, validate_mapping_id
-from src.utils.password_validator import (
-    validate_password,
-    validate_password_strength,
-    PasswordValidationError,
-)
-from src.schemas.users import UserCreateRequest, UserUpdateRequest, UserResponse
 from src.schemas.mappings import (
+    BookWyrmSearchRequest,
+    BookWyrmSearchResult,
     MappingCreate,
     MappingResponse,
     UnmatchedBook,
-    BookWyrmSearchRequest,
-    BookWyrmSearchResult,
 )
-
+from src.schemas.users import UserCreateRequest, UserResponse, UserUpdateRequest
+from src.utils.password_validator import (
+    PasswordValidationError,
+    validate_password,
+    validate_password_strength,
+)
+from src.utils.validators import validate_mapping_id, validate_user_id
 
 # ===========================
 # Path Parameter Validation Tests
@@ -43,7 +40,6 @@ def test_validate_user_id_valid():
 def test_validate_user_id_params():
     """Test user ID validation parameters are correctly defined."""
     # Verify the Path validator is set up correctly
-    from fastapi import Path
     from inspect import signature
 
     # Get the default value which contains the Path validator
@@ -464,8 +460,9 @@ def test_bookwyrm_search_result_invalid_confidence():
 
 def test_request_size_limit_middleware():
     """Test request size limit middleware blocks oversized requests."""
-    from fastapi import FastAPI, Request, Response
+    from fastapi import FastAPI, Request
     from fastapi.testclient import TestClient
+
     from src.middleware.request_size_limit import RequestSizeLimitMiddleware
 
     app = FastAPI()
@@ -493,9 +490,10 @@ def test_request_size_limit_middleware():
 
 def test_request_size_limit_invalid_content_length():
     """Test request size limit middleware handles requests properly."""
-    from src.middleware.request_size_limit import RequestSizeLimitMiddleware
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
+
+    from src.middleware.request_size_limit import RequestSizeLimitMiddleware
 
     app = FastAPI()
     app.add_middleware(RequestSizeLimitMiddleware, max_size_mb=1)

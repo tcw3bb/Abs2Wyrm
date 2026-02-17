@@ -4,15 +4,15 @@ Unit tests for UnmatchedBooksService.
 Tests finding unmatched books between ABS and BookWyrm mappings.
 """
 
-import pytest
 from unittest.mock import AsyncMock, MagicMock
+
+import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
+from src.audiobookshelf.client import AudiobookshelfClient
 from src.database.models import Base, BookMapping, User
 from src.services.unmatched_books import UnmatchedBooksService
-from src.audiobookshelf.client import AudiobookshelfClient
-
 
 # Test fixtures
 

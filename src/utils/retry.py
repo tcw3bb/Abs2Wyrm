@@ -7,7 +7,8 @@ with support for exponential backoff and Retry-After headers.
 
 import asyncio
 import logging
-from typing import Any, Callable, Optional, TypeVar
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 import aiohttp
 
@@ -47,7 +48,7 @@ async def retry_async(
             base_delay=2.0
         )
     """
-    last_exception: Optional[Exception] = None
+    last_exception: Exception | None = None
 
     for attempt in range(max_attempts):
         try:
@@ -96,11 +97,7 @@ async def retry_async(
                     f"{e.status} {e.message}"
                 )
 
-        except (
-            aiohttp.ClientError,
-            asyncio.TimeoutError,
-            ConnectionError,
-        ) as e:
+        except (TimeoutError, aiohttp.ClientError, ConnectionError) as e:
             last_exception = e
 
             if attempt < max_attempts - 1:
@@ -156,7 +153,7 @@ def _calculate_delay(
 
 async def _get_retry_after(
     error: aiohttp.ClientResponseError,
-) -> Optional[float]:
+) -> float | None:
     """
     Extract Retry-After header from HTTP error response.
 

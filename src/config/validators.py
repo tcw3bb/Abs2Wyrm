@@ -6,7 +6,6 @@ Each function validates a specific setting and returns the validated value.
 """
 
 from pathlib import Path
-from typing import Optional
 
 
 def validate_log_level(v: str) -> str:
@@ -80,14 +79,14 @@ def validate_encryption_key(v: str, info) -> str:
     return v
 
 
-def validate_ntfy_url(v: Optional[str]) -> Optional[str]:
+def validate_ntfy_url(v: str | None) -> str | None:
     """Validate ntfy URL if provided."""
     if v and not v.startswith(("http://", "https://")):
         raise ValueError("NTFY_URL must start with http:// or https://")
     return v
 
 
-def validate_webhook_url(v: Optional[str]) -> Optional[str]:
+def validate_webhook_url(v: str | None) -> str | None:
     """Validate webhook URL if provided."""
     if v and not v.startswith(("http://", "https://")):
         raise ValueError("WEBHOOK_URL must start with http:// or https://")
@@ -146,7 +145,7 @@ def validate_database_url(v: str) -> str:
                     db_path = path_part
 
                 # Validate path for security
-                from ..utils.path_validator import (
+                from src.utils.path_validator import (
                     PathValidationError,
                     validate_database_path,
                 )

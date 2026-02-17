@@ -6,7 +6,7 @@ Handles creation and retrieval of Audiobookshelf <-> BookWyrm book mappings.
 
 import asyncio
 import logging
-from typing import Any, Optional
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -60,7 +60,7 @@ class MappingManager:
 
     async def get_or_create_mapping(
         self, user_id: int, abs_book: dict[str, Any], start_date: str | None = None
-    ) -> Optional[BookMapping]:
+    ) -> BookMapping | None:
         """
         Get existing mapping or create new one via BookMatcher.
 
@@ -113,9 +113,9 @@ class MappingManager:
                 f"(ISBN: {isbn}, ASIN: {asin})"
             )
             logger.warning(
-                f"💡 Tip: This book may not exist in BookWyrm's database. "
-                f"Try manually adding it at https://bookwyrm.social/create-book "
-                f"or use the /mappings UI to create a manual mapping."
+                "💡 Tip: This book may not exist in BookWyrm's database. "
+                "Try manually adding it at https://bookwyrm.social/create-book "
+                "or use the /mappings UI to create a manual mapping."
             )
             return None
 
@@ -159,7 +159,7 @@ class MappingManager:
 
             return mapping
 
-        elif confidence_score >= CONFIDENCE_MANUAL_REVIEW_THRESHOLD:
+        if confidence_score >= CONFIDENCE_MANUAL_REVIEW_THRESHOLD:
             # Medium confidence - suggest for manual review
             logger.warning(
                 f"Manual review needed for: {abs_book.get('title')} -> "
@@ -167,13 +167,12 @@ class MappingManager:
             )
             return None
 
-        else:
-            # Low confidence - skip
-            logger.warning(
-                f"Skipping low confidence match for: {abs_book.get('title')} "
-                f"(confidence: {confidence_score:.3f})"
-            )
-            return None
+        # Low confidence - skip
+        logger.warning(
+            f"Skipping low confidence match for: {abs_book.get('title')} "
+            f"(confidence: {confidence_score:.3f})"
+        )
+        return None
 
     async def _create_mapping(
         self,
@@ -233,8 +232,7 @@ class MappingManager:
                         f"{existing_mapping.bookwyrm_book_id}"
                     )
                     return existing_mapping
-                else:
-                    raise  # Re-raise if we can't find the mapping
+                raise  # Re-raise if we can't find the mapping
 
             except Exception as e:
                 await self.db_session.rollback()

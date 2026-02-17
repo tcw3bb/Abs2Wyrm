@@ -406,15 +406,15 @@ tr:hover {
     .form-row {
         grid-template-columns: 1fr;
     }
-    
+
     .stats {
         grid-template-columns: repeat(2, 1fr);
     }
-    
+
     .user-selector {
         flex-direction: column;
     }
-    
+
     .user-btn {
         text-align: left;
     }

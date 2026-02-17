@@ -6,9 +6,8 @@ validation rules and response serialization.
 """
 
 from datetime import datetime
-from typing import Optional
 
-from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from src.utils.password_validator import validate_password
 
@@ -29,13 +28,13 @@ class UserCreateRequest(BaseModel):
     username: str = Field(
         min_length=1, max_length=255, description="Audiobookshelf username"
     )
-    abs_password: Optional[str] = Field(
+    abs_password: str | None = Field(
         None,
         min_length=12,
         max_length=128,
         description="Audiobookshelf password (required if not using abs_api_key)",
     )
-    abs_api_key: Optional[str] = Field(
+    abs_api_key: str | None = Field(
         None,
         min_length=20,
         max_length=1024,
@@ -49,13 +48,13 @@ class UserCreateRequest(BaseModel):
         max_length=128,
         description="BookWyrm password (min 12 chars, requires uppercase, lowercase, number, special char)",
     )
-    bookwyrm_domain: Optional[str] = Field(
+    bookwyrm_domain: str | None = Field(
         None, min_length=1, max_length=255, description="BookWyrm instance domain"
     )
 
     @field_validator("abs_password")
     @classmethod
-    def validate_abs_password_strength(cls, v: Optional[str]) -> Optional[str]:
+    def validate_abs_password_strength(cls, v: str | None) -> str | None:
         """Validate ABS password if provided."""
         if v is not None:
             return validate_password(v)
@@ -119,29 +118,29 @@ class UserUpdateRequest(BaseModel):
         is_active: Whether the user account is active.
     """
 
-    username: Optional[str] = Field(
+    username: str | None = Field(
         None, min_length=1, max_length=255, description="Audiobookshelf username"
     )
-    abs_password: Optional[str] = Field(
+    abs_password: str | None = Field(
         None,
         min_length=12,
         max_length=128,
         description="Audiobookshelf password (min 12 chars, requires uppercase, lowercase, number, special char)",
     )
-    bookwyrm_username: Optional[str] = Field(
+    bookwyrm_username: str | None = Field(
         None, min_length=1, max_length=255, description="BookWyrm username"
     )
-    bookwyrm_password: Optional[str] = Field(
+    bookwyrm_password: str | None = Field(
         None,
         min_length=12,
         max_length=128,
         description="BookWyrm password (min 12 chars, requires uppercase, lowercase, number, special char)",
     )
-    is_active: Optional[bool] = Field(None, description="User account status")
+    is_active: bool | None = Field(None, description="User account status")
 
     @field_validator("abs_password", "bookwyrm_password")
     @classmethod
-    def validate_password_strength(cls, v: Optional[str]) -> Optional[str]:
+    def validate_password_strength(cls, v: str | None) -> str | None:
         """
         Validate password meets security requirements if provided.
 

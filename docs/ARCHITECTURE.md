@@ -1,7 +1,7 @@
 # System Architecture
 
-**Project**: Audiobookshelf to BookWyrm Sync  
-**Version**: 1.0  
+**Project**: Audiobookshelf to BookWyrm Sync
+**Version**: 1.0
 **Date**: February 8, 2026
 
 ---
@@ -236,7 +236,7 @@ CREATE TABLE users (
     is_active BOOLEAN DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    
+
     UNIQUE(abs_username, bookwyrm_domain)
 );
 ```
@@ -250,27 +250,27 @@ CREATE TABLE book_mappings (
     abs_library_item_id TEXT NOT NULL,
     bookwyrm_book_id TEXT NOT NULL,
     bookwyrm_edition_id TEXT,
-    
+
     -- ABS metadata
     abs_title TEXT,
     abs_author TEXT,
     abs_isbn TEXT,
     abs_asin TEXT,
     abs_duration REAL,                         -- seconds
-    
+
     -- BookWyrm metadata
     bookwyrm_title TEXT,
     bookwyrm_author TEXT,
-    
+
     -- Matching info
     match_strategy TEXT,                       -- 'isbn', 'asin', 'fuzzy'
     confidence REAL DEFAULT 0.0,               -- 0.0-1.0
     is_manual BOOLEAN DEFAULT 0,               -- Manual mapping?
-    
+
     matched_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    
+
     UNIQUE(user_id, abs_library_item_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
@@ -286,26 +286,26 @@ CREATE TABLE sync_state (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id INTEGER NOT NULL,
     abs_library_item_id TEXT NOT NULL,
-    
+
     last_synced_progress REAL DEFAULT 0.0,     -- 0.0-1.0
     last_synced_at DATETIME,
     last_activity_at DATETIME,
-    
+
     bookwyrm_reading_status TEXT,              -- 'to-read', 'reading', 'read', 'stopped'
     current_percentage INTEGER DEFAULT 0,       -- 0-100
-    
+
     sync_count INTEGER DEFAULT 0,
     error_count INTEGER DEFAULT 0,
     last_error TEXT,
     last_error_at DATETIME,
-    
+
     is_active BOOLEAN DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    
+
     UNIQUE(user_id, abs_library_item_id),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-    FOREIGN KEY (user_id, abs_library_item_id) 
+    FOREIGN KEY (user_id, abs_library_item_id)
         REFERENCES book_mappings(user_id, abs_library_item_id) ON DELETE CASCADE
 );
 
@@ -321,18 +321,18 @@ CREATE TABLE sync_logs (
     user_id INTEGER NOT NULL,
     abs_library_item_id TEXT,
     bookwyrm_book_id TEXT,
-    
+
     operation TEXT NOT NULL,                   -- 'add_book', 'update_progress', 'finish_book', 'error'
     status TEXT NOT NULL,                      -- 'success', 'failed', 'retry'
-    
+
     progress_before REAL,
     progress_after REAL,
-    
+
     message TEXT,
     error_details TEXT,
-    
+
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-    
+
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 

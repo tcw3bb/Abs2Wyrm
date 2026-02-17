@@ -7,12 +7,11 @@ and Prometheus metrics endpoints for production monitoring.
 
 import logging
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any
 
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 
-from src.monitoring.health import HealthChecker
 from src.monitoring.metrics import get_metrics_content
 
 logger = logging.getLogger(__name__)
@@ -34,7 +33,7 @@ class StatusResponse(BaseModel):
     timestamp: str
     version: str
     database: dict[str, Any]
-    uptime_seconds: Optional[float] = None
+    uptime_seconds: float | None = None
 
 
 class ReadinessResponse(BaseModel):
@@ -115,7 +114,7 @@ async def readiness_check(request: Request) -> Response:
         # Fallback to basic database check
         from sqlalchemy import text
 
-        from ..database import session as db_session
+        from src.database import session as db_session
 
         try:
             async with db_session.get_db() as session:
@@ -123,7 +122,10 @@ async def readiness_check(request: Request) -> Response:
                 return ReadinessResponse(
                     status="healthy",
                     checks={
-                        "database": {"status": "healthy", "message": "Database connected"}
+                        "database": {
+                            "status": "healthy",
+                            "message": "Database connected",
+                        }
                     },
                 )
         except Exception as e:
@@ -227,7 +229,7 @@ async def _check_database() -> dict[str, Any]:
         # This will be updated once database session is available
         from sqlalchemy import text
 
-        from ..database import session as db_session
+        from src.database import session as db_session
 
         # Try to get a database session
         async with db_session.get_db() as session:

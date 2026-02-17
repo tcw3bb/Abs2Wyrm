@@ -7,8 +7,9 @@ Implements three states: CLOSED (normal), OPEN (failing), HALF_OPEN (testing rec
 
 import logging
 import time
+from collections.abc import Callable
 from enum import Enum
-from typing import Any, Callable
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +24,6 @@ class CircuitState(Enum):
 
 class CircuitBreakerOpenError(Exception):
     """Raised when circuit breaker is open."""
-
-    pass
 
 
 class CircuitBreaker:
@@ -100,7 +99,11 @@ class CircuitBreaker:
             if self._should_attempt_reset():
                 self._transition_to_half_open()
             else:
-                elapsed = time.time() - self.last_failure_time if self.last_failure_time else 0
+                elapsed = (
+                    time.time() - self.last_failure_time
+                    if self.last_failure_time
+                    else 0
+                )
                 remaining = self.reset_timeout - elapsed
                 raise CircuitBreakerOpenError(
                     f"Circuit breaker '{self.name}' is OPEN "
@@ -142,9 +145,7 @@ class CircuitBreaker:
         if self.state == CircuitState.HALF_OPEN:
             self._transition_to_open("recovery failed")
         elif self.failure_count >= self.failure_threshold:
-            self._transition_to_open(
-                f"{self.failure_count} failures reached threshold"
-            )
+            self._transition_to_open(f"{self.failure_count} failures reached threshold")
 
     def _should_attempt_reset(self) -> bool:
         """

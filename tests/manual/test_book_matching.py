@@ -12,10 +12,11 @@ Demonstrates:
 
 import asyncio
 import sys
-sys.path.insert(0, '.')
 
-from src.bookwyrm.session import BookWyrmSession
+sys.path.insert(0, ".")
+
 from src.bookwyrm.client import BookWyrmClient
+from src.bookwyrm.session import BookWyrmSession
 from src.matching.book_matcher import BookMatcher
 
 
@@ -33,9 +34,7 @@ async def test_book_matching():
 
     print(f"\n1. Authenticating to {domain}...")
     async with BookWyrmSession(
-        domain=domain,
-        username=username,
-        password=password
+        domain=domain, username=username, password=password
     ) as session:
         await session.login()
         print("   ✓ Authenticated")
@@ -45,7 +44,7 @@ async def test_book_matching():
         matcher = BookMatcher(
             bookwyrm_client=client,
             min_confidence=0.80,  # 80% minimum confidence
-            enable_title_only=False  # Disable risky title-only matching
+            enable_title_only=False,  # Disable risky title-only matching
         )
         print("   ✓ Client and matcher ready")
 
@@ -57,28 +56,32 @@ async def test_book_matching():
         test_book_1 = {
             "title": "Dune",
             "author": "Frank Herbert",
-            "isbn": "9780441013593"  # Real Dune ISBN
+            "isbn": "9780441013593",  # Real Dune ISBN
         }
 
-        print(f"\nAudiobookshelf book: '{test_book_1['title']}' by '{test_book_1['author']}'")
+        print(
+            f"\nAudiobookshelf book: '{test_book_1['title']}' by '{test_book_1['author']}'"
+        )
         print(f"ISBN: {test_book_1['isbn']}")
 
         result_1 = await matcher.match_book(test_book_1)
 
-        print(f"\nMatch Result:")
+        print("\nMatch Result:")
         print(f"  Success: {result_1.success}")
         print(f"  Book ID: {result_1.book_id}")
-        print(f"  Confidence: {result_1.confidence.score:.3f} ({result_1.confidence.level.value})")
+        print(
+            f"  Confidence: {result_1.confidence.score:.3f} ({result_1.confidence.level.value})"
+        )
         print(f"  Strategy: {result_1.strategy.value}")
         print(f"  Auto-addable: {result_1.is_auto_addable()}")
         print(f"  Manual review needed: {result_1.is_manual_review_needed()}")
 
         if result_1.is_auto_addable():
-            print(f"\n  ✅ Would automatically add to BookWyrm (confidence >= 90%)")
+            print("\n  ✅ Would automatically add to BookWyrm (confidence >= 90%)")
         elif result_1.is_manual_review_needed():
-            print(f"\n  ⚠️  Would flag for manual review (confidence 80-89%)")
+            print("\n  ⚠️  Would flag for manual review (confidence 80-89%)")
         else:
-            print(f"\n  ❌ Would skip (confidence < 80%)")
+            print("\n  ❌ Would skip (confidence < 80%)")
 
         # Test Case 2: Fuzzy match (title + author, no ISBN)
         print("\n" + "=" * 70)
@@ -91,23 +94,29 @@ async def test_book_matching():
             # No ISBN - will use fuzzy matching
         }
 
-        print(f"\nAudiobookshelf book: '{test_book_2['title']}' by '{test_book_2['author']}'")
+        print(
+            f"\nAudiobookshelf book: '{test_book_2['title']}' by '{test_book_2['author']}'"
+        )
         print("No ISBN - will use fuzzy title/author matching")
 
         result_2 = await matcher.match_book(test_book_2)
 
-        print(f"\nMatch Result:")
+        print("\nMatch Result:")
         print(f"  Success: {result_2.success}")
         print(f"  Book ID: {result_2.book_id}")
-        print(f"  Confidence: {result_2.confidence.score:.3f} ({result_2.confidence.level.value})")
+        print(
+            f"  Confidence: {result_2.confidence.score:.3f} ({result_2.confidence.level.value})"
+        )
         print(f"  Strategy: {result_2.strategy.value}")
         print(f"  Candidates considered: {len(result_2.candidates)}")
         print(f"  Auto-addable: {result_2.is_auto_addable()}")
 
         if result_2.candidates:
-            print(f"\n  Top candidates:")
+            print("\n  Top candidates:")
             for i, candidate in enumerate(result_2.candidates[:3], 1):
-                print(f"    {i}. '{candidate.title}' by '{candidate.author}' (ID: {candidate.id})")
+                print(
+                    f"    {i}. '{candidate.title}' by '{candidate.author}' (ID: {candidate.id})"
+                )
 
         # Test Case 3: No match (obscure book)
         print("\n" + "=" * 70)
@@ -123,13 +132,13 @@ async def test_book_matching():
 
         result_3 = await matcher.match_book(test_book_3)
 
-        print(f"\nMatch Result:")
+        print("\nMatch Result:")
         print(f"  Success: {result_3.success}")
         print(f"  Confidence: {result_3.confidence.score:.3f}")
         print(f"  Action: {result_3.confidence.action}")
 
         if not result_3.success:
-            print(f"\n  ℹ️  No match found - would require manual mapping")
+            print("\n  ℹ️  No match found - would require manual mapping")
 
         # Summary
         print("\n" + "=" * 70)
@@ -164,5 +173,6 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"\n\n❌ Test failed: {e}")
         import traceback
+
         traceback.print_exc()
         sys.exit(1)

@@ -5,8 +5,6 @@ Handles exact ISBN-13/ISBN-10 matching with BookWyrm.
 """
 
 import logging
-from datetime import datetime
-from typing import Optional
 
 from src.bookwyrm.client import BookWyrmClient
 from src.bookwyrm.models import BookWyrmBook
@@ -35,7 +33,7 @@ class IsbnMatcher:
 
     async def try_match(
         self, isbn: str, title: str, author: str
-    ) -> Optional[tuple[BookWyrmBook, object]]:
+    ) -> tuple[BookWyrmBook, object] | None:
         """
         Try to match book by ISBN.
 

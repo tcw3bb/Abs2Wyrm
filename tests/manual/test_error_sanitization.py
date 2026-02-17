@@ -68,7 +68,7 @@ def test_validation_error_sanitization():
         {
             "loc": ["body", "email"],
             "msg": "Error in /home/user/audiobook-storygraph/src/models/user.py: "
-                   "Invalid email format",
+            "Invalid email format",
             "type": "value_error.email",
         },
         {
@@ -122,7 +122,9 @@ def main():
         print("  - File paths are redacted")
         print("  - Context is filtered")
 
-    print("\nNOTE: Full error details are ALWAYS logged server-side regardless of mode.")
+    print(
+        "\nNOTE: Full error details are ALWAYS logged server-side regardless of mode."
+    )
     print()
 
 

@@ -1,8 +1,8 @@
 # Phase 5 Implementation Plan: Book Matching Logic
 
-**Phase**: 5 - Book Matching Logic  
-**Duration**: Week 4 (~3-4 days)  
-**Prerequisites**: Phases 1-4 complete  
+**Phase**: 5 - Book Matching Logic
+**Duration**: Week 4 (~3-4 days)
+**Prerequisites**: Phases 1-4 complete
 **Goal**: Implement intelligent book matching between Audiobookshelf and BookWyrm
 
 ---
@@ -66,7 +66,7 @@ __all__ = [
 ]
 ```
 
-**Lines**: ~25  
+**Lines**: ~25
 **Tests**: N/A (package init)
 
 ---
@@ -90,7 +90,7 @@ __all__ = [
 - Handle multiple author formats (Last, First → First Last)
 - ISBN validation and normalization
 
-**Lines**: ~150  
+**Lines**: ~150
 **Tests**: 20+ tests
 
 **Example**:
@@ -119,7 +119,7 @@ normalize_isbn("978-0-12345-678-9")           # → "9780123456789"
 4. Apply penalty for length difference
 5. Handle edge cases (empty strings, None values)
 
-**Lines**: ~200  
+**Lines**: ~200
 **Tests**: 25+ tests
 
 **Example**:
@@ -162,7 +162,7 @@ class ConfidenceScore:
 - `calculate_confidence(match_scores: dict[str, float], strategy: str) -> ConfidenceScore`
 - `get_action_for_confidence(score: float) -> str`
 
-**Lines**: ~150  
+**Lines**: ~150
 **Tests**: 15+ tests
 
 **Example**:
@@ -207,26 +207,26 @@ class MatchResult:
 
 class BookMatcher:
     """Matches Audiobookshelf books to BookWyrm books."""
-    
+
     def __init__(self, bookwyrm_client: BookWyrmClient)
-    
+
     async def match_book(
         self,
         abs_book: dict[str, Any],
         min_confidence: float = 0.80
     ) -> MatchResult
-    
+
     async def _try_isbn_match(self, isbn: str) -> Optional[dict]
     async def _try_asin_match(self, asin: str) -> Optional[dict]
     async def _try_fuzzy_match(self, title: str, author: str) -> Optional[dict]
-    
+
     def _calculate_match_confidence(
         self,
         abs_book: dict,
         bw_book: dict,
         strategy: MatchStrategy
     ) -> ConfidenceScore
-    
+
     def _rank_candidates(
         self,
         abs_book: dict,
@@ -240,7 +240,7 @@ class BookMatcher:
 3. **Fuzzy title+author match** (confidence: variable 0.0-0.95)
 4. **Fuzzy title-only match** (confidence: variable 0.0-0.85)
 
-**Lines**: ~400  
+**Lines**: ~400
 **Tests**: 30+ tests
 
 **Example**:
@@ -328,7 +328,7 @@ Add to `src/config.py`:
 ```python
 class Settings(BaseSettings):
     # ... existing settings ...
-    
+
     # Book Matching Settings
     AUTO_ADD_CONFIDENCE_THRESHOLD: float = 0.90
     SUGGEST_CONFIDENCE_THRESHOLD: float = 0.80
