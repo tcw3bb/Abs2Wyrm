@@ -170,6 +170,78 @@ curl -X POST http://localhost:8000/api/users \
 
 ---
 
+## 📚 Manual Book Mapping
+
+When automatic book matching fails (no ISBN/ASIN match, poor title/author match), you can manually create a mapping between an Audiobookshelf book and a BookWyrm book.
+
+### When Do You Need Manual Mapping?
+
+- Book exists in both systems but has different metadata (different ISBN, missing ASIN, etc.)
+- Fuzzy matching confidence is too low (<80%)
+- You want to force a specific mapping
+
+### How to Create a Manual Mapping
+
+**Step 1: Get the Audiobookshelf Library Item ID**
+
+```bash
+# Check logs for unmatched books
+docker logs audiobook-sync | grep "No mapping found"
+
+# Example output:
+# No mapping found for book: Task Force Hammer (ID: dae3ab63-69e1-4634-84ce-64555c7129fe)
+```
+
+The ID is the UUID in parentheses: `dae3ab63-69e1-4634-84ce-64555c7129fe`
+
+**Step 2: Find the BookWyrm Book ID**
+
+1. Search for the book on your BookWyrm instance (e.g., bookwyrm.social)
+2. Open the book's page
+3. Look at the URL: `https://bookwyrm.social/book/1894739`
+4. The book ID is the number at the end: `1894739`
+
+**Step 3: Create the Mapping**
+
+Use the `manual_map_book.py` utility script:
+
+```bash
+# Syntax: python3 manual_map_book.py <abs_library_item_id> <bookwyrm_book_id>
+python3 manual_map_book.py dae3ab63-69e1-4634-84ce-64555c7129fe 1894739
+```
+
+**Output:**
+```
+✓ Successfully created manual mapping:
+  Audiobookshelf: Task Force Hammer (dae3ab63-69e1-4634-84ce-64555c7129fe)
+  BookWyrm: Task Force Hammer (Book ID: 1894739)
+```
+
+**Step 4: Verify the Mapping**
+
+The next time progress updates for that book, it will sync to BookWyrm automatically:
+
+```bash
+# Watch logs for sync activity
+docker logs audiobook-sync -f | grep "Task Force Hammer"
+```
+
+### Future Improvement: API Endpoint
+
+Manual mapping via API endpoint is planned for Phase 6.5:
+
+```bash
+# Coming soon:
+curl -X POST http://localhost:8000/api/mappings \
+  -H "Content-Type: application/json" \
+  -d '{
+    "abs_library_item_id": "dae3ab63-69e1-4634-84ce-64555c7129fe",
+    "bookwyrm_book_id": 1894739
+  }'
+```
+
+---
+
 ## 🔧 Development
 
 ### Setup Development Environment
