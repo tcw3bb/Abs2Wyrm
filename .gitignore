@@ -101,3 +101,7 @@ cosign.key
 Thumbs.db
 Desktop.ini
 old/
+
+# Node.js (for jscpd)
+node_modules/
+package-lock.json

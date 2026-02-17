@@ -19,6 +19,7 @@ detect-secrets==1.5.0  # Prevent API key commits
 pre-commit==3.6.0  # Pre-commit hook management
 radon==6.0.1  # Cyclomatic complexity analyzer
 pip-audit==2.10.0  # Dependency vulnerability scanner
+pydocstyle==6.3.0  # Docstring linting
 
 # Type Stubs
 types-aiofiles==23.2.0.0

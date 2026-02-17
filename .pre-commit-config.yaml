@@ -89,6 +89,29 @@ repos:
         pass_filenames: false
         always_run: true
 
+  # Phase 3: Documentation and duplication detection
+
+  # pydocstyle - Docstring linting
+  - repo: local
+    hooks:
+      - id: pydocstyle
+        name: pydocstyle check docstrings
+        entry: pydocstyle
+        language: python
+        additional_dependencies: [pydocstyle==6.3.0]
+        types: [python]
+        exclude: ^(tests/|examples/|old/|\.vulture_whitelist\.py)
+
+  # jscpd - Duplicate code detection
+  - repo: local
+    hooks:
+      - id: jscpd
+        name: jscpd check for duplicate code
+        entry: npx jscpd
+        language: system
+        pass_filenames: false
+        always_run: true
+
   # General checks
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0

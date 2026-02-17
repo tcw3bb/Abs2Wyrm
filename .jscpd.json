@@ -1,0 +1,22 @@
+{
+  "threshold": 3,
+  "reporters": ["console"],
+  "ignore": [
+    "**/__pycache__/**",
+    "**/venv/**",
+    "**/node_modules/**",
+    "**/.git/**",
+    "**/htmlcov/**",
+    "**/.pytest_cache/**",
+    "**/*.pyc",
+    "**/old/**",
+    "**/examples/**",
+    "**/.secrets.baseline"
+  ],
+  "format": ["python"],
+  "minLines": 10,
+  "minTokens": 50,
+  "blame": false,
+  "silent": false,
+  "exitCode": 0
+}

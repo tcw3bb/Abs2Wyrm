@@ -239,3 +239,28 @@ skips = [
 
 [tool.bandit.assert_used]
 exclude = ["*/tests/*"]
+
+[tool.pydocstyle]
+# Docstring linting configuration
+convention = "google"
+add_ignore = [
+    "D100",  # Missing docstring in public module (too verbose)
+    "D101",  # Missing docstring in public class (allow for simple classes)
+    "D102",  # Missing docstring in public method (allow for simple methods)
+    "D103",  # Missing docstring in public function (allow for simple functions)
+    "D104",  # Missing docstring in public package (too verbose)
+    "D105",  # Missing docstring in magic method
+    "D107",  # Missing docstring in __init__
+    "D200",  # One-line docstring should fit on one line (conflicts with convention)
+    "D202",  # No blank lines allowed after function docstring (too strict)
+    "D203",  # 1 blank line required before class docstring (conflicts with D211)
+    "D205",  # 1 blank line required between summary line and description (too strict)
+    "D212",  # Multi-line docstring summary should start at the second line (Google style uses first line)
+    "D213",  # Multi-line docstring summary should start at the second line (conflicts with D212)
+    "D301",  # Use r""" if any backslashes in a docstring (too strict)
+    "D401",  # First line should be in imperative mood (too strict)
+    "D403",  # First word should be capitalized (conflicts with proper nouns like FastAPI)
+    "D415",  # First line should end with a period (too strict)
+]
+match = "(?!test_|conftest\\.py|__init__\\.py).*\\.py"
+match_dir = "^(?!tests|examples|old|venv|node_modules|\\..*)[^_].*"
