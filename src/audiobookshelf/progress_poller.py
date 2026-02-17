@@ -238,6 +238,15 @@ class ProgressPoller:
             )
         )
 
+        # DEBUG: Log every check (first 3 books only to avoid spam)
+        if len(self._last_progress) <= 3 or library_item_id not in self._last_progress:
+            logger.info(
+                f"[DEBUG] {library_item_id[:8]}... - "
+                f"Progress: {progress:.1%}, LastUpdate: {last_update}, "
+                f"PrevUpdate: {last_known_update}, Delta: {progress_delta:.1%}, "
+                f"Changed: {has_changed}"
+            )
+
         if has_changed:
             logger.info(
                 f"Progress changed for {library_item_id}: "
@@ -283,6 +292,20 @@ class ProgressPoller:
                     f"Failed to create ProgressUpdate for {library_item_id}: {e}",
                     exc_info=True,
                 )
+        elif library_item_id not in self._last_progress:
+            # First time seeing this book - store initial state WITHOUT triggering sync
+            logger.info(
+                f"First poll for {library_item_id[:8]}... - "
+                f"storing initial progress: {progress:.1%}"
+            )
+            self._last_progress[library_item_id] = {
+                "lastUpdate": last_update,
+                "progress": progress,
+                "currentTime": current_time,
+                "duration": duration,
+                "isFinished": is_finished,
+            }
+            # Don't trigger callbacks for initial state - just store and continue
         else:
             logger.debug(
                 f"No significant progress change for {library_item_id}: "
