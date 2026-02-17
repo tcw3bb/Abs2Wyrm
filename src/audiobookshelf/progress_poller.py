@@ -1,0 +1,237 @@
+"""
+Progress polling service for Audiobookshelf.
+
+Since Audiobookshelf does not broadcast progress events via WebSocket in real-time,
+this module implements a polling mechanism to detect progress changes via REST API.
+"""
+
+import asyncio
+import logging
+from datetime import datetime
+from typing import Any, Callable, Optional
+
+from src.audiobookshelf.client import AudiobookshelfClient
+from src.audiobookshelf.models import ProgressUpdate
+
+logger = logging.getLogger(__name__)
+
+
+class ProgressPoller:
+    """
+    Polls Audiobookshelf REST API for progress changes.
+    
+    This is more reliable than WebSocket events, as ABS doesn't broadcast
+    progress updates in real-time via WebSocket for API key authentication.
+    """
+
+    def __init__(
+        self,
+        abs_client: AudiobookshelfClient,
+        poll_interval: int = 30,
+        min_progress_change: float = 0.01,  # 1% minimum change to trigger callback
+    ) -> None:
+        """
+        Initialize progress poller.
+
+        Args:
+            abs_client: Audiobookshelf client instance
+            poll_interval: Seconds between polls (default: 30)
+            min_progress_change: Minimum progress change to trigger callback (0.0-1.0)
+        """
+        self.abs_client = abs_client
+        self.poll_interval = poll_interval
+        self.min_progress_change = min_progress_change
+
+        # Track last known progress for each library item
+        self._last_progress: dict[str, dict[str, Any]] = {}
+
+        # Progress update callbacks
+        self._progress_callbacks: list[Callable[[ProgressUpdate], None]] = []
+
+        # Polling task
+        self._poll_task: Optional[asyncio.Task] = None
+        self._running = False
+
+    def on_progress_update(self, callback: Callable[[ProgressUpdate], None]) -> None:
+        """
+        Register a callback for progress update events.
+
+        Args:
+            callback: Function to call when progress changes are detected.
+                      Receives ProgressUpdate model with validated data.
+                      Can be sync or async function.
+        """
+        self._progress_callbacks.append(callback)
+        logger.debug(f"Registered progress callback: {callback.__name__}")
+
+    async def start(self) -> None:
+        """Start polling for progress changes."""
+        if self._running:
+            logger.warning("Progress poller already running")
+            return
+
+        self._running = True
+        self._poll_task = asyncio.create_task(self._poll_loop())
+        logger.info(
+            f"Progress poller started (interval: {self.poll_interval}s, "
+            f"min change: {self.min_progress_change:.1%})"
+        )
+
+    async def stop(self) -> None:
+        """Stop polling for progress changes."""
+        if not self._running:
+            logger.warning("Progress poller not running")
+            return
+
+        self._running = False
+
+        if self._poll_task and not self._poll_task.done():
+            self._poll_task.cancel()
+            try:
+                await self._poll_task
+            except asyncio.CancelledError:
+                pass
+
+        logger.info("Progress poller stopped")
+
+    async def _poll_loop(self) -> None:
+        """Main polling loop."""
+        logger.info(f"Poll loop started, running={self._running}")
+        while self._running:
+            try:
+                logger.debug(f"Executing poll check...")
+                await self._check_for_progress_changes()
+            except Exception as e:
+                logger.error(f"Error polling for progress changes: {e}", exc_info=True)
+
+            # Wait before next poll
+            logger.debug(f"Waiting {self.poll_interval}s until next poll")
+            await asyncio.sleep(self.poll_interval)
+
+    async def _check_for_progress_changes(self) -> None:
+        """
+        Poll REST API and check for progress changes.
+        
+        Compares current progress with last known progress and triggers
+        callbacks for significant changes.
+        """
+        try:
+            # Get current user progress via REST API
+            # We'll need to add a method to AudiobookshelfClient to fetch this
+            session = await self.abs_client._get_http_session()
+            
+            token = self.abs_client._token
+            if not token:
+                logger.warning("No token available for progress polling - skipping")
+                return
+            
+            logger.debug(f"Polling progress from {self.abs_client.base_url}/api/me")
+            headers = {"Authorization": f"Bearer {token}"}
+            async with session.get(
+                f"{self.abs_client.base_url}/api/me",
+                headers=headers,
+            ) as response:
+                if response.status != 200:
+                    logger.warning(
+                        f"Failed to fetch user progress: HTTP {response.status}"
+                    )
+                    return
+
+                data = await response.json()
+                media_progress = data.get("mediaProgress", [])
+                logger.debug(f"Found {len(media_progress)} items with progress")
+
+            # Process each progress item
+            for progress_item in media_progress:
+                library_item_id = progress_item.get("libraryItemId")
+                if not library_item_id:
+                    continue
+
+                # Check if this is a new or updated progress
+                await self._process_progress_item(library_item_id, progress_item)
+
+        except Exception as e:
+            logger.error(f"Error checking progress changes: {e}", exc_info=True)
+
+    async def _process_progress_item(
+        self, library_item_id: str, progress_item: dict[str, Any]
+    ) -> None:
+        """
+        Process a single progress item and trigger callbacks if changed.
+
+        Args:
+            library_item_id: Library item ID
+            progress_item: Progress data from API
+        """
+        last_update = progress_item.get("lastUpdate", 0)
+        current_time = progress_item.get("currentTime", 0.0)
+        duration = progress_item.get("duration", 0.0)
+        progress = progress_item.get("progress", 0.0)
+        is_finished = progress_item.get("isFinished", False)
+
+        # Get last known progress for this item
+        last_known = self._last_progress.get(library_item_id, {})
+        last_known_update = last_known.get("lastUpdate", 0)
+        last_known_progress = last_known.get("progress", 0.0)
+
+        # Check if progress has changed significantly
+        progress_delta = abs(progress - last_known_progress)
+        has_changed = (
+            last_update > last_known_update  # Timestamp changed
+            and (
+                progress_delta >= self.min_progress_change  # Significant progress change
+                or is_finished  # Book finished
+                or last_known.get("isFinished", False) != is_finished  # Finish status changed
+            )
+        )
+
+        if has_changed:
+            logger.info(
+                f"Progress changed for {library_item_id}: "
+                f"{last_known_progress:.1%} -> {progress:.1%} "
+                f"(delta: {progress_delta:.1%})"
+            )
+
+            # Update last known progress
+            self._last_progress[library_item_id] = {
+                "lastUpdate": last_update,
+                "progress": progress,
+                "currentTime": current_time,
+                "duration": duration,
+                "isFinished": is_finished,
+            }
+
+            # Create ProgressUpdate model and trigger callbacks
+            try:
+                progress_update = ProgressUpdate(
+                    libraryItemId=library_item_id,
+                    progress=progress,
+                    currentTime=current_time,
+                    duration=duration,
+                    isFinished=is_finished,
+                    timestamp=datetime.fromtimestamp(last_update / 1000.0),
+                )
+
+                # Call all registered callbacks
+                for callback in self._progress_callbacks:
+                    try:
+                        if asyncio.iscoroutinefunction(callback):
+                            await callback(progress_update)
+                        else:
+                            callback(progress_update)
+                    except Exception as e:
+                        logger.error(
+                            f"Error in progress callback {callback.__name__}: {e}",
+                            exc_info=True,
+                        )
+
+            except Exception as e:
+                logger.error(
+                    f"Failed to create ProgressUpdate for {library_item_id}: {e}",
+                    exc_info=True,
+                )
+        else:
+            logger.debug(
+                f"No significant progress change for {library_item_id}: "
+                f"{progress:.1%} (delta: {progress_delta:.1%})"
+            )

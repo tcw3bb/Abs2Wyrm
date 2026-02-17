@@ -53,17 +53,24 @@ async def init_db() -> None:
     Initialize database by creating all tables.
 
     Creates all tables defined in models.py if they don't exist.
+    Handles existing indexes gracefully.
 
     Raises:
-        SQLAlchemyError: If database initialization fails.
+        SQLAlchemyError: If database initialization fails (non-index errors).
     """
     try:
         async with engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
+            await conn.run_sync(Base.metadata.create_all, checkfirst=True)
         logger.info("Database initialized successfully")
     except SQLAlchemyError as e:
-        logger.error(f"Database initialization failed: {e}")
-        raise
+        # Check if error is about existing indexes (non-fatal)
+        error_msg = str(e).lower()
+        if "already exists" in error_msg and ("index" in error_msg or "unique constraint" in error_msg):
+            logger.warning(f"Database objects already exist (non-fatal): {e}")
+            # Don't raise - this is expected when restarting
+        else:
+            logger.error(f"Database initialization failed: {e}")
+            raise
 
 
 async def close_db() -> None:

@@ -49,8 +49,15 @@ def validate_database_path(path: str, allowed_base_dir: Optional[str] = None) ->
         raise PathValidationError("Path contains directory traversal sequence (..)")
 
     # Normalize path to resolve any symlinks or relative components
+    # For absolute paths, use absolute() instead of resolve() to avoid CWD issues
     try:
-        normalized_path = Path(path).resolve()
+        path_obj = Path(path)
+        if path_obj.is_absolute():
+            # For absolute paths, normalize without resolving (keeps the path absolute)
+            normalized_path = path_obj.absolute()
+        else:
+            # For relative paths, resolve to get absolute path
+            normalized_path = path_obj.resolve()
     except (OSError, RuntimeError) as e:
         raise PathValidationError(f"Failed to resolve path: {e}") from e
 

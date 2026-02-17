@@ -97,6 +97,13 @@ class Settings(BaseSettings):
         description="Minimum seconds between sync operations for same book",
     )
 
+    progress_poll_interval_seconds: int = Field(
+        default=30,
+        ge=10,
+        le=300,
+        description="Seconds between REST API polls for progress changes",
+    )
+
     # Book Matching Settings
     auto_match_threshold: float = Field(
         default=0.95,
@@ -360,6 +367,32 @@ class Settings(BaseSettings):
         ge=5,
         le=300,
         description="Database query timeout in seconds",
+    )
+
+    # Default User Configuration (for initial setup)
+    default_user_username: Optional[str] = Field(
+        default=None,
+        description="Default Audiobookshelf username (creates user on startup if not exists)",
+    )
+
+    default_user_abs_api_key: Optional[str] = Field(
+        default=None,
+        description="Default user's Audiobookshelf API key",
+    )
+
+    default_user_abs_password: Optional[str] = Field(
+        default=None,
+        description="Default user's Audiobookshelf password (alternative to API key)",
+    )
+
+    default_user_bookwyrm_username: Optional[str] = Field(
+        default=None,
+        description="Default user's BookWyrm username",
+    )
+
+    default_user_bookwyrm_password: Optional[str] = Field(
+        default=None,
+        description="Default user's BookWyrm password",
     )
 
     @field_validator("log_level")

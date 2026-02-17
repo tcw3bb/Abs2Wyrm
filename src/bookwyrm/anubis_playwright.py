@@ -7,10 +7,14 @@ This module provides a fallback mechanism using Playwright to:
 3. Transfer cookies to the main HTTP session
 """
 
+import asyncio
 import logging
 from typing import Optional, Dict
 
 logger = logging.getLogger(__name__)
+
+# Global lock to prevent multiple Playwright instances running concurrently
+_playwright_lock = asyncio.Lock()
 
 
 async def bypass_anubis_with_playwright(
@@ -37,64 +41,77 @@ async def bypass_anubis_with_playwright(
 
     logger.info("Using Playwright browser to bypass Anubis...")
 
-    try:
-        async with async_playwright() as p:
-            # Launch non-headless browser (some instances block headless)
-            # Use stealth mode to avoid detection
-            browser = await p.chromium.launch(
-                headless=False,
-                args=['--disable-blink-features=AutomationControlled']
-            )
-            context = await browser.new_context(
-                viewport={'width': 1920, 'height': 1080},
-                user_agent='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-            )
-            page = await context.new_page()
-
-            # Navigate and wait for Anubis to solve
-            logger.debug(f"Loading {url}")
-            await page.goto(url, wait_until='networkidle', timeout=30000)
-
-            # Wait for either login form or Anubis to finish
-            try:
-                # Wait up to 15 seconds for challenge to solve
-                # Note: BookWyrm uses "localname" not "username"
-                await page.wait_for_function(
-                    """() => {
-                        return document.body.innerText.includes('Username') ||
-                               document.body.innerText.includes('Password') ||
-                               document.querySelector('input[name="localname"]') !== null ||
-                               document.querySelector('input[name="password"]') !== null;
-                    }""",
-                    timeout=15000
+    # Acquire lock to prevent multiple browser instances
+    async with _playwright_lock:
+        logger.debug("Acquired Playwright lock, launching browser...")
+        
+        try:
+            async with async_playwright() as p:
+                # Launch headless browser with stealth args for Docker compatibility
+                # Use args to make headless less detectable
+                browser = await p.chromium.launch(
+                    headless=True,
+                    args=[
+                        '--disable-blink-features=AutomationControlled',
+                        '--no-sandbox',
+                        '--disable-dev-shm-usage',
+                        '--disable-gpu',
+                        '--disable-software-rasterizer'
+                    ]
                 )
-                logger.info("✓ Anubis challenge solved by browser")
-            except:
-                logger.warning("Timeout waiting for Anubis - may still be solving")
+                context = await browser.new_context(
+                    viewport={'width': 1920, 'height': 1080},
+                    user_agent='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+                )
+                page = await context.new_page()
 
-            # Check if we have the login form now
-            html = await page.content()
+                # Navigate and wait for Anubis to solve
+                logger.debug(f"Loading {url}")
+                await page.goto(url, wait_until='networkidle', timeout=30000)
 
-            # BookWyrm uses "localname" not "username"
-            if 'name="localname"' in html or 'name="csrfmiddlewaretoken"' in html:
-                logger.info("✓ Got login page - Anubis bypassed!")
+                # Wait for either login form or Anubis to finish
+                try:
+                    # Wait up to 15 seconds for challenge to solve
+                    # Note: BookWyrm uses "localname" not "username"
+                    await page.wait_for_function(
+                        """() => {
+                            return document.body.innerText.includes('Username') ||
+                                   document.body.innerText.includes('Password') ||
+                                   document.querySelector('input[name="localname"]') !== null ||
+                                   document.querySelector('input[name="password"]') !== null;
+                        }""",
+                        timeout=15000
+                    )
+                    logger.info("✓ Anubis challenge solved by browser")
+                except:
+                    logger.warning("Timeout waiting for Anubis - may still be solving")
 
-                # Extract all cookies
-                cookies = await context.cookies()
-                cookie_dict = {}
+                # Check if we have the login form now
+                html = await page.content()
 
-                for cookie in cookies:
-                    cookie_dict[cookie['name']] = cookie['value']
-                    if 'anubis' in cookie['name'].lower():
-                        logger.debug(f"Got Anubis cookie: {cookie['name']}")
+                # BookWyrm uses "localname" not "username"
+                if 'name="localname"' in html or 'name="csrfmiddlewaretoken"' in html:
+                    logger.info("✓ Got login page - Anubis bypassed!")
 
-                await browser.close()
-                return cookie_dict
-            else:
-                logger.error("Did not get login page after Anubis")
-                await browser.close()
-                return None
+                    # Extract all cookies
+                    cookies = await context.cookies()
+                    cookie_dict = {}
 
-    except Exception as e:
-        logger.error(f"Playwright bypass failed: {e}")
-        return None
+                    for cookie in cookies:
+                        name = cookie.get('name', '')
+                        value = cookie.get('value', '')
+                        if name:
+                            cookie_dict[name] = value
+                            if 'anubis' in name.lower():
+                                logger.debug(f"Got Anubis cookie: {name}")
+
+                    await browser.close()
+                    return cookie_dict
+                else:
+                    logger.error("Did not get login page after Anubis")
+                    await browser.close()
+                    return None
+
+        except Exception as e:
+            logger.error(f"Playwright bypass failed: {e}")
+            return None

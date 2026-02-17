@@ -143,18 +143,34 @@ class AudiobookshelfClient:
         # Get JWT token
         self._token = await self._login()
 
-        # Create Socket.IO client
+        # Create Socket.IO client with debug logging enabled
         self._sio = socketio.AsyncClient(
             reconnection=False,  # We handle reconnection ourselves
-            logger=False,
-            engineio_logger=False,
+            logger=True,
+            engineio_logger=True,
         )
 
         # Register event handlers
         self._sio.on("connect", self._on_connect)
         self._sio.on("disconnect", self._on_disconnect)
         self._sio.on("connect_error", self._on_connect_error)
+        
+        # Register handlers for known Audiobookshelf events
         self._sio.on("user_media_progress_updated", self._on_progress_update)
+        self._sio.on("user_item_progress_updated", self._on_progress_update)  # Alternative event name
+        self._sio.on("item_updated", self._on_any_event)
+        self._sio.on("current_user_token_update", self._on_any_event)
+        
+        # Catch-all event handler (python-socketio uses '*' for namespace, not event wildcard)
+        # We need to register a default handler for unhandled events
+        @self._sio.event
+        async def message(data):
+            logger.info(f"Received unhandled 'message' event: {data}")
+        
+        @self._sio.event  
+        async def __any__(event, *args):
+            """Catch-all for any unregistered event"""
+            logger.info(f"Received unregistered event '{event}': {args}")
 
         # Connect to server with JWT token
         try:
@@ -197,6 +213,14 @@ class AudiobookshelfClient:
         self._progress_callbacks.append(callback)
         logger.debug(f"Registered progress callback: {callback.__name__}")
 
+    async def _on_any_event(self, event: str, *args: Any) -> None:
+        """
+        Catch-all event handler to log all received events.
+        
+        This helps debug what events Audiobookshelf is actually sending.
+        """
+        logger.info(f"Received Socket.IO event: {event}, args: {args}")
+    
     async def _on_connect(self) -> None:
         """Handle successful connection to WebSocket server."""
         self._reconnect_attempts = 0

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.audiobookshelf.client import AudiobookshelfClient
 from src.audiobookshelf.models import ProgressUpdate
+from src.audiobookshelf.progress_poller import ProgressPoller
 from src.bookwyrm.client import BookWyrmClient
 from src.clients.factory import create_abs_client, create_bookwyrm_client
 from src.config import get_settings
@@ -43,6 +44,7 @@ class SyncWorker:
         """
         self.db_session_factory = db_session_factory
         self.connections: dict[int, AudiobookshelfClient] = {}
+        self.pollers: dict[int, ProgressPoller] = {}  # Add progress pollers
         self.running = False
         self.settings = get_settings()
         self._tasks: list[asyncio.Task] = []
@@ -111,6 +113,16 @@ class SyncWorker:
 
         self._tasks.clear()
 
+        # Stop all progress pollers
+        for user_id, poller in list(self.pollers.items()):
+            try:
+                logger.info(f"Stopping progress poller for user {user_id}")
+                await poller.stop()
+            except Exception as e:
+                logger.error(f"Error stopping poller for user {user_id}: {e}")
+
+        self.pollers.clear()
+
         # Disconnect all clients
         for user_id, client in list(self.connections.items()):
             try:
@@ -141,7 +153,7 @@ class SyncWorker:
                 ),
             )
 
-            # Register progress callback
+            # Register progress callback for WebSocket events (if they exist)
             client.on_progress_update(
                 lambda progress_update: asyncio.create_task(
                     self._handle_progress_event(user.id, progress_update, client)
@@ -154,8 +166,33 @@ class SyncWorker:
             # Store connection
             self.connections[user.id] = client
 
+            # Create ProgressPoller for REST API polling
+            # This is the primary mechanism for detecting progress changes
+            poller = ProgressPoller(
+                abs_client=client,
+                poll_interval=self.settings.progress_poll_interval_seconds,
+                min_progress_change=user.min_progress_change / 100.0,
+            )
+
+            # Register progress callback for polling
+            poller.on_progress_update(
+                lambda progress_update: asyncio.create_task(
+                    self._handle_progress_event(user.id, progress_update, client)
+                )
+            )
+
+            # Start polling
+            await poller.start()
+
+            # Store poller
+            self.pollers[user.id] = poller
+
             logger.info(
                 f"Connected to Audiobookshelf for user {user.id} ({user.username})"
+            )
+            logger.info(
+                f"Started progress polling for user {user.id} "
+                f"(interval: {self.settings.progress_poll_interval_seconds}s)"
             )
 
         except Exception as e:

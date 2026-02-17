@@ -127,19 +127,34 @@ def validate_database_url(v: str) -> str:
     # Validate SQLite database paths
     if "sqlite" in v.lower():
         # Extract path from URL
+        # sqlite:///relative/path.db or sqlite:////absolute/path.db
         if ":///" in v:
-            db_path = v.split("///")[1]
+            # Get everything after sqlite+aiosqlite:// or sqlite://
+            parts = v.split("://", 1)
+            if len(parts) == 2:
+                # Remove leading slashes to get actual path
+                path_part = parts[1]
+                # For sqlite:////absolute/path, we get //absolute/path
+                # For sqlite:///relative/path, we get /relative/path
+                if path_part.startswith("//"):
+                    # Absolute path (4 slashes total: sqlite:////path)
+                    db_path = path_part[1:]  # Remove one slash to get /path
+                elif path_part.startswith("/"):
+                    # Relative path (3 slashes total: sqlite:///path)
+                    db_path = path_part[1:]  # Remove slash to get relative path
+                else:
+                    db_path = path_part
 
-            # Validate path for security
-            from ..utils.path_validator import (
-                PathValidationError,
-                validate_database_path,
-            )
+                # Validate path for security
+                from ..utils.path_validator import (
+                    PathValidationError,
+                    validate_database_path,
+                )
 
-            try:
-                # Allow ./data/ for development, /data/ for production
-                validate_database_path(db_path)
-            except PathValidationError as e:
-                raise ValueError(f"Invalid database path: {e}") from e
+                try:
+                    # Allow ./data/ for development, /data/ for production
+                    validate_database_path(db_path)
+                except PathValidationError as e:
+                    raise ValueError(f"Invalid database path: {e}") from e
 
     return v

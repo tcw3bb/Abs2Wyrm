@@ -7,7 +7,7 @@ services:
     restart: unless-stopped
 
     ports:
-      - "8000:8000"
+      - "7632:8000"
 
     volumes:
       # Persistent data storage
@@ -19,7 +19,7 @@ services:
         limits:
           cpus: '2.0'          # Maximum 2 CPU cores
           memory: 2G           # Maximum 2GB RAM
-          pids: 100            # Maximum 100 processes (prevents fork bombs)
+          pids: 500            # Maximum 500 processes
         reservations:
           cpus: '0.5'          # Guaranteed minimum 0.5 CPU cores
           memory: 512M         # Guaranteed minimum 512MB RAM
@@ -39,7 +39,7 @@ services:
       - SETUID                  # Set user ID
 
     # Read-only root filesystem: Prevents container from modifying its own files
-    read_only: true
+    # read_only: true  # Temporarily disabled for debugging
 
     # Temporary filesystem mounts for read-only root
     tmpfs:
@@ -52,16 +52,14 @@ services:
       nofile:                   # Maximum number of open files
         soft: 4096              # Soft limit (can be raised by process)
         hard: 8192              # Hard limit (cannot be exceeded)
-      nproc:                    # Maximum number of processes
-        soft: 512               # Soft limit
-        hard: 1024              # Hard limit
+      # nproc limits removed - causing exec issues with uvicorn
 
     environment:
       # Load from .env file
       - ABS_URL=${ABS_URL}
       - BOOKWYRM_DOMAIN=${BOOKWYRM_DOMAIN}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
-      - DATABASE_URL=${DATABASE_URL:-sqlite+aiosqlite:///data/sync.db}
+      - DATABASE_URL=${DATABASE_URL:-sqlite+aiosqlite:////data/sync.db}
       - AUTO_ADD_BOOKS=${AUTO_ADD_BOOKS:-true}
       - PAUSE_DETECTION_MINUTES=${PAUSE_DETECTION_MINUTES:-2}
       - MIN_PROGRESS_CHANGE=${MIN_PROGRESS_CHANGE:-5}

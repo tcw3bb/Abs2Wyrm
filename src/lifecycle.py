@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     # Initialize logging
     log_level = os.getenv("LOG_LEVEL", "INFO")
-    log_file = os.getenv("LOG_FILE", "/data/logs/sync.log")
+    log_file = os.getenv("LOG_FILE", "./data/logs/sync.log")
     log_max_bytes = int(os.getenv("LOG_MAX_BYTES", "10485760"))
     log_backup_count = int(os.getenv("LOG_BACKUP_COUNT", "5"))
     json_format = os.getenv("LOG_JSON_FORMAT", "false").lower() == "true"
@@ -55,10 +55,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     logger.info("Logging configured successfully")
 
     # Validate configuration
-    try:
-        from .config import get_settings
+    from .config import get_settings
 
-        settings = get_settings()
+    settings = get_settings()  # Always load settings first
+    
+    try:
         validate_and_log_errors(settings, fail_on_error=not settings.dev_mode)
         logger.info("Configuration validation completed")
     except Exception as e:
@@ -73,6 +74,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         logger.info("Initializing database")
         await db_session.init_db()
         logger.info("Database initialized successfully")
+
+        # Create default user if configured
+        try:
+            from .bootstrap import create_default_user_if_needed
+            from .database.session import get_db
+
+            async with get_db() as session:
+                await create_default_user_if_needed(session, settings)
+        except Exception as e:
+            logger.error(f"Failed to create default user: {e}")
+            # Don't fail startup if default user creation fails
 
         # Initialize health checker
         app.state.health_checker = HealthChecker(db_session.get_db)

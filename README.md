@@ -99,7 +99,21 @@ Edit `.env` with your settings:
 ABS_URL=http://audiobookshelf:8080
 
 # BookWyrm
-BOOKWYRM_DOMAIN=bookwyrm.example.com
+BOOKWYRM_DOMAIN=bookwyrm.social  # or your self-hosted instance
+
+# Security - Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+ENCRYPTION_KEY=<generate-with-cryptography>
+
+# Database (use 4 slashes for absolute paths in Docker)
+DATABASE_URL=sqlite+aiosqlite:////data/sync.db
+
+# Default User (Optional - creates user automatically on startup)
+# Use either abs_api_key (recommended) OR abs_password
+DEFAULT_USER_USERNAME=your_audiobookshelf_username
+DEFAULT_USER_ABS_API_KEY=your_abs_api_token  # Generate in ABS Settings > Account
+# DEFAULT_USER_ABS_PASSWORD=your_abs_password  # Alternative to API key
+DEFAULT_USER_BOOKWYRM_USERNAME=your_bookwyrm_username
+DEFAULT_USER_BOOKWYRM_PASSWORD=your_bookwyrm_password
 
 # Sync Settings
 AUTO_ADD_BOOKS=true
@@ -107,13 +121,52 @@ PAUSE_DETECTION_MINUTES=2
 MIN_PROGRESS_CHANGE=5
 
 # Monitoring
+ENABLE_NTFY=false
 NTFY_URL=https://ntfy.sh/your-topic
-ENABLE_WEBHOOKS=true
+ENABLE_WEBHOOKS=false
 WEBHOOK_URL=https://your-webhook.com/endpoint
-
-# Security
-ENCRYPTION_KEY=<generate-with-cryptography>
 ```
+
+#### User Management
+
+**Option 1: Default User (Recommended for single-user setup)**
+
+Add credentials to `.env` file and the user will be created automatically on startup:
+
+```bash
+DEFAULT_USER_USERNAME=myusername
+DEFAULT_USER_ABS_API_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+DEFAULT_USER_BOOKWYRM_USERNAME=mybookwyrmuser
+DEFAULT_USER_BOOKWYRM_PASSWORD=MySecurePass123!
+```
+
+**Option 2: API Registration (Multi-user setup)**
+
+Use the API to register users manually:
+
+```bash
+curl -X POST http://localhost:8000/api/users \
+  -H "Content-Type: application/json" \
+  -d '{
+    "username": "myusername",
+    "abs_api_key": "your_audiobookshelf_api_token",
+    "bookwyrm_username": "mybookwyrmuser",
+    "bookwyrm_password": "MySecurePass123!"
+  }'
+```
+
+**Getting your Audiobookshelf API Key:**
+1. Open Audiobookshelf web interface
+2. Go to Settings > Account
+3. Click "Generate API Token"
+4. Copy the token (starts with `eyJhbGciO...`)
+
+**Password Requirements:**
+- Minimum 12 characters
+- At least 1 uppercase letter
+- At least 1 lowercase letter
+- At least 1 number
+- At least 1 special character
 
 ---
 
