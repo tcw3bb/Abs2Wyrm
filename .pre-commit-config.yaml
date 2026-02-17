@@ -63,6 +63,32 @@ repos:
         args: ["src/", ".vulture_whitelist.py", "--min-confidence", "80"]
         exclude: ^tests/
 
+  # Phase 2: Code complexity and dependency security
+
+  # radon - Cyclomatic complexity analyzer
+  - repo: local
+    hooks:
+      - id: radon-cc
+        name: radon complexity check
+        entry: radon cc
+        language: python
+        additional_dependencies: [radon==6.0.1]
+        args: ["src/", "--min", "B", "--show-complexity"]
+        pass_filenames: false
+        always_run: true
+
+  # pip-audit - Dependency vulnerability scanner
+  - repo: local
+    hooks:
+      - id: pip-audit
+        name: pip-audit check dependencies
+        entry: pip-audit
+        language: python
+        additional_dependencies: [pip-audit==2.10.0]
+        args: ["-r", "requirements.txt", "-r", "requirements-dev.txt", "--desc", "on"]
+        pass_filenames: false
+        always_run: true
+
   # General checks
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
