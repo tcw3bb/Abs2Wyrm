@@ -44,7 +44,7 @@ async def get_abs_client(
         HTTPException 404: If user not found
     """
     user = await db.get(User, user_id)
-    if not user:
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"User with ID {user_id} not found",
@@ -96,7 +96,7 @@ async def get_bookwyrm_client(
         HTTPException 404: If user not found
     """
     user = await db.get(User, user_id)
-    if not user:
+    if user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=f"User with ID {user_id} not found",
@@ -168,7 +168,7 @@ async def get_unmatched_books(
     try:
         # Get user from database
         user = await db.get(User, user_id)
-        if not user:
+        if user is None:
             logger.warning(f"User not found: ID {user_id}")
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -240,7 +240,7 @@ async def search_bookwyrm(
     try:
         # Get user from database
         user = await db.get(User, user_id)
-        if not user:
+        if user is None:
             logger.warning(f"User not found: ID {user_id}")
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,

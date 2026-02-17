@@ -189,7 +189,7 @@ class AudiobookshelfClient:
                 if response.status == 200:
                     data = await response.json()
                     token = data.get("user", {}).get("token")
-                    if not token:
+                    if token is None:
                         raise AuthenticationError("No token in login response")
                     logger.info("Successfully authenticated with Audiobookshelf")
                     token_str: str = str(token)

@@ -179,7 +179,7 @@ class BookMatcher:
 
         if isbn:
             result = await self._try_isbn_match(isbn, title, author, threshold)
-            if result:
+            if result is not None:
                 if result.confidence.score >= threshold:
                     logger.info(
                         f"ISBN match found: {result.book_id} (confidence: {result.confidence.score})"
@@ -189,7 +189,7 @@ class BookMatcher:
 
         if asin:
             result = await self._try_asin_match(asin, title, author, threshold)
-            if result:
+            if result is not None:
                 if result.confidence.score >= threshold:
                     logger.info(
                         f"ASIN match found: {result.book_id} (confidence: {result.confidence.score})"
@@ -201,7 +201,7 @@ class BookMatcher:
             result = await self._try_openlibrary_match(
                 openlibrary_id, title, author, threshold
             )
-            if result:
+            if result is not None:
                 if result.confidence.score >= threshold:
                     logger.info(
                         f"OpenLibrary ID match found: {result.book_id} (confidence: {result.confidence.score})"
@@ -211,7 +211,7 @@ class BookMatcher:
 
         if title and author:
             result = await self._try_fuzzy_match(title, author, threshold)
-            if result:
+            if result is not None:
                 if result.confidence.score >= threshold:
                     logger.info(
                         f"Fuzzy match found: {result.book_id} (confidence: {result.confidence.score})"
@@ -221,7 +221,7 @@ class BookMatcher:
 
         if self.enable_title_only and title:
             result = await self._try_title_only_match(title, author, threshold)
-            if result:
+            if result is not None:
                 if result.confidence.score >= threshold:
                     logger.warning(
                         f"Title-only match found: {result.book_id} (confidence: {result.confidence.score}) - VERIFY!"

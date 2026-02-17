@@ -91,7 +91,7 @@ class MappingManager:
         result_user = await self.db_session.execute(stmt_user)
         user = result_user.scalar_one_or_none()
 
-        if not user or not user.auto_add_books:
+        if user is None or not user.auto_add_books:
             logger.info(
                 f"Auto-add disabled for user {user_id}, skipping automatic match for {abs_book_id}"
             )

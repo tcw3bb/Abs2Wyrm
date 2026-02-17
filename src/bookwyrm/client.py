@@ -284,7 +284,7 @@ class BookWyrmClient:
             await self.session.refresh_if_needed()
 
             csrf_token = self.session.get_csrf_token()
-            if not csrf_token:
+            if csrf_token is None:
                 raise SessionExpiredError("No CSRF token available")
 
             # BookWyrm uses book_id in URL path, not form data
@@ -339,7 +339,7 @@ class BookWyrmClient:
             # Get readthrough ID for this book
             readthrough_id = await self._get_readthrough_id(book_id)
 
-            if not readthrough_id:
+            if readthrough_id is None:
                 logger.warning(
                     f"No readthrough found for book {book_id}. "
                     "Book must be added to shelf before updating progress."
@@ -350,7 +350,7 @@ class BookWyrmClient:
             await self.session.refresh_if_needed()
 
             csrf_token = self.session.get_csrf_token()
-            if not csrf_token:
+            if csrf_token is None:
                 raise SessionExpiredError("No CSRF token available")
 
             # Use /edit-readthrough to update existing readthrough's progress
@@ -420,7 +420,7 @@ class BookWyrmClient:
             await self.session.refresh_if_needed()
 
             csrf_token = self.session.get_csrf_token()
-            if not csrf_token:
+            if csrf_token is None:
                 raise SessionExpiredError("No CSRF token available")
 
             # BookWyrm uses book_id in URL path, not form data
@@ -634,7 +634,7 @@ class BookWyrmClient:
         try:
             # Extract book ID (required field)
             book_id = self._extract_book_id(data)
-            if not book_id:
+            if book_id is None:
                 logger.warning(f"No book ID found in {source} data")
                 return None
 
@@ -713,6 +713,6 @@ class BookWyrmClient:
             ValueError: If required fields missing.
         """
         book = self._parse_book_data(data, source="details")
-        if not book:
+        if book is None:
             raise ValueError("Failed to parse book data: missing required fields")
         return book
