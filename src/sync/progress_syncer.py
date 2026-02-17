@@ -204,6 +204,9 @@ class ProgressSyncer:
             # 5. Sync to BookWyrm (expects 0-100)
             bookwyrm_book_id = int(mapping.bookwyrm_book_id)
 
+            # Ensure circuit breaker exists for this user
+            self._get_circuit_breaker(user_id)
+
             if is_finished:
                 success = await self.bookwyrm_syncer.sync_finished(
                     user_id, abs_book_id, bookwyrm_book_id

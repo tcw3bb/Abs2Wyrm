@@ -141,8 +141,15 @@ class ProgressPoller:
                 media_progress = data.get("mediaProgress", [])
                 logger.debug(f"Found {len(media_progress)} items with progress")
 
+            # Filter to only: in-progress books + last 5 finished books
+            filtered_progress = self._filter_relevant_books(media_progress)
+            logger.debug(
+                f"Filtered to {len(filtered_progress)} relevant books "
+                f"(in-progress + last 5 finished)"
+            )
+
             # Process each progress item
-            for progress_item in media_progress:
+            for progress_item in filtered_progress:
                 library_item_id = progress_item.get("libraryItemId")
                 if not library_item_id:
                     continue
@@ -152,6 +159,52 @@ class ProgressPoller:
 
         except Exception as e:
             logger.error(f"Error checking progress changes: {e}", exc_info=True)
+
+    def _filter_relevant_books(
+        self, media_progress: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """
+        Filter books to only sync recent/active books.
+        
+        Strategy:
+        - Include ALL in-progress books (not finished)
+        - Include only the LAST 5 finished books (by lastUpdate timestamp)
+        
+        This prevents syncing hundreds of old finished books on startup.
+        
+        Args:
+            media_progress: Full list of media progress from Audiobookshelf
+            
+        Returns:
+            Filtered list of relevant books to sync
+        """
+        in_progress = []
+        finished = []
+        
+        for item in media_progress:
+            is_finished = item.get("isFinished", False)
+            progress = item.get("progress", 0.0)
+            
+            # Consider a book "in progress" if:
+            # - Not marked as finished, OR
+            # - Progress is between 0.01% and 99.9% (to catch edge cases)
+            if not is_finished or (0.0001 < progress < 0.999):
+                in_progress.append(item)
+            else:
+                finished.append(item)
+        
+        # Sort finished books by lastUpdate (most recent first)
+        finished.sort(key=lambda x: x.get("lastUpdate", 0), reverse=True)
+        
+        # Take only last 5 finished books
+        recent_finished = finished[:5]
+        
+        logger.info(
+            f"Book filter: {len(in_progress)} in-progress, "
+            f"{len(recent_finished)} recent finished (out of {len(finished)} total finished)"
+        )
+        
+        return in_progress + recent_finished
 
     async def _process_progress_item(
         self, library_item_id: str, progress_item: dict[str, Any]
