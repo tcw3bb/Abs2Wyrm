@@ -21,6 +21,7 @@ class BookWyrmBook(BaseModel):
     author: str = Field(..., description="Primary author name")
     cover_url: Optional[str] = Field(None, description="Cover image URL")
     isbn: Optional[str] = Field(None, description="ISBN-13 or ISBN-10")
+    openlibrary_key: Optional[str] = Field(None, description="OpenLibrary ID (e.g., OL56973184M)")
 
     def __repr__(self) -> str:
         return (

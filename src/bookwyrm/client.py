@@ -198,6 +198,58 @@ class BookWyrmClient:
 
         return await retry_async(_lookup, max_attempts=3)
 
+    async def get_book_by_openlibrary_id(
+        self, openlibrary_id: str
+    ) -> Optional[BookWyrmBook]:
+        """
+        Lookup book by OpenLibrary ID.
+
+        Args:
+            openlibrary_id: OpenLibrary ID (e.g., OL56973184M).
+
+        Returns:
+            BookWyrmBook if found, None otherwise.
+
+        Raises:
+            SessionExpiredError: If session expires during request.
+            RateLimitError: If rate limit exceeded.
+        """
+        logger.info(f"Looking up book by OpenLibrary ID: {openlibrary_id}")
+
+        async def _lookup() -> Optional[BookWyrmBook]:
+            await self.rate_limiter.acquire()
+            await self.session.refresh_if_needed()
+
+            # Try OpenLibrary book endpoint
+            url = f"{self.session.base_url}/book/{openlibrary_id}.json"
+
+            async with self.session._session.get(url) as response:
+                if response.status == 404:
+                    logger.warning(
+                        f"Book not found for OpenLibrary ID: {openlibrary_id}"
+                    )
+                    return None
+
+                await self._handle_response_errors(response)
+                data = await response.json()
+
+                # Parse book data
+                if isinstance(data, dict):
+                    book = self._parse_book(data)
+                    logger.info(f"Found book: {book.title} (ID: {book.id})")
+                    return book
+                elif isinstance(data, list) and data:
+                    books = self._parse_search_results_array(data)
+                    if books:
+                        book = books[0]
+                        logger.info(f"Found book: {book.title} (ID: {book.id})")
+                        return book
+
+                logger.warning(f"Empty result for OpenLibrary ID: {openlibrary_id}")
+                return None
+
+        return await retry_async(_lookup, max_attempts=3)
+
     async def add_to_shelf(
         self,
         book_id: int,
@@ -475,10 +527,14 @@ class BookWyrmClient:
         # Extract ISBN (prefer ISBN-13)
         isbn = data.get("isbn_13") or data.get("isbn_10") or data.get("isbn")
 
+        # Extract OpenLibrary key
+        openlibrary_key = data.get("openlibrary_key")
+
         return BookWyrmBook(
             id=data["id"],
             title=data["title"],
             author=author_name,
             cover_url=data.get("cover"),
             isbn=isbn,
+            openlibrary_key=openlibrary_key,
         )

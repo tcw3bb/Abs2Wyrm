@@ -13,6 +13,8 @@ black==23.11.0
 mypy==1.7.1
 flake8==6.1.0
 isort==5.12.0
+vulture==2.11  # Dead code detection
+pre-commit==3.6.0  # Pre-commit hook management
 
 # Type Stubs
 types-aiofiles==23.2.0.0

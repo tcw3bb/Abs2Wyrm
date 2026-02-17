@@ -259,6 +259,37 @@ def create_asin_confidence(asin: str, book_id: int) -> ConfidenceScore:
     )
 
 
+def create_openlibrary_confidence(openlibrary_id: str, book_id: int) -> ConfidenceScore:
+    """
+    Create confidence score for OpenLibrary ID exact match.
+
+    OpenLibrary ID matches are given very high confidence (0.97).
+    Slightly lower than ISBN (0.99) because OpenLibrary IDs can point
+    to different editions of the same work.
+
+    Args:
+        openlibrary_id: Matched OpenLibrary ID.
+        book_id: BookWyrm book ID.
+
+    Returns:
+        ConfidenceScore with VERY_HIGH level.
+
+    Examples:
+        >>> conf = create_openlibrary_confidence("OL123456M", 12345)
+        >>> conf.score
+        0.97
+        >>> conf.should_auto_add()
+        True
+    """
+    return ConfidenceScore(
+        score=0.97,
+        level=ConfidenceLevel.VERY_HIGH,
+        strategy="openlibrary_exact",
+        details={"openlibrary_id": openlibrary_id, "book_id": book_id, "match_type": "exact"},
+        action="auto_add",
+    )
+
+
 def create_fuzzy_confidence(
     title_score: float, author_score: float, book_id: int, book_title: str
 ) -> ConfidenceScore:

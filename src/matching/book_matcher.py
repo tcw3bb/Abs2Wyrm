@@ -18,6 +18,7 @@ from src.matching.asin_matcher import AsinMatcher
 from src.matching.confidence import ConfidenceLevel, ConfidenceScore
 from src.matching.fuzzy_matcher import FuzzyMatcher
 from src.matching.isbn_matcher import IsbnMatcher
+from src.matching.openlibrary_matcher import OpenLibraryMatcher
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,7 @@ class MatchStrategy(Enum):
 
     ISBN_EXACT = "isbn_exact"  # ISBN-13 exact match (highest priority)
     ASIN_EXACT = "asin_exact"  # ASIN exact match (second priority)
+    OPENLIBRARY_EXACT = "openlibrary_exact"  # OpenLibrary ID exact match (third priority)
     TITLE_AUTHOR_FUZZY = "title_author_fuzzy"  # Fuzzy title+author match
     TITLE_ONLY_FUZZY = "title_only_fuzzy"  # Fuzzy title-only match (lowest priority)
 
@@ -96,8 +98,9 @@ class BookMatcher:
     Uses multiple strategies in priority order:
     1. ISBN exact match (confidence: 0.99)
     2. ASIN exact match (confidence: 0.98)
-    3. Fuzzy title+author match (confidence: variable 0.0-0.95)
-    4. Fuzzy title-only match (confidence: variable 0.0-0.85, if enabled)
+    3. OpenLibrary ID exact match (confidence: 0.97)
+    4. Fuzzy title+author match (confidence: variable 0.0-0.95)
+    5. Fuzzy title-only match (confidence: variable 0.0-0.85, if enabled)
     """
 
     def __init__(
@@ -121,6 +124,7 @@ class BookMatcher:
         # Initialize strategy matchers
         self.isbn_matcher = IsbnMatcher(bookwyrm_client)
         self.asin_matcher = AsinMatcher(bookwyrm_client)
+        self.openlibrary_matcher = OpenLibraryMatcher(bookwyrm_client)
         self.fuzzy_matcher = FuzzyMatcher(bookwyrm_client, enable_title_only)
 
     async def match_book(
@@ -138,6 +142,7 @@ class BookMatcher:
                 - author: Author name (optional)
                 - isbn: ISBN (optional)
                 - asin: ASIN (optional)
+                - openlibrary_id: OpenLibrary ID (optional)
             min_confidence: Override default minimum confidence.
 
         Returns:
@@ -163,9 +168,10 @@ class BookMatcher:
         author = abs_book.get("author", "")
         isbn = abs_book.get("isbn", "")
         asin = abs_book.get("asin", "")
+        openlibrary_id = abs_book.get("openlibrary_id", "")
 
         logger.info(
-            f"Matching book: '{title}' by '{author}' (ISBN: {isbn}, ASIN: {asin})"
+            f"Matching book: '{title}' by '{author}' (ISBN: {isbn}, ASIN: {asin}, OpenLibrary: {openlibrary_id})"
         )
 
         all_candidates: list[BookWyrmBook] = []
@@ -192,7 +198,18 @@ class BookMatcher:
                     return result
                 all_candidates.extend(result.candidates)
 
-        # Strategy 3: Fuzzy title+author match
+        # Strategy 3: OpenLibrary ID exact match
+        if openlibrary_id:
+            result = await self._try_openlibrary_match(openlibrary_id, title, author, threshold)
+            if result:
+                if result.confidence.score >= threshold:
+                    logger.info(
+                        f"OpenLibrary ID match found: {result.book_id} (confidence: {result.confidence.score})"
+                    )
+                    return result
+                all_candidates.extend(result.candidates)
+
+        # Strategy 4: Fuzzy title+author match
         if title and author:
             result = await self._try_fuzzy_match(title, author, threshold)
             if result:
@@ -203,7 +220,7 @@ class BookMatcher:
                     return result
                 all_candidates.extend(result.candidates)
 
-        # Strategy 4: Fuzzy title-only match (if enabled)
+        # Strategy 5: Fuzzy title-only match (if enabled)
         if self.enable_title_only and title:
             result = await self._try_title_only_match(title, author, threshold)
             if result:
@@ -288,6 +305,36 @@ class BookMatcher:
                 book_id=book.id,
                 confidence=confidence,
                 strategy=MatchStrategy.ASIN_EXACT,
+                candidates=[book],
+                timestamp=datetime.utcnow(),
+            )
+
+        return None
+
+    async def _try_openlibrary_match(
+        self, openlibrary_id: str, title: str, author: str, threshold: float
+    ) -> Optional[MatchResult]:
+        """
+        Try to match book by OpenLibrary ID using OpenLibrary matcher strategy.
+
+        Args:
+            openlibrary_id: OpenLibrary ID string (e.g., OL56973184M).
+            title: Book title (for verification).
+            author: Author name (for verification).
+            threshold: Minimum confidence threshold.
+
+        Returns:
+            MatchResult if OpenLibrary ID found, None otherwise.
+        """
+        match_result = await self.openlibrary_matcher.try_match(openlibrary_id, title, author)
+
+        if match_result:
+            book, confidence = match_result
+            return MatchResult(
+                success=True,
+                book_id=book.id,
+                confidence=confidence,
+                strategy=MatchStrategy.OPENLIBRARY_EXACT,
                 candidates=[book],
                 timestamp=datetime.utcnow(),
             )

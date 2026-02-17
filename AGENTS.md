@@ -45,8 +45,23 @@ mypy src/
 # Lint with flake8
 flake8 src/ tests/
 
+# Check for dead code with vulture
+vulture src/ .vulture_whitelist.py --min-confidence 80
+
 # Run all checks
-black --check src/ tests/ && mypy src/ && flake8 src/ tests/ && pytest
+black --check src/ tests/ && mypy src/ && flake8 src/ tests/ && vulture src/ .vulture_whitelist.py --min-confidence 80 && pytest
+```
+
+### Pre-commit Hooks
+```bash
+# Install pre-commit hooks (one-time setup)
+pre-commit install
+
+# Run manually on all files
+pre-commit run --all-files
+
+# Hooks run automatically on git commit
+# Includes: black, isort, flake8, mypy, vulture, trailing whitespace, private key detection
 ```
 
 ### Calling AI Subagents
