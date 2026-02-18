@@ -158,3 +158,24 @@ def validate_database_url(v: str) -> str:
                     raise ValueError(f"Invalid database path: {e}") from e
 
     return v
+
+
+def validate_ntfy_priority(v: str) -> str:
+    """Validate ntfy priority is one of the allowed values."""
+    valid_priorities = ["default", "min", "low", "high", "urgent"]
+    if v not in valid_priorities:
+        raise ValueError(
+            f"Invalid ntfy priority: {v}. Must be one of {valid_priorities}"
+        )
+    return v
+
+
+def validate_ntfy_server_url(v: str) -> str:
+    """Validate ntfy server URL format."""
+    if not v:
+        raise ValueError("NTFY_SERVER_URL cannot be empty")
+    if v.endswith("/"):
+        v = v.rstrip("/")
+    if not v.startswith(("http://", "https://")):
+        raise ValueError("NTFY_SERVER_URL must start with http:// or https://")
+    return v

@@ -7,7 +7,7 @@ with validation. All settings are type-checked at startup.
 
 import logging
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .validators import (
@@ -17,6 +17,8 @@ from .validators import (
     validate_database_url,
     validate_encryption_key,
     validate_log_level,
+    validate_ntfy_priority,
+    validate_ntfy_server_url,
     validate_ntfy_url,
     validate_webhook_url,
 )
@@ -157,6 +159,53 @@ class Settings(BaseSettings):
     ntfy_url: str | None = Field(
         default=None,
         description="ntfy topic URL for notifications",
+    )
+
+    # ntfy Configuration (Phase 8)
+    ntfy_enabled: bool = Field(
+        default=False,
+        description="Enable ntfy.sh alert integration",
+    )
+
+    ntfy_server_url: str = Field(
+        default="https://ntfy.sh",
+        description="ntfy server URL (default: https://ntfy.sh)",
+    )
+
+    ntfy_topic: str = Field(
+        default="",
+        description="ntfy topic name (required if ntfy_enabled=True)",
+    )
+
+    ntfy_token: str | None = Field(
+        default=None,
+        description="ntfy authentication token (optional)",
+    )
+
+    ntfy_priority: str = Field(
+        default="default",
+        description="Default ntfy priority: default, min, low, high, urgent",
+    )
+
+    alert_auth_failures_threshold: int = Field(
+        default=5,
+        ge=1,
+        le=100,
+        description="Alert after N consecutive authentication failures",
+    )
+
+    alert_sync_failures_threshold: int = Field(
+        default=3,
+        ge=1,
+        le=100,
+        description="Alert after N consecutive sync failures",
+    )
+
+    alert_connection_timeout_minutes: int = Field(
+        default=30,
+        ge=1,
+        le=1440,
+        description="Alert if service disconnected for more than N minutes",
     )
 
     enable_webhooks: bool = Field(
@@ -441,6 +490,28 @@ class Settings(BaseSettings):
     def validate_database_url_field(cls, v: str) -> str:
         """Validate database URL and path."""
         return validate_database_url(v)
+
+    @field_validator("ntfy_priority")
+    @classmethod
+    def validate_ntfy_priority_field(cls, v: str) -> str:
+        """Validate ntfy priority is a valid value."""
+        return validate_ntfy_priority(v)
+
+    @field_validator("ntfy_server_url")
+    @classmethod
+    def validate_ntfy_server_url_field(cls, v: str) -> str:
+        """Validate ntfy server URL format."""
+        return validate_ntfy_server_url(v)
+
+    @model_validator(mode="after")
+    def validate_ntfy_topic_when_enabled(self) -> "Settings":
+        """Validate ntfy topic is non-empty when ntfy is enabled."""
+        if self.ntfy_enabled and not self.ntfy_topic:
+            raise ValueError(
+                "NTFY_TOPIC is required when NTFY_ENABLED=True. "
+                "Set a topic name for your ntfy alerts."
+            )
+        return self
 
     @property
     def bookwyrm_base_url(self) -> str:
