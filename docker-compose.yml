@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: ${CONTAINER_NAME:-abs2wyrm}
+    container_name: ${CONTAINER_NAME:-audiobook-sync}
     restart: unless-stopped
 
     ports:
