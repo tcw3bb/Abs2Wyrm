@@ -19,8 +19,10 @@ from src.services.unmatched_books import UnmatchedBooksService
 
 @pytest.fixture
 async def test_engine():
-    """Create test database engine."""
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
+    """Create test database engine with isolated in-memory database."""
+    # Use empty string for truly in-memory database (not shared)
+    # Each engine gets its own isolated in-memory database
+    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)

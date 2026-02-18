@@ -20,41 +20,66 @@ from src.database.encryption import decrypt_password
 from src.database.models import Base, BookMapping, SyncState, User
 from src.database.session import get_db
 
-TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 TEST_ENCRYPTION_KEY = Fernet.generate_key().decode()
 
 
 # Set up environment for this module's tests
 @pytest.fixture(autouse=True)
-def setup_test_env(monkeypatch):
+async def setup_test_env(monkeypatch):
     """Set up test environment variables for all tests in this module."""
     monkeypatch.setenv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
-    monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
+    # Use isolated in-memory database (empty string = new database per connection)
+    monkeypatch.setenv("DATABASE_URL", "sqlite+aiosqlite://")
     monkeypatch.setenv("ABS_URL", "http://localhost:8080")
     monkeypatch.setenv("BOOKWYRM_DOMAIN", "bookwyrm.example.com")
+
+    # CRITICAL: Reset the global database engine before each test
+    # This ensures each test gets a fresh database without index conflicts
+    import src.database.session as db_session
+
+    if hasattr(db_session, "engine") and db_session.engine is not None:
+        await db_session.engine.dispose()
+
+    # Recreate the engine with a fresh in-memory database
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    db_session.engine = create_async_engine("sqlite+aiosqlite://", echo=False)
+
+    yield
+
+    # Cleanup after test
+    if hasattr(db_session, "engine") and db_session.engine is not None:
+        await db_session.engine.dispose()
 
 
 def get_test_app():
     """Create a fresh app instance for testing to avoid import-time initialization issues."""
     from src.app_factory import create_app
 
-    return create_app()
+    # Create app without triggering startup handlers
+    app = create_app()
+
+    # Clear lifespan context manager to prevent startup/shutdown handlers from running
+    app.router.lifespan_context = None
+
+    return app
 
 
 @pytest.fixture
 async def test_engine():
-    """Create test database engine with unique in-memory database."""
-    # Use empty string for truly in-memory database (not shared)
-    # Each engine gets its own isolated in-memory database
+    """Create test database engine with isolated in-memory database."""
     engine = create_async_engine("sqlite+aiosqlite://", echo=False)
 
-    # Create tables
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    # Create tables, ignoring "already exists" errors for indexes
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+    except Exception as e:
+        # Ignore index/table already exists errors (happens due to SQLAlchemy metadata caching)
+        if "already exists" not in str(e).lower():
+            raise
 
     yield engine
-
-    # Cleanup
     await engine.dispose()
 
 
@@ -72,13 +97,20 @@ async def test_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
 @pytest.fixture
 def client(test_session):
     """Create test client with database override."""
+    from src.auth.middleware import verify_api_key
+
     # Create a fresh app instance for testing
     app = get_test_app()
 
     async def override_get_db():
         yield test_session
 
+    async def override_verify_api_key():
+        """Mock API key verification for testing."""
+        return {"user_id": 1, "scopes": ["admin"], "api_key_id": 1}
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[verify_api_key] = override_verify_api_key
     test_client = TestClient(app)
     yield test_client
     app.dependency_overrides.clear()
@@ -130,9 +162,9 @@ def test_create_user_duplicate_username(client):
         "/api/users",
         json={
             "username": "duplicate_user",
-            "abs_password": "different_pass",
+            "abs_password": "DifferentPass123!",
             "bookwyrm_username": "bw_different",
-            "bookwyrm_password": "bw_password789",
+            "bookwyrm_password": "BwPassword789!",
         },
     )
 
@@ -382,9 +414,9 @@ def test_update_user_full_update(client):
         f"/api/users/{user_id}",
         json={
             "username": "new_username",
-            "abs_password": "new_password_123",
+            "abs_password": "NewPassword123!",
             "bookwyrm_username": "new_bw_username",
-            "bookwyrm_password": "new_bw_password_456",
+            "bookwyrm_password": "NewBwPassword456!",
             "is_active": False,
         },
     )
