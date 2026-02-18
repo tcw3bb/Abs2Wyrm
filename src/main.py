@@ -5,6 +5,7 @@ Initializes the sync service with middleware, routing, and lifecycle management.
 """
 
 import logging
+from typing import cast
 
 from fastapi import Request, Response, status
 from fastapi.responses import JSONResponse
@@ -53,7 +54,9 @@ async def mappings_ui(request: Request) -> Response:
         )
 
     try:
-        return templates.TemplateResponse("mappings.html", {"request": request})
+        return cast(
+            Response, templates.TemplateResponse("mappings.html", {"request": request})
+        )
     except Exception as e:
         logger.error(f"Error rendering template: {e}")
         return JSONResponse(

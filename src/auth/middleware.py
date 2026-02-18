@@ -8,6 +8,7 @@ Uses SHA-256 prefix for fast O(1) lookup, then verifies with bcrypt.
 import hashlib
 import logging
 from datetime import datetime
+from typing import Any, cast
 
 import bcrypt
 from fastapi import Depends, Header, HTTPException, status
@@ -117,7 +118,7 @@ async def verify_api_key(
             )
 
         # Update last used timestamp
-        matched_key.last_used_at = datetime.utcnow()
+        cast(Any, matched_key).last_used_at = datetime.utcnow()
         await session.commit()
 
         logger.info(
@@ -126,7 +127,11 @@ async def verify_api_key(
 
         return {
             "user_id": matched_key.user_id,
-            "scopes": matched_key.scopes if matched_key.scopes else [],
+            "scopes": (
+                cast(list[str], matched_key.scopes)
+                if isinstance(matched_key.scopes, list)
+                else []
+            ),
             "api_key_id": matched_key.id,
         }
 

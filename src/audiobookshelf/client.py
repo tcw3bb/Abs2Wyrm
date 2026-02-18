@@ -7,13 +7,15 @@ and event callbacks.
 """
 
 import asyncio
+import importlib
 import logging
 from collections.abc import Callable
 from datetime import datetime
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import aiohttp
-import socketio
+
+socketio = importlib.import_module("socketio")
 
 from src.audiobookshelf.exceptions import (
     AudiobookshelfError,
@@ -70,7 +72,7 @@ class AudiobookshelfClient:
         self._token: str | None = None
 
         # Socket.IO client
-        self._sio: socketio.AsyncClient | None = None
+        self._sio: Any | None = None
 
         # Reconnection state
         self._reconnect_attempts = 0
@@ -120,9 +122,9 @@ class AudiobookshelfClient:
             username: str = str(user.username)
 
             if user.abs_password is not None:
-                password = decrypt_password(bytes(user.abs_password))
+                password = decrypt_password(cast(bytes, user.abs_password))
             elif user.abs_api_key is not None:
-                api_key = decrypt_password(bytes(user.abs_api_key))
+                api_key = decrypt_password(cast(bytes, user.abs_api_key))
             else:
                 raise ValueError(
                     f"User {user.id} ({username}) has no ABS password or API key"

@@ -122,8 +122,17 @@ def _configure_middleware(app: FastAPI, settings: Settings) -> None:
 
     # Rate limiting middleware
     if settings.rate_limit_enabled:
+
+        def _rate_limit_handler(request: Request, exc: Exception) -> Response:
+            if isinstance(exc, RateLimitExceeded):
+                return rate_limit_exceeded_handler(request, exc)
+            return JSONResponse(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                content={"error": "Rate limit exceeded"},
+            )
+
         app.state.limiter = limiter
-        app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
+        app.add_exception_handler(RateLimitExceeded, _rate_limit_handler)
         logger.info("Rate limiting enabled")
 
     # Request logging middleware

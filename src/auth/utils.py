@@ -8,6 +8,7 @@ import hashlib
 import logging
 import secrets
 from datetime import datetime, timedelta
+from typing import Any, cast
 
 import bcrypt
 from sqlalchemy import select
@@ -137,7 +138,7 @@ async def revoke_api_key(session: AsyncSession, api_key_id: int) -> bool:
         logger.warning(f"API key {api_key_id} not found for revocation")
         return False
 
-    api_key.is_active = False
+    cast(Any, api_key).is_active = False
     await session.commit()
 
     logger.info(f"Revoked API key {api_key_id} for user {api_key.user_id}")
@@ -200,7 +201,7 @@ async def cleanup_expired_keys(session: AsyncSession) -> int:
 
     count = 0
     for key in expired_keys:
-        key.is_active = False
+        cast(Any, key).is_active = False
         count += 1
 
     await session.commit()
@@ -241,17 +242,26 @@ async def rotate_api_key(
     if not old_key:
         raise ValueError(f"API key {api_key_id} does not exist")
 
+    old_key_user_id = cast(int, old_key.user_id)
+    old_key_name = str(old_key.name)
+    old_key_scopes_raw = old_key.scopes
+    old_key_scopes: list[str] = (
+        cast(list[str], old_key_scopes_raw)
+        if isinstance(old_key_scopes_raw, list)
+        else []
+    )
+
     # Create new key with same settings
     new_raw_key = await create_api_key(
         session=session,
-        user_id=old_key.user_id,
-        name=f"{old_key.name} (rotated)",
-        scopes=old_key.scopes if old_key.scopes else [],
+        user_id=old_key_user_id,
+        name=f"{old_key_name} (rotated)",
+        scopes=old_key_scopes,
         days_valid=days_valid,
     )
 
     # Deactivate old key
-    old_key.is_active = False
+    cast(Any, old_key).is_active = False
     await session.commit()
 
     logger.info(

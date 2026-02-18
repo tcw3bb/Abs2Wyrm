@@ -7,6 +7,7 @@ Handles tracking of synchronization state and duplicate detection.
 import asyncio
 import logging
 from datetime import datetime
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, InvalidRequestError
@@ -67,7 +68,8 @@ class SyncStateManager:
 
         # Check if progress is the same (within 0.1% tolerance = 0.001 in 0.0-1.0 scale)
         if sync_state.last_progress is not None:
-            progress_diff = abs(sync_state.last_progress - progress)
+            last_progress = cast(float, sync_state.last_progress)
+            progress_diff = abs(last_progress - progress)
             if progress_diff < DUPLICATE_PROGRESS_TOLERANCE:
                 logger.debug(
                     f"Duplicate sync detected: {abs_book_id} at {progress:.1f}%"
@@ -99,9 +101,10 @@ class SyncStateManager:
 
                 if sync_state:
                     # Update existing state
-                    sync_state.last_progress = progress
-                    sync_state.last_sync_time = datetime.utcnow()
-                    sync_state.sync_count += 1
+                    cast(Any, sync_state).last_progress = progress
+                    cast(Any, sync_state).last_sync_time = datetime.utcnow()
+                    sync_count = cast(int, sync_state.sync_count)
+                    cast(Any, sync_state).sync_count = sync_count + 1
 
                     logger.debug(
                         f"Updated sync state for {abs_book_id}: "
@@ -139,9 +142,10 @@ class SyncStateManager:
                     sync_state = result.scalar_one_or_none()
 
                     if sync_state:
-                        sync_state.last_progress = progress
-                        sync_state.last_sync_time = datetime.utcnow()
-                        sync_state.sync_count += 1
+                        cast(Any, sync_state).last_progress = progress
+                        cast(Any, sync_state).last_sync_time = datetime.utcnow()
+                        sync_count = cast(int, sync_state.sync_count)
+                        cast(Any, sync_state).sync_count = sync_count + 1
                         await self.db_session.commit()
                     else:
                         logger.warning(

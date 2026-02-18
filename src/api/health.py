@@ -85,7 +85,7 @@ async def liveness_check() -> dict[str, str]:
 
 
 @router.get("/health/ready", response_model=ReadinessResponse)
-async def readiness_check(request: Request) -> Response:
+async def readiness_check(request: Request) -> ReadinessResponse | Response:
     """
     Readiness check - is the application ready to serve traffic?
 

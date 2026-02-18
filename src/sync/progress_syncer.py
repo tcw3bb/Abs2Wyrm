@@ -70,6 +70,11 @@ class ProgressSyncer:
         self.db_session = db_session
         self.progress_converter = ProgressConverter()
 
+        # Backward-compatible attributes used by older tests/helpers.
+        self.bookwyrm_client = bookwyrm_client
+        self.book_matcher = book_matcher
+        self.auto_add_threshold = auto_add_threshold
+
         # Error recovery components
         self.circuit_breakers: dict[int, CircuitBreaker] = {}
         self.circuit_breaker_threshold = circuit_breaker_threshold

@@ -118,7 +118,7 @@ async def test_get_current_user(
 
     assert user.id == test_user.id
     assert user.username == test_user.username
-    assert user.is_active is True
+    assert bool(user.is_active) is True
 
 
 @pytest.mark.asyncio

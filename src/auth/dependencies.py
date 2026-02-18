@@ -6,6 +6,7 @@ Provides dependency functions for accessing current user and checking scopes.
 
 import logging
 from collections.abc import Callable
+from typing import cast
 
 from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
@@ -57,7 +58,8 @@ async def get_current_user(
                 headers={"WWW-Authenticate": "ApiKey"},
             )
 
-        if not user.is_active:
+        user_is_active = cast(bool, user.is_active)
+        if not user_is_active:
             logger.warning(f"Inactive user {user_id} attempted authentication")
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
@@ -65,7 +67,7 @@ async def get_current_user(
                 headers={"WWW-Authenticate": "ApiKey"},
             )
 
-        return user  # type: ignore[no-any-return]
+        return cast(User, user)
 
     except HTTPException:
         raise

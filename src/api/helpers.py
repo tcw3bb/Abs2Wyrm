@@ -8,7 +8,7 @@ to reduce code duplication across API modules.
 import logging
 from collections.abc import Callable
 from functools import wraps
-from typing import Any
+from typing import Any, cast
 
 from fastapi import Depends, HTTPException, Path, status
 from sqlalchemy.exc import SQLAlchemyError
@@ -143,7 +143,7 @@ async def get_user_or_404(session: AsyncSession, user_id: int) -> User:
             detail=f"User with ID {user_id} not found",
         )
 
-    return user  # type: ignore[no-any-return]
+    return cast(User, user)
 
 
 def check_user_authorization(
@@ -170,9 +170,10 @@ def check_user_authorization(
         >>> check_user_authorization(current_user, 123, "update user data")
         # Raises 403 if current_user.id != 123
     """
-    if current_user.id != target_user_id:
+    current_user_id = cast(int, current_user.id)
+    if current_user_id != target_user_id:
         logger.warning(
-            f"Forbidden: User {current_user.id} attempted to {operation} "
+            f"Forbidden: User {current_user_id} attempted to {operation} "
             f"for user {target_user_id}"
         )
         raise HTTPException(
@@ -181,7 +182,7 @@ def check_user_authorization(
         )
 
 
-def require_user_access() -> Depends:
+def require_user_access() -> Any:
     """
     FastAPI dependency that ensures current user can only access their own resources.
 
@@ -214,16 +215,17 @@ def require_user_access() -> Depends:
     ) -> User:
         """Validate user can access the resource."""
         # Admin bypass: users with admin scope can access any user's resources
+        current_user_id = cast(int, current_user.id)
         if "admin" in auth.get("scopes", []):
             logger.debug(
-                f"Admin access granted: User {current_user.id} accessing user {user_id}"
+                f"Admin access granted: User {current_user_id} accessing user {user_id}"
             )
             return current_user
 
         # Regular users can only access their own resources
-        if current_user.id != user_id:
+        if current_user_id != user_id:
             logger.warning(
-                f"Forbidden: User {current_user.id} attempted to access "
+                f"Forbidden: User {current_user_id} attempted to access "
                 f"resources for user {user_id}"
             )
             raise HTTPException(

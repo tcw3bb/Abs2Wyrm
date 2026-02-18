@@ -5,6 +5,7 @@ Defines ApiKey model with bcrypt hashing, scopes, expiration, and usage tracking
 """
 
 from datetime import datetime
+from typing import Any, cast
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy.dialects.postgresql import JSON
@@ -60,9 +61,10 @@ class ApiKey(Base):
         Returns:
             bool: True if key is expired, False otherwise.
         """
-        if self.expires_at is None:
+        expires_at = cast(datetime | None, self.expires_at)
+        if expires_at is None:
             return False
-        return datetime.utcnow() > self.expires_at  # type: ignore[no-any-return]
+        return datetime.utcnow() > expires_at
 
     def has_scope(self, scope: str) -> bool:
         """
@@ -85,5 +87,5 @@ class ApiKey(Base):
         Args:
             session: SQLAlchemy async session.
         """
-        self.last_used_at = datetime.utcnow()
+        cast(Any, self).last_used_at = datetime.utcnow()
         await session.commit()

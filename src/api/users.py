@@ -6,7 +6,7 @@ and comprehensive validation.
 """
 
 import logging
-from typing import Annotated
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from sqlalchemy import select
@@ -241,31 +241,37 @@ def _apply_user_updates(
         List of field names that were updated.
     """
     updated_fields = []
+    current_username = cast(str, user.username)
+    current_bookwyrm_username = cast(str, user.bookwyrm_username)
+    current_is_active = cast(bool, user.is_active)
 
-    if update_request.username is not None and update_request.username != user.username:
-        user.username = update_request.username
+    if (
+        update_request.username is not None
+        and update_request.username != current_username
+    ):
+        cast(Any, user).username = update_request.username
         updated_fields.append("username")
 
     if "abs_password" in encrypted_passwords:
-        user.abs_password = encrypted_passwords["abs_password"]
+        cast(Any, user).abs_password = encrypted_passwords["abs_password"]
         updated_fields.append("abs_password")
 
     if "bookwyrm_password" in encrypted_passwords:
-        user.bookwyrm_password = encrypted_passwords["bookwyrm_password"]
+        cast(Any, user).bookwyrm_password = encrypted_passwords["bookwyrm_password"]
         updated_fields.append("bookwyrm_password")
 
     if (
         update_request.bookwyrm_username is not None
-        and update_request.bookwyrm_username != user.bookwyrm_username
+        and update_request.bookwyrm_username != current_bookwyrm_username
     ):
-        user.bookwyrm_username = update_request.bookwyrm_username
+        cast(Any, user).bookwyrm_username = update_request.bookwyrm_username
         updated_fields.append("bookwyrm_username")
 
     if (
         update_request.is_active is not None
-        and update_request.is_active != user.is_active
+        and update_request.is_active != current_is_active
     ):
-        user.is_active = update_request.is_active
+        cast(Any, user).is_active = update_request.is_active
         updated_fields.append("is_active")
 
     return updated_fields

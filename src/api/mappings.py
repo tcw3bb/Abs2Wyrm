@@ -1,7 +1,7 @@
 """API endpoints for managing book mappings."""
 
 import logging
-from typing import Annotated
+from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
 from sqlalchemy import func, select
@@ -249,11 +249,11 @@ async def update_mapping(
     updated_fields = []
 
     if mapping.confidence_score is not None:
-        existing_mapping.confidence_score = mapping.confidence_score
+        cast(Any, existing_mapping).confidence_score = mapping.confidence_score
         updated_fields.append("confidence_score")
 
     if mapping.is_manual is not None:
-        existing_mapping.is_manual = mapping.is_manual
+        cast(Any, existing_mapping).is_manual = mapping.is_manual
         updated_fields.append("is_manual")
 
     existing_mapping = await commit_and_refresh(session, existing_mapping)

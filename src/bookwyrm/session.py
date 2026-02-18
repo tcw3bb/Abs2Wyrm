@@ -10,11 +10,13 @@ Supports both in-memory and database-backed session storage.
 import json
 import logging
 import re
+from typing import Any, cast
 
 import aiohttp
 from bs4 import BeautifulSoup, Tag
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from yarl import URL
 
 from src.bookwyrm.exceptions import (
     AuthenticationError,
@@ -402,7 +404,7 @@ class BookWyrmSession:
                 if "=" in cookie_pair:
                     key, value = cookie_pair.split("=", 1)
                     self._session.cookie_jar.update_cookies(  # type: ignore[union-attr]
-                        {key: value}, response_url=self.base_url
+                        {key: value}, response_url=URL(self.base_url)
                     )
 
             logger.debug("Session restored from encrypted data")
@@ -428,8 +430,9 @@ class BookWyrmSession:
             result = await self.db_session.execute(stmt)
             user = result.scalar_one_or_none()
 
-            if user and user.bookwyrm_session:
-                session_data = decrypt_session(user.bookwyrm_session)
+            session_blob = cast(bytes | None, user.bookwyrm_session) if user else None
+            if user is not None and session_blob is not None:
+                session_data = decrypt_session(session_blob)
                 if session_data and self._session:
                     cookies = json.loads(session_data)
                     for name, value in cookies.items():
@@ -460,7 +463,7 @@ class BookWyrmSession:
             user = result.scalar_one_or_none()
 
             if user:
-                user.bookwyrm_session = encrypted
+                cast(Any, user).bookwyrm_session = encrypted
                 await self.db_session.commit()
                 logger.info(f"Saved session for user {self.username}")
         except Exception as e:
@@ -479,7 +482,7 @@ class BookWyrmSession:
 
         for cookie in self._session.cookie_jar:
             if cookie.key == "csrftoken":
-                return cookie.value  # type: ignore[no-any-return]
+                return str(cookie.value)
 
         return None
 
@@ -528,6 +531,6 @@ class BookWyrmSession:
         # Django typically uses 'sessionid' cookie
         for cookie in self._session.cookie_jar:
             if cookie.key == "sessionid":
-                return cookie.value  # type: ignore[no-any-return]
+                return str(cookie.value)
 
         return None

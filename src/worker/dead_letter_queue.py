@@ -6,6 +6,7 @@ Manages persistence and retry of failed sync attempts.
 
 import logging
 from datetime import datetime
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -142,8 +143,9 @@ class DeadLetterQueue:
         failed_sync = result.scalar_one_or_none()
 
         if failed_sync:
-            failed_sync.retry_count += 1
-            failed_sync.last_attempt = datetime.utcnow()
+            retry_count = cast(int, failed_sync.retry_count)
+            cast(Any, failed_sync).retry_count = retry_count + 1
+            cast(Any, failed_sync).last_attempt = datetime.utcnow()
             await self.db_session.commit()
 
             logger.debug(
@@ -169,8 +171,8 @@ class DeadLetterQueue:
         failed_sync = result.scalar_one_or_none()
 
         if failed_sync:
-            failed_sync.resolved = True
-            failed_sync.resolved_at = datetime.utcnow()
+            cast(Any, failed_sync).resolved = True
+            cast(Any, failed_sync).resolved_at = datetime.utcnow()
             await self.db_session.commit()
 
             logger.info(
@@ -196,7 +198,7 @@ class DeadLetterQueue:
         """
         stmt = select(FailedSync).where(FailedSync.id == failed_sync_id)
         result = await self.db_session.execute(stmt)
-        return result.scalar_one_or_none()  # type: ignore[no-any-return]
+        return cast(FailedSync | None, result.scalar_one_or_none())
 
     async def get_all_failed_syncs(
         self,
@@ -277,4 +279,4 @@ class DeadLetterQueue:
             f"Counted {count} failed syncs " f"(user_id={user_id}, resolved={resolved})"
         )
 
-        return count  # type: ignore[no-any-return]
+        return cast(int, count)

@@ -9,7 +9,7 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Callable
-from typing import Any
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -142,6 +142,8 @@ class SyncWorker:
             user: User model instance.
         """
         try:
+            user_id = cast(int, user.id)
+
             # Create AudiobookshelfClient using class method
             client = AudiobookshelfClient.from_user(
                 user=user,
@@ -156,7 +158,7 @@ class SyncWorker:
             # Register progress callback for WebSocket events (if they exist)
             client.on_progress_update(
                 lambda progress_update: asyncio.create_task(  # type: ignore[arg-type]
-                    self._handle_progress_event(user.id, progress_update, client)
+                    self._handle_progress_event(user_id, progress_update, client)
                 )
             )
 
@@ -164,7 +166,7 @@ class SyncWorker:
             await client.connect()
 
             # Store connection
-            self.connections[user.id] = client
+            self.connections[user_id] = client
 
             # Create ProgressPoller for REST API polling
             # This is the primary mechanism for detecting progress changes
@@ -177,7 +179,7 @@ class SyncWorker:
             # Register progress callback for polling
             poller.on_progress_update(
                 lambda progress_update: asyncio.create_task(  # type: ignore[arg-type]
-                    self._handle_progress_event(int(user.id), progress_update, client)
+                    self._handle_progress_event(user_id, progress_update, client)
                 )
             )
 
@@ -185,7 +187,7 @@ class SyncWorker:
             await poller.start()
 
             # Store poller
-            self.pollers[int(user.id)] = poller
+            self.pollers[user_id] = poller
 
             logger.info(
                 f"Connected to Audiobookshelf for user {user.id} ({user.username})"
@@ -261,7 +263,7 @@ class SyncWorker:
         # Use cached PauseDetector for this user (or create if not exists)
         # This maintains session state so the pause detector can track
         # when books were last synced, allowing proper min_interval enforcement
-        user_id = int(user.id)  # Convert ColumnElement to int
+        user_id = cast(int, user.id)
         if user_id not in self.pause_detectors:
             self.pause_detectors[user_id] = PauseDetector(
                 inactivity_threshold=int(user.pause_detection_minutes) * 60,

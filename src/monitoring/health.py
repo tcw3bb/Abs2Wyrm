@@ -12,7 +12,6 @@ from typing import Any
 
 import aiohttp
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +29,7 @@ class HealthChecker:
 
     def __init__(
         self,
-        db_session_factory: Callable[[], AsyncSession],
+        db_session_factory: Callable[[], Any],
         timeout: float = 5.0,
     ):
         """
