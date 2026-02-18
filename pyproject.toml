@@ -3,7 +3,7 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "audiobook-storygraph"
+name = "Abs2Wyrm"
 version = "0.1.0"
 description = "Sync audiobook progress from Audiobookshelf to BookWyrm"
 readme = "README.md"
@@ -51,8 +51,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/twebb/audiobook-storygraph"
-Repository = "ssh://git@192.168.0.163:555/twebb/audiobook-storygraph.git"
+Homepage = "https://github.com/twebb/Abs2Wyrm"
+Repository = "ssh://git@192.168.0.163:555/twebb/Abs2Wyrm.git"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

@@ -84,7 +84,7 @@ class MappingManager:
 
         if mapping:
             logger.debug(f"Found existing mapping for {abs_book_id}")
-            return mapping
+            return mapping  # type: ignore[no-any-return]
 
         # 2. Check user's auto_add_books preference
         stmt_user = select(User).where(User.id == user_id)
@@ -130,8 +130,8 @@ class MappingManager:
             )
             mapping = await self._create_mapping(
                 user_id=user_id,
-                abs_book_id=abs_book_id,
-                bookwyrm_book_id=match_result.book_id,
+                abs_book_id=abs_book_id,  # type: ignore[arg-type]
+                bookwyrm_book_id=match_result.book_id,  # type: ignore[arg-type]
                 confidence_score=confidence_score,
                 is_manual=False,
             )
@@ -140,7 +140,7 @@ class MappingManager:
             # This must happen before any progress updates, otherwise BookWyrm returns 404
             try:
                 await self.bookwyrm_client.add_to_shelf(
-                    book_id=match_result.book_id,
+                    book_id=match_result.book_id,  # type: ignore[arg-type]
                     shelf_name="reading",
                     start_date=start_date,
                 )
@@ -231,7 +231,7 @@ class MappingManager:
                         f"Mapping already exists (concurrent creation): {abs_book_id} -> "
                         f"{existing_mapping.bookwyrm_book_id}"
                     )
-                    return existing_mapping
+                    return existing_mapping  # type: ignore[no-any-return]
                 raise  # Re-raise if we can't find the mapping
 
             except Exception as e:

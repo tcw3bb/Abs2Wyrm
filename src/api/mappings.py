@@ -31,10 +31,10 @@ router = APIRouter(prefix="/api/users/{user_id}/mappings", tags=["mappings"])
 async def list_mappings(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     request: Request,  # Required by limiter
+    session: Annotated[AsyncSession, Depends(get_db)],
+    authorized_user: Annotated[User, require_user_access()],
     skip: int = 0,
     limit: int = 100,
-    session: Annotated[AsyncSession, Depends(get_db)] = None,
-    authorized_user: User = require_user_access(),
 ) -> MappingListResponse:
     """
     List all book mappings for a user.
@@ -101,8 +101,8 @@ async def create_mapping(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     mapping: MappingCreate,
     request: Request,  # Required by limiter
-    session: Annotated[AsyncSession, Depends(get_db)] = None,
-    authorized_user: User = require_user_access(),
+    session: Annotated[AsyncSession, Depends(get_db)],
+    authorized_user: Annotated[User, require_user_access()],
 ) -> MappingResponse:
     """
     Create manual book mapping.
@@ -195,8 +195,8 @@ async def update_mapping(
     mapping_id: Annotated[int, Path(gt=0, le=2147483647, description="Mapping ID")],
     mapping: MappingUpdate,
     request: Request,  # Required by limiter
-    session: Annotated[AsyncSession, Depends(get_db)] = None,
-    authorized_user: User = require_user_access(),
+    session: Annotated[AsyncSession, Depends(get_db)],
+    authorized_user: Annotated[User, require_user_access()],
 ) -> MappingResponse:
     """
     Update existing mapping.
@@ -276,8 +276,8 @@ async def delete_mapping(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     mapping_id: Annotated[int, Path(gt=0, le=2147483647, description="Mapping ID")],
     request: Request,  # Required by limiter
-    session: Annotated[AsyncSession, Depends(get_db)] = None,
-    authorized_user: User = require_user_access(),
+    session: Annotated[AsyncSession, Depends(get_db)],
+    authorized_user: Annotated[User, require_user_access()],
 ) -> None:
     """
     Delete mapping.

@@ -6,6 +6,7 @@ Each function validates a specific setting and returns the validated value.
 """
 
 from pathlib import Path
+from typing import Any
 
 
 def validate_log_level(v: str) -> str:
@@ -39,7 +40,7 @@ def validate_bookwyrm_domain(v: str) -> str:
     return v
 
 
-def validate_encryption_key(v: str, info) -> str:
+def validate_encryption_key(v: str, info: Any) -> str:
     """
     Validate encryption key is a valid Fernet key.
 

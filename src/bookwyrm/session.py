@@ -12,7 +12,7 @@ import logging
 import re
 
 import aiohttp
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -89,7 +89,9 @@ class BookWyrmSession:
         await self.initialize()
         return self
 
-    async def __aexit__(self, exc_type, exc_val, exc_tb) -> None:
+    async def __aexit__(
+        self, exc_type: type, exc_val: BaseException, exc_tb: object
+    ) -> None:
         """Async context manager exit."""
         await self.close()
 
@@ -172,7 +174,7 @@ class BookWyrmSession:
                     for name, value in cookies.items():
                         cookie_obj[name] = value
 
-                    self._session.cookie_jar.update_cookies(
+                    self._session.cookie_jar.update_cookies(  # type: ignore[union-attr]
                         cookie_obj, response_url=URL(login_url)
                     )
                     logger.info("✓ Anubis bypassed via Playwright")
@@ -183,7 +185,7 @@ class BookWyrmSession:
 
             # Step 1: GET /login to obtain CSRF token
             logger.debug(f"Getting login page from {self.base_url}/login")
-            async with self._session.get(login_url) as response:
+            async with self._session.get(login_url) as response:  # type: ignore[union-attr]
                 response.raise_for_status()
                 html = await response.text()
 
@@ -214,7 +216,7 @@ class BookWyrmSession:
             # Decrypt password if in DB mode (stored encrypted)
             actual_password = self.password
             if self._is_db_mode:
-                actual_password = decrypt_password(self.password)
+                actual_password = decrypt_password(self.password)  # type: ignore[arg-type]
 
             login_data = {
                 "localname": self.username,
@@ -230,11 +232,11 @@ class BookWyrmSession:
             }
 
             logger.debug(f"Posting login credentials for user: {self.username}")
-            async with self._session.post(
+            async with self._session.post(  # type: ignore[union-attr]
                 f"{self.base_url}/login",
                 data=login_data,
                 headers=login_headers,
-                allow_redirects=False,  # Handle redirects manually
+                allow_redirects=False,
             ) as response:
                 # Django typically redirects on successful login
                 if response.status not in (200, 302):
@@ -261,7 +263,7 @@ class BookWyrmSession:
                 if self._is_db_mode:
                     await self._save_session_to_db()
 
-                return self._csrf_token
+                return self._csrf_token  # type: ignore[return-value]
 
         except aiohttp.ClientError as e:
             logger.error(f"HTTP error during login: {e}")
@@ -379,7 +381,7 @@ class BookWyrmSession:
 
         # Serialize all cookies to string
         cookie_str = "; ".join(
-            [f"{cookie.key}={cookie.value}" for cookie in self._session.cookie_jar]
+            [f"{cookie.key}={cookie.value}" for cookie in self._session.cookie_jar]  # type: ignore[union-attr]
         )
         return encrypt_session(cookie_str)
 
@@ -399,7 +401,7 @@ class BookWyrmSession:
             for cookie_pair in cookie_str.split("; "):
                 if "=" in cookie_pair:
                     key, value = cookie_pair.split("=", 1)
-                    self._session.cookie_jar.update_cookies(
+                    self._session.cookie_jar.update_cookies(  # type: ignore[union-attr]
                         {key: value}, response_url=self.base_url
                     )
 
@@ -477,7 +479,7 @@ class BookWyrmSession:
 
         for cookie in self._session.cookie_jar:
             if cookie.key == "csrftoken":
-                return cookie.value
+                return cookie.value  # type: ignore[no-any-return]
 
         return None
 
@@ -496,8 +498,10 @@ class BookWyrmSession:
             # lxml prevents XXE attacks
             soup = BeautifulSoup(html, "lxml")
             csrf_input = soup.find("input", {"name": "csrfmiddlewaretoken"})
-            if csrf_input and csrf_input.get("value"):
-                return csrf_input["value"]
+            if isinstance(csrf_input, Tag):
+                value = csrf_input.get("value")
+                if value and isinstance(value, str):
+                    return value
 
             # Fallback: regex pattern
             pattern = r'name=["\']csrfmiddlewaretoken["\'] value=["\']([^"\']+)["\']'
@@ -524,6 +528,6 @@ class BookWyrmSession:
         # Django typically uses 'sessionid' cookie
         for cookie in self._session.cookie_jar:
             if cookie.key == "sessionid":
-                return cookie.value
+                return cookie.value  # type: ignore[no-any-return]
 
         return None

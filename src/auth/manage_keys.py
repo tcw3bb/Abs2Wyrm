@@ -43,7 +43,7 @@ logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
 
 
-async def cmd_create(args) -> None:
+async def cmd_create(args: argparse.Namespace) -> None:
     """Create a new API key."""
     scopes = [s.strip() for s in args.scopes.split(",")] if args.scopes else []
 
@@ -68,7 +68,7 @@ async def cmd_create(args) -> None:
         print("=" * 80 + "\n")
 
 
-async def cmd_list(args) -> None:
+async def cmd_list(args: argparse.Namespace) -> None:
     """List all API keys for a user."""
     async with get_db() as session:
         keys = await list_user_api_keys(session, args.user_id)
@@ -107,7 +107,7 @@ async def cmd_list(args) -> None:
         print("=" * 100 + "\n")
 
 
-async def cmd_revoke(args) -> None:
+async def cmd_revoke(args: argparse.Namespace) -> None:
     """Revoke an API key."""
     async with get_db() as session:
         success = await revoke_api_key(session, args.api_key_id)
@@ -119,14 +119,14 @@ async def cmd_revoke(args) -> None:
             sys.exit(1)
 
 
-async def cmd_cleanup(args) -> None:
+async def cmd_cleanup(args: argparse.Namespace) -> None:
     """Cleanup expired API keys."""
     async with get_db() as session:
         count = await cleanup_expired_keys(session)
         print(f"Deactivated {count} expired API keys.")
 
 
-async def cmd_rotate(args) -> None:
+async def cmd_rotate(args: argparse.Namespace) -> None:
     """Rotate an API key."""
     async with get_db() as session:
         try:

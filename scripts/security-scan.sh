@@ -4,7 +4,7 @@
 set -e
 
 echo "Building Docker image..."
-docker build -t audiobook-storygraph:local .
+docker build -t Abs2Wyrm:local .
 
 echo ""
 echo "Running Trivy vulnerability scanner..."
@@ -15,7 +15,7 @@ trivy image \
   --severity CRITICAL,HIGH \
   --format table \
   --exit-code 1 \
-  audiobook-storygraph:local
+  Abs2Wyrm:local
 
 echo ""
 echo "Security scan completed successfully!"

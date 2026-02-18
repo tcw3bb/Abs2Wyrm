@@ -238,7 +238,7 @@ class BookMatcher:
             book_id=None,
             confidence=ConfidenceScore(
                 score=0.0,
-                level=ConfidenceLevel.LOW,  # type: ignore
+                level=ConfidenceLevel.LOW,
                 strategy="none",
                 details={"reason": "no_match", "threshold": threshold},
                 action="skip",
@@ -270,7 +270,7 @@ class BookMatcher:
             return MatchResult(
                 success=True,
                 book_id=book.id,
-                confidence=confidence,
+                confidence=confidence,  # type: ignore[arg-type]
                 strategy=MatchStrategy.ISBN_EXACT,
                 candidates=[book],
                 timestamp=datetime.utcnow(),
@@ -300,7 +300,7 @@ class BookMatcher:
             return MatchResult(
                 success=True,
                 book_id=book.id,
-                confidence=confidence,
+                confidence=confidence,  # type: ignore[arg-type]
                 strategy=MatchStrategy.ASIN_EXACT,
                 candidates=[book],
                 timestamp=datetime.utcnow(),
@@ -332,7 +332,7 @@ class BookMatcher:
             return MatchResult(
                 success=True,
                 book_id=book.id,
-                confidence=confidence,
+                confidence=confidence,  # type: ignore[arg-type]
                 strategy=MatchStrategy.OPENLIBRARY_EXACT,
                 candidates=[book],
                 timestamp=datetime.utcnow(),

@@ -8,6 +8,7 @@ Usage:
 """
 
 import asyncio
+from typing import Any
 
 import bcrypt
 import pytest
@@ -27,7 +28,7 @@ from src.auth.models import ApiKey
 
 
 @pytest.mark.asyncio
-async def test_create_api_key(db_session, test_user):
+async def test_create_api_key(db_session: Any, test_user: Any) -> None:
     """Test API key creation with bcrypt hashing."""
     # Create API key
     raw_key = await create_api_key(
@@ -59,7 +60,9 @@ async def test_create_api_key(db_session, test_user):
 
 
 @pytest.mark.asyncio
-async def test_verify_api_key_success(db_session, test_user, test_api_key):
+async def test_verify_api_key_success(
+    db_session: Any, test_user: Any, test_api_key: Any
+) -> None:
     """Test successful API key verification."""
     # Mock FastAPI dependencies
     auth = await verify_api_key(x_api_key=test_api_key["raw_key"], session=db_session)
@@ -70,7 +73,7 @@ async def test_verify_api_key_success(db_session, test_user, test_api_key):
 
 
 @pytest.mark.asyncio
-async def test_verify_api_key_invalid(db_session):
+async def test_verify_api_key_invalid(db_session: Any) -> None:
     """Test API key verification with invalid key."""
     with pytest.raises(HTTPException) as exc_info:
         await verify_api_key(x_api_key="invalid_key_12345", session=db_session)
@@ -80,7 +83,7 @@ async def test_verify_api_key_invalid(db_session):
 
 
 @pytest.mark.asyncio
-async def test_verify_api_key_expired(db_session, test_user):
+async def test_verify_api_key_expired(db_session: Any, test_user: Any) -> None:
     """Test API key verification with expired key."""
     # Create expired key
     raw_key = await create_api_key(
@@ -100,7 +103,9 @@ async def test_verify_api_key_expired(db_session, test_user):
 
 
 @pytest.mark.asyncio
-async def test_get_current_user(db_session, test_user, test_api_key):
+async def test_get_current_user(
+    db_session: Any, test_user: Any, test_api_key: Any
+) -> None:
     """Test get_current_user dependency."""
     # Mock auth context
     auth = {
@@ -117,7 +122,7 @@ async def test_get_current_user(db_session, test_user, test_api_key):
 
 
 @pytest.mark.asyncio
-async def test_require_scope_success(test_api_key):
+async def test_require_scope_success(test_api_key: Any) -> None:
     """Test scope requirement check - success case."""
     auth = {
         "user_id": 1,
@@ -134,7 +139,7 @@ async def test_require_scope_success(test_api_key):
 
 
 @pytest.mark.asyncio
-async def test_require_scope_failure(test_api_key):
+async def test_require_scope_failure(test_api_key: Any) -> None:
     """Test scope requirement check - failure case."""
     auth = {
         "user_id": 1,
@@ -154,7 +159,7 @@ async def test_require_scope_failure(test_api_key):
 
 
 @pytest.mark.asyncio
-async def test_revoke_api_key(db_session, test_user):
+async def test_revoke_api_key(db_session: Any, test_user: Any) -> None:
     """Test API key revocation."""
     # Create key
     raw_key = await create_api_key(
@@ -185,7 +190,7 @@ async def test_revoke_api_key(db_session, test_user):
 
 
 @pytest.mark.asyncio
-async def test_list_user_api_keys(db_session, test_user):
+async def test_list_user_api_keys(db_session: Any, test_user: Any) -> None:
     """Test listing user API keys."""
     # Create multiple keys
     for i in range(3):
@@ -205,7 +210,7 @@ async def test_list_user_api_keys(db_session, test_user):
 
 
 @pytest.mark.asyncio
-async def test_cleanup_expired_keys(db_session, test_user):
+async def test_cleanup_expired_keys(db_session: Any, test_user: Any) -> None:
     """Test cleanup of expired API keys."""
     # Create active key
     await create_api_key(
@@ -239,7 +244,7 @@ async def test_cleanup_expired_keys(db_session, test_user):
 
 
 @pytest.mark.asyncio
-async def test_rotate_api_key(db_session, test_user):
+async def test_rotate_api_key(db_session: Any, test_user: Any) -> None:
     """Test API key rotation."""
     # Create original key
     old_key = await create_api_key(
@@ -269,7 +274,9 @@ async def test_rotate_api_key(db_session, test_user):
 
 
 @pytest.mark.asyncio
-async def test_api_key_last_used_update(db_session, test_user, test_api_key):
+async def test_api_key_last_used_update(
+    db_session: Any, test_user: Any, test_api_key: Any
+) -> None:
     """Test that last_used_at is updated on authentication."""
     # Get initial last_used_at
     result = await db_session.execute(

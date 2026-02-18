@@ -281,14 +281,14 @@ class ProgressPoller:
             # Create ProgressUpdate model and trigger callbacks
             try:
                 progress_update = ProgressUpdate(
-                    libraryItemId=library_item_id,
+                    library_item_id=library_item_id,
                     progress=progress,
-                    currentTime=current_time,
+                    current_time=current_time,
                     duration=duration,
-                    isFinished=is_finished,
+                    is_finished=is_finished,
                     timestamp=datetime.fromtimestamp(last_update / 1000.0),
-                    startedAt=started_at,
-                    finishedAt=finished_at,
+                    started_at=started_at,
+                    finished_at=finished_at,
                 )
 
                 # Call all registered callbacks

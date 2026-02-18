@@ -6,7 +6,9 @@ to reduce code duplication across API modules.
 """
 
 import logging
+from collections.abc import Callable
 from functools import wraps
+from typing import Any
 
 from fastapi import Depends, HTTPException, Path, status
 from sqlalchemy.exc import SQLAlchemyError
@@ -59,7 +61,7 @@ def encrypt_user_passwords(
     }
 
 
-def handle_db_errors(func):
+def handle_db_errors(func: Callable[..., Any]) -> Callable[..., Any]:
     """
     Decorator to handle common database and API errors.
 
@@ -85,7 +87,7 @@ def handle_db_errors(func):
     """
 
     @wraps(func)
-    async def wrapper(*args, **kwargs):
+    async def wrapper(*args: Any, **kwargs: Any) -> Any:
         try:
             return await func(*args, **kwargs)
         except SQLAlchemyError as e:
@@ -140,7 +142,7 @@ async def get_user_or_404(session: AsyncSession, user_id: int) -> User:
             detail=f"User with ID {user_id} not found",
         )
 
-    return user
+    return user  # type: ignore[no-any-return]
 
 
 def check_user_authorization(
@@ -178,7 +180,7 @@ def check_user_authorization(
         )
 
 
-def require_user_access() -> type[Depends]:
+def require_user_access() -> Depends:
     """
     FastAPI dependency that ensures current user can only access their own resources.
 

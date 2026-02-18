@@ -166,7 +166,7 @@ async def get_user(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(get_db)],
-    authorized_user: User = require_user_access(),
+    authorized_user: Annotated[User, require_user_access()],
 ) -> UserResponse:
     """
     Get a single user by ID.
@@ -279,7 +279,7 @@ async def update_user(
     update_request: UserUpdateRequest,
     request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(get_db)],
-    authorized_user: User = require_user_access(),
+    authorized_user: Annotated[User, require_user_access()],
 ) -> UserResponse:
     """
     Update an existing user.
@@ -351,7 +351,7 @@ async def delete_user(
     user_id: Annotated[int, Path(gt=0, le=2147483647, description="User ID")],
     request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(get_db)],
-    authorized_user: User = require_user_access(),
+    authorized_user: Annotated[User, require_user_access()],
 ) -> None:
     """
     Delete a user account.

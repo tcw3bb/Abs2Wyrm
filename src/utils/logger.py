@@ -209,7 +209,8 @@ def add_context(**kwargs: Any) -> None:
     Example:
         add_context(request_id="abc123", user_id=42)
     """
-    current_context = _log_context.get().copy()
+    current_context = _log_context.get()
+    current_context = {} if current_context is None else current_context.copy()
     current_context.update(kwargs)
     _log_context.set(current_context)
 

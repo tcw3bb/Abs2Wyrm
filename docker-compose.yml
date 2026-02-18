@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: ${CONTAINER_NAME:-audiobook-sync}
+    container_name: ${CONTAINER_NAME:-abs2wyrm}
     restart: unless-stopped
 
     ports:
@@ -103,7 +103,7 @@ services:
       start_period: 5s
 
     networks:
-      - audiobook-sync-network
+      - abs2wyrm-network
 
     # Uncomment dependencies when running ABS/BookWyrm in docker-compose
     # depends_on:
@@ -111,7 +111,7 @@ services:
     #   - bookwyrm
 
     labels:
-      - "com.example.description=Audiobookshelf to BookWyrm sync service"
+      - "com.example.description=Abs2Wyrm - Audiobookshelf to BookWyrm sync"
       - "com.example.version=0.1.0"
 
   # Optional: Add Audiobookshelf service (if not running separately)
@@ -142,5 +142,5 @@ services:
   #     - audiobook-sync-network
 
 networks:
-  audiobook-sync-network:
+  abs2wyrm-network:
     driver: bridge

@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
-import socketio  # type: ignore
+import socketio
 
 from src.audiobookshelf.exceptions import (
     AudiobookshelfError,
@@ -237,11 +237,11 @@ class AudiobookshelfClient:
         # Catch-all event handler (python-socketio uses '*' for namespace, not event wildcard)
         # We need to register a default handler for unhandled events
         @self._sio.event
-        async def message(data):
+        async def message(data: dict) -> None:
             logger.info(f"Received unhandled 'message' event: {data}")
 
         @self._sio.event
-        async def __any__(event, *args):
+        async def __any__(event: str, *args: object) -> None:
             """Catch-all for any unregistered event"""
             logger.info(f"Received unregistered event '{event}': {args}")
 
@@ -500,7 +500,7 @@ class AudiobookshelfClient:
             async with session.get(url, headers=headers) as response:
                 if response.status == 200:
                     data = await response.json()
-                    return data.get("libraryItems", [])
+                    return data.get("libraryItems", [])  # type: ignore[no-any-return]
                 if response.status == 401:
                     raise AuthenticationError("Token expired or invalid")
                 raise AudiobookshelfError(

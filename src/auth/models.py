@@ -8,6 +8,7 @@ from datetime import datetime
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String
 from sqlalchemy.dialects.postgresql import JSON
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import relationship
 
 from src.database.models import Base
@@ -63,7 +64,7 @@ class ApiKey(Base):
         """
         if self.expires_at is None:
             return False
-        return datetime.utcnow() > self.expires_at
+        return datetime.utcnow() > self.expires_at  # type: ignore[no-any-return]
 
     def has_scope(self, scope: str) -> bool:
         """
@@ -79,7 +80,7 @@ class ApiKey(Base):
             return False
         return scope in self.scopes
 
-    async def update_last_used(self, session) -> None:
+    async def update_last_used(self, session: AsyncSession) -> None:
         """
         Update the last_used_at timestamp.
 

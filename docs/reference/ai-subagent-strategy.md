@@ -1,85 +1,237 @@
 # Calling AI Subagents
 
-This project supports spawning AI subagents for parallel development using OpenCode CLI with MiniMax M2.1 models.
+This project supports spawning AI subagents for development using OpenCode CLI with various AI models.
 
 ## Available Models
 
-1. **Chutes MiniMax M2.1 TEE** (2 instances available)
-   - Model: `chutes/MiniMaxAI/MiniMax-M2.1-TEE`
-   - Fast, reliable, good for code generation
+Check available models with: `opencode models`
 
-2. **NanoGPT MiniMax M2.1** (2 instances available)
-   - Model: `nano-gpt/minimax/minimax-m2.1`
+**Recommended models for subagents:**
+1. **OpenCode MiniMax M2.5 Free** - `opencode/minimax-m2.5-free`
+   - Fast, reliable, good for code generation
+   - Free tier available
+
+2. **Chutes MiniMax M2.1 TEE** - `chutes/MiniMaxAI/MiniMax-M2.1-TEE`
+   - Production-grade alternative
+
+3. **NanoGPT MiniMax M2.1** - `nano-gpt/minimax/minimax-m2.1`
    - Alternative provider, same model family
+
+## How Primary Agents Spawn MiniMax Subagents
+
+### ✅ CORRECT Method: Use Bash Tool with Echo + Pipe
+
+When the **primary agent** (Claude/OpenCode) needs to spawn a MiniMax subagent, use the bash tool with piped input:
+
+```bash
+cd /mnt/c/BarTabAIv2 && echo "Your detailed task prompt here" | opencode run -m opencode/minimax-m2.5-free
+```
+
+**Why this works:**
+- Primary agent executes bash command (has permission)
+- Subagent receives prompt via stdin (non-interactive)
+- Subagent can request Read/Edit/Write permissions (auto-approved in this context)
+- Subagent **CANNOT** request Bash permissions (will auto-reject)
+- Output streams back to primary agent for verification
+
+### ❌ INCORRECT Method: Using Task Tool
+
+```bash
+# ❌ DON'T DO THIS - spawns Claude subagent, not MiniMax
+task(prompt="...", subagent_type="general")
+```
+
+The `task` tool spawns **OpenCode's built-in agents** (likely Claude-based), NOT MiniMax models.
 
 ## Permission Model
 
-⚠️ **CRITICAL**: OpenCode agents require **interactive approval** for bash commands and file operations.
+⚠️ **CRITICAL**: Subagents spawned via echo+pipe have LIMITED permissions:
+- ✅ **CAN** use: Read, Write, Edit, Glob, Grep
+- ❌ **CANNOT** use: Bash (auto-rejected)
+- Solution: Primary agent runs bash commands to verify work
 
-### Approach 1: Interactive Mode (Recommended for single agent)
+## Practical Example
+
+### Spawning a MiniMax Subagent from Primary Agent
+
 ```bash
-# Agent runs interactively and prompts for approval
-opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE "Your prompt here"
+cd /mnt/c/BarTabAIv2 && echo "**Task: Add Settings Menu Item to System Tray**
+
+**Context:**
+You are working on BarTabAI Flutter v2. A settings feature has been implemented. You need to add a Settings menu item to the system tray.
+
+**Files to modify:**
+1. lib/utils/tray_helper.dart - Add Settings menu item
+2. lib/main.dart - Add settings callback
+
+**Requirements:**
+1. Read lib/utils/tray_helper.dart to understand current menu structure
+2. Add a 'Settings...' menu item after 'Show' but before 'Exit'
+3. The menu item should call a callback function onSettings
+4. Read lib/main.dart and add onSettings parameter
+5. Follow existing patterns for Show menu item
+6. Ensure code follows Flutter best practices
+
+**Implementation Steps:**
+1. Read tray_helper.dart
+2. Add Settings MenuItem with callback
+3. Read main.dart and find TrayHelper initialization
+4. Add onSettings parameter and wire to settings dialog
+5. Report what changes were made
+
+**Code must be secure, simple, and follow project patterns.**" | opencode run -m opencode/minimax-m2.5-free
 ```
 
-### Approach 2: Piped Input with Echo (Non-interactive, limited)
-```bash
-# Agent runs non-interactively but CANNOT execute bash/write files without approval
-echo "Your prompt here" | opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE
-```
+### After Subagent Completes
 
-### Approach 3: Custom Agents with Pre-approved Permissions (Advanced)
-```bash
-# Create a custom agent with bash permissions pre-approved
-cd ~/code/audiobook-storygraph
-opencode agent create \
-  --path ./.claude/agents/sync-worker.md \
-  --description "Sync service worker with auto-approved tools" \
-  --mode subagent \
-  --tools "bash,read,write,edit,glob" \
-  --model chutes/MiniMaxAI/MiniMax-M2.1-TEE
-
-# Use the custom agent
-opencode run --agent sync-worker "Your prompt here"
-```
+Primary agent should:
+1. **Verify changes** - Read modified files to confirm correctness
+2. **Run tests** - Execute `flutter analyze`, `flutter test` via bash
+3. **Update todos** - Mark task as completed
+4. **Report to user** - Summarize what was done
 
 ## What Does NOT Work
 
-🚫 **Background Execution**
+### 🚫 Background Execution
 ```bash
 # ❌ This FAILS - agent cannot prompt for approval in background
-nohup opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE "Task" > log.txt 2>&1 &
+nohup opencode run -m opencode/minimax-m2.5-free "Task" > log.txt 2>&1 &
+```
+
+### 🚫 Interactive Mode from Primary Agent
+```bash
+# ❌ This FAILS - primary agent cannot interact with subagent prompts
+opencode run -m opencode/minimax-m2.5-free "Your prompt here"
+```
+
+### 🚫 Bash Commands in Subagent
+```bash
+# ❌ Subagent cannot run bash commands (auto-rejected)
+# If task requires bash, primary agent must do it
 ```
 
 ## Recommended Strategy
 
-Since true parallel execution with full permissions isn't supported, use **sequential execution** with interactive agents OR have the primary agent coordinate and delegate work using the Task tool.
+### Sequential Execution from Primary Agent
 
-### Sequential Execution Example
+Primary agent spawns subagents **one at a time** using bash+echo+pipe, verifies each completes successfully before spawning the next.
+
+**Example workflow:**
 ```bash
-# Agent 1: Security Audit
-opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE "Run security audit on src/auth/ and src/database/encryption.py. Check for: SQL injection, authentication bypasses, timing attacks, weak crypto. Apply .claude/rules security standards."
+# Subagent 1: Update TrayHelper
+cd /mnt/c/BarTabAIv2 && echo "Task prompt..." | opencode run -m opencode/minimax-m2.5-free
 
-# Agent 2: Database Migrations (after Agent 1 completes)
-opencode run -m chutes/MiniMaxAI/MiniMax-M2.1-TEE "Create and test database migration for adding indexes to user_id foreign keys. Apply migration and verify with pytest tests/integration/test_database.py"
+# Primary agent verifies
+flutter analyze lib/main.dart
 
-# Agent 3: API Client Tests
-opencode run -m nano-gpt/minimax/minimax-m2.1 "Write unit tests for src/audiobookshelf/client.py covering authentication, error handling, and rate limiting. Use pytest-asyncio and aim for 90%+ coverage."
+# Subagent 2: Update Documentation (non-overlapping files)
+cd /mnt/c/BarTabAIv2 && echo "Task prompt..." | opencode run -m opencode/minimax-m2.5-free
 
-# Agent 4: Documentation Updates (can run parallel with Agent 3 if coordinated)
-opencode run -m nano-gpt/minimax/minimax-m2.1 "Update API documentation in docs/api/ based on current FastAPI endpoints in src/api/. Include authentication examples and error responses."
+# Primary agent verifies
+cat TROUBLESHOOT.md | grep "Settings"
 ```
+
+### Parallel Execution (Multiple Subagents)
+
+Primary agent can spawn multiple subagents **in parallel** if:
+- ✅ Tasks work on **different files** (no conflicts)
+- ✅ Tasks are **independent** (no shared state)
+- ✅ Primary agent has capacity to spawn multiple bash processes
+
+**Example: Spawn 2 subagents in parallel**
+```bash
+# Both run simultaneously if using parallel bash tool calls
+cd /mnt/c/BarTabAIv2 && echo "Update TrayHelper..." | opencode run -m opencode/minimax-m2.5-free &
+cd /mnt/c/BarTabAIv2 && echo "Update Documentation..." | opencode run -m opencode/minimax-m2.5-free &
+wait
+```
+
+⚠️ **Warning**: Parallel execution is advanced and can cause issues. Sequential is safer.
 
 ## Best Practices
 
-✅ DO:
-- Use interactive mode for agents that need to execute commands
-- Assign non-overlapping file scopes to avoid conflicts
-- Use Task tool in primary agent to spawn subagents (built-in OpenCode feature)
-- Include full context in each prompt (agents don't share state)
-- Test agent commands manually first before automation
+### ✅ DO:
 
-❌ DON'T:
-- Don't use background execution (`&` and `nohup`) - permission prompts fail
-- Don't assign same files to multiple agents (causes merge conflicts)
-- Don't expect agents to auto-approve dangerous operations (rm, git push, etc.)
+1. **Use bash+echo+pipe from primary agent**
+   ```bash
+   echo "prompt" | opencode run -m opencode/minimax-m2.5-free
+   ```
+
+2. **Assign non-overlapping file scopes**
+   - Subagent 1: lib/utils/tray_helper.dart
+   - Subagent 2: TROUBLESHOOT.md
+   - (No conflicts)
+
+3. **Include full context in prompt**
+   - File paths to read/modify
+   - Expected behavior
+   - Code patterns to follow
+   - Success criteria
+
+4. **Primary agent verifies subagent work**
+   - Read modified files
+   - Run tests (flutter analyze, flutter test)
+   - Check for regressions
+
+5. **Timeout safety**
+   - Set reasonable timeouts (60-300 seconds)
+   - Handle subagent failures gracefully
+
+### ❌ DON'T:
+
+1. **Don't use `task` tool for MiniMax agents**
+   - That spawns Claude subagents, not MiniMax
+
+2. **Don't assign same files to multiple agents**
+   - Causes merge conflicts and overwrites
+
+3. **Don't expect subagents to run bash commands**
+   - Bash requests auto-reject
+   - Primary agent must run tests/verification
+
+4. **Don't use background execution (`&` and `nohup`)**
+   - Permission prompts fail silently
+
+5. **Don't skip verification**
+   - Always read files and run tests after subagent completes
+
+## Troubleshooting
+
+### Subagent doesn't modify files
+- **Cause**: Bash permission auto-rejected
+- **Solution**: Subagent should use Read/Edit/Write tools, not bash commands
+
+### Subagent output says "permission requested: bash; auto-rejecting"
+- **Expected behavior**: Subagent tried to run bash (not allowed)
+- **Solution**: Ignore if files were modified correctly; primary agent runs bash verification
+
+### Multiple subagents conflict
+- **Cause**: Both modified same file
+- **Solution**: Use sequential execution OR assign non-overlapping file scopes
+
+### Subagent times out
+- **Cause**: Task too complex or model overloaded
+- **Solution**: Increase timeout OR break task into smaller subtasks
+
+## Real-World Example: Settings Feature Implementation
+
+**Completed February 17, 2026** - Settings dialog UI for BarTabAI v2
+
+**Subagent used:**
+```bash
+cd /mnt/c/BarTabAIv2 && echo "**Task: Add Settings Menu Item...**" | opencode run -m opencode/minimax-m2.5-free
+```
+
+**Subagent actions:**
+- ✅ Read lib/utils/tray_helper.dart
+- ✅ Read lib/main.dart
+- ✅ Edit lib/main.dart (added _showSettings method)
+- ✅ Edit lib/main.dart (added 'settings' case to menu handler)
+- ❌ Tried to run `flutter analyze` (bash auto-rejected)
+
+**Primary agent verification:**
+```bash
+flutter analyze lib/main.dart  # Passed with 0 errors
+```
+
+**Result**: Subagent successfully completed file modifications; primary agent verified correctness.

@@ -16,7 +16,7 @@ import logging
 import os
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from src.database.rls_policies import (
     get_create_policy_sql,
@@ -29,7 +29,7 @@ from src.database.rls_policies import (
 logger = logging.getLogger(__name__)
 
 
-async def upgrade(engine) -> None:
+async def upgrade(engine: AsyncEngine) -> None:
     """
     Apply migration: Enable RLS and create policies.
 
@@ -61,7 +61,7 @@ async def upgrade(engine) -> None:
     logger.info("RLS policies created successfully")
 
 
-async def downgrade(engine) -> None:
+async def downgrade(engine: AsyncEngine) -> None:
     """
     Revert migration: Drop policies and disable RLS.
 

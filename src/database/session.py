@@ -8,6 +8,7 @@ import logging
 import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -42,7 +43,7 @@ DATABASE_URL = get_database_url()
 QUERY_TIMEOUT = int(os.getenv("DB_QUERY_TIMEOUT_SECONDS", "30"))
 
 # Create async engine with appropriate configuration
-_engine_kwargs = {
+_engine_kwargs: dict[str, Any] = {
     "echo": os.getenv("DATABASE_ECHO", "false").lower() == "true",
 }
 
@@ -171,7 +172,12 @@ async def set_rls_user_context(
             users = await session.query(User).all()
     """
     # Check if using PostgreSQL
-    if "postgresql" in str(session.bind.url).lower():
+    bind = session.bind
+    if (
+        bind
+        and hasattr(bind, "url")
+        and "postgresql" in str(getattr(bind, "url", "")).lower()
+    ):
         try:
             # Set user context (use SET LOCAL within transaction)
             await session.execute(

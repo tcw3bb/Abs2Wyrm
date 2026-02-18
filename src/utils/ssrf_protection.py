@@ -162,7 +162,7 @@ def validate_url(
                 )
 
             # Check if IP is private
-            if is_private_ip(ip_str) and not allow_private:
+            if is_private_ip(str(ip_str)) and not allow_private:
                 raise SSRFProtectionError(
                     f"URL resolves to private IP address '{ip_str}' which is not allowed"
                 )

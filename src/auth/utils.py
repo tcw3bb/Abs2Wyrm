@@ -166,7 +166,7 @@ async def list_user_api_keys(session: AsyncSession, user_id: int) -> list[ApiKey
         .where(ApiKey.user_id == user_id)
         .order_by(ApiKey.created_at.desc())
     )
-    return result.scalars().all()
+    return list(result.scalars().all())
 
 
 async def cleanup_expired_keys(session: AsyncSession) -> int:

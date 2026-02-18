@@ -157,10 +157,10 @@ def sanitize_dict(data: dict[str, Any], recursive: bool = True) -> dict[str, Any
             sanitized[key] = "**REDACTED**"
         elif recursive and isinstance(value, dict):
             # Recursively sanitize nested dicts
-            sanitized[key] = sanitize_dict(value, recursive=True)
+            sanitized[key] = sanitize_dict(value, recursive=True)  # type: ignore[assignment]
         elif recursive and isinstance(value, list):
             # Recursively sanitize lists
-            sanitized[key] = [
+            sanitized[key] = [  # type: ignore[assignment]
                 sanitize_dict(item, recursive=True) if isinstance(item, dict) else item
                 for item in value
             ]

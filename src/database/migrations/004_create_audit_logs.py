@@ -13,7 +13,7 @@ import logging
 import os
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +49,7 @@ CREATE_INDEXES_SQL = [
 DROP_TABLE_SQL = "DROP TABLE IF EXISTS audit_logs;"
 
 
-async def upgrade(engine) -> None:
+async def upgrade(engine: AsyncEngine) -> None:
     """
     Apply migration: Create audit_logs table.
 
@@ -71,7 +71,7 @@ async def upgrade(engine) -> None:
     logger.info("audit_logs table created successfully")
 
 
-async def downgrade(engine) -> None:
+async def downgrade(engine: AsyncEngine) -> None:
     """
     Revert migration: Drop audit_logs table.
 

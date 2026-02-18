@@ -6,7 +6,7 @@ Initializes the sync service with middleware, routing, and lifecycle management.
 
 import logging
 
-from fastapi import Request, status
+from fastapi import Request, Response, status
 from fastapi.responses import JSONResponse
 
 from .app_factory import create_app
@@ -37,7 +37,7 @@ async def root(request: Request) -> dict[str, str]:
 
 # Mapping UI endpoint
 @app.get("/mappings")
-async def mappings_ui(request: Request):
+async def mappings_ui(request: Request) -> Response:
     """
     Serve the mappings management UI.
 

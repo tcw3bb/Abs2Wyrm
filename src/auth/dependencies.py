@@ -65,7 +65,7 @@ async def get_current_user(
                 headers={"WWW-Authenticate": "ApiKey"},
             )
 
-        return user
+        return user  # type: ignore[no-any-return]
 
     except HTTPException:
         raise

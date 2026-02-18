@@ -7,6 +7,7 @@ Checks Content-Length header and rejects requests exceeding the configured limit
 
 import logging
 from collections.abc import Awaitable, Callable
+from typing import Any
 
 from fastapi import Request, Response, status
 from fastapi.responses import JSONResponse
@@ -27,7 +28,7 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
         max_size_bytes: Maximum allowed request size in bytes
     """
 
-    def __init__(self, app, max_size_mb: int = 10):
+    def __init__(self, app: Any, max_size_mb: int = 10):
         """
         Initialize request size limit middleware.
 
@@ -99,7 +100,9 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
         return await call_next(request)
 
 
-def create_request_size_limit_middleware(max_size_mb: int = None):
+def create_request_size_limit_middleware(
+    max_size_mb: int | None = None,
+) -> Callable[[Any], RequestSizeLimitMiddleware]:
     """
     Factory function to create request size limit middleware with config.
 
@@ -116,7 +119,7 @@ def create_request_size_limit_middleware(max_size_mb: int = None):
         settings = get_settings()
         max_size_mb = settings.max_request_size_mb
 
-    def middleware_factory(app):
+    def middleware_factory(app: Any) -> RequestSizeLimitMiddleware:
         return RequestSizeLimitMiddleware(app, max_size_mb=max_size_mb)
 
     return middleware_factory

@@ -102,7 +102,7 @@ class BookWyrmSearchService:
                 continue
 
         # Sort by confidence descending
-        scored_results.sort(key=lambda x: x["confidence"], reverse=True)
+        scored_results.sort(key=lambda x: x["confidence"], reverse=True)  # type: ignore[arg-type, return-value]
 
         # Return top 10 results
         top_results = scored_results[:10]

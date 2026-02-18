@@ -414,7 +414,7 @@ class Settings(BaseSettings):
 
     @field_validator("encryption_key")
     @classmethod
-    def validate_encryption_key_field(cls, v: str, info) -> str:
+    def validate_encryption_key_field(cls, v: str, info: object) -> str:
         """Validate encryption key is a valid Fernet key."""
         return validate_encryption_key(v, info)
 

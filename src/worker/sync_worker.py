@@ -155,7 +155,7 @@ class SyncWorker:
 
             # Register progress callback for WebSocket events (if they exist)
             client.on_progress_update(
-                lambda progress_update: asyncio.create_task(
+                lambda progress_update: asyncio.create_task(  # type: ignore[arg-type]
                     self._handle_progress_event(user.id, progress_update, client)
                 )
             )
@@ -171,13 +171,13 @@ class SyncWorker:
             poller = ProgressPoller(
                 abs_client=client,
                 poll_interval=self.settings.progress_poll_interval_seconds,
-                min_progress_change=user.min_progress_change / 100.0,
+                min_progress_change=float(user.min_progress_change) / 100.0,
             )
 
             # Register progress callback for polling
             poller.on_progress_update(
-                lambda progress_update: asyncio.create_task(
-                    self._handle_progress_event(user.id, progress_update, client)
+                lambda progress_update: asyncio.create_task(  # type: ignore[arg-type]
+                    self._handle_progress_event(int(user.id), progress_update, client)
                 )
             )
 
@@ -185,7 +185,7 @@ class SyncWorker:
             await poller.start()
 
             # Store poller
-            self.pollers[user.id] = poller
+            self.pollers[int(user.id)] = poller
 
             logger.info(
                 f"Connected to Audiobookshelf for user {user.id} ({user.username})"
@@ -264,8 +264,8 @@ class SyncWorker:
         user_id = int(user.id)  # Convert ColumnElement to int
         if user_id not in self.pause_detectors:
             self.pause_detectors[user_id] = PauseDetector(
-                inactivity_threshold=user.pause_detection_minutes * 60,
-                progress_delta_threshold=user.min_progress_change / 100.0,
+                inactivity_threshold=int(user.pause_detection_minutes) * 60,
+                progress_delta_threshold=float(user.min_progress_change) / 100.0,
                 min_sync_interval=self.settings.min_sync_interval_seconds,
             )
         pause_detector = self.pause_detectors[user_id]

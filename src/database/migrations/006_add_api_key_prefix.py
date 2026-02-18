@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 # Add src to path for imports
 sys.path.append(str(Path(__file__).parent.parent.parent))
@@ -23,7 +23,7 @@ from src.config import get_settings
 logger = logging.getLogger(__name__)
 
 
-async def migrate_up(engine):
+async def migrate_up(engine: AsyncEngine) -> None:
     """Add key_prefix column and populate from existing keys."""
     async with engine.begin() as conn:
         # Check if column already exists
@@ -48,7 +48,7 @@ async def migrate_up(engine):
             logger.info("key_prefix column already exists, skipping migration")
 
 
-async def migrate_down(engine):
+async def migrate_down(engine: AsyncEngine) -> None:
     """Remove key_prefix column."""
     async with engine.begin() as conn:
         # Drop index first
@@ -65,7 +65,7 @@ async def migrate_down(engine):
         logger.info("Removed key_prefix column and index from api_keys table")
 
 
-async def main():
+async def main() -> None:
     """Run migration."""
     settings = get_settings()
     engine = create_async_engine(str(settings.database_url), echo=True)

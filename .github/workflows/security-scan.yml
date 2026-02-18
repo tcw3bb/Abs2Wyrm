@@ -14,12 +14,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build Docker image
-        run: docker build -t audiobook-storygraph:test .
+        run: docker build -t Abs2Wyrm:test .
 
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@master
         with:
-          image-ref: audiobook-storygraph:test
+          image-ref: Abs2Wyrm:test
           format: 'sarif'
           output: 'trivy-results.sarif'
           severity: 'CRITICAL,HIGH'

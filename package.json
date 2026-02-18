@@ -1,5 +1,5 @@
 {
-  "name": "audiobook-storygraph",
+  "name": "Abs2Wyrm",
   "version": "1.0.0",
   "description": "Automatically synchronize audiobook reading progress from Audiobookshelf to BookWyrm in real-time.",
   "main": "index.js",

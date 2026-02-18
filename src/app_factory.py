@@ -18,7 +18,7 @@ from fastapi.templating import Jinja2Templates
 from slowapi.errors import RateLimitExceeded
 
 from .api import book_utils_router, health_router, mappings_router, users_router
-from .config import get_settings
+from .config import Settings, get_settings
 from .lifecycle import lifespan
 from .middleware import SecurityHeadersMiddleware
 from .middleware.rate_limit import limiter, rate_limit_exceeded_handler
@@ -78,7 +78,7 @@ def create_app() -> FastAPI:
     return app
 
 
-def _configure_middleware(app: FastAPI, settings) -> None:
+def _configure_middleware(app: FastAPI, settings: Settings) -> None:
     """
     Configure application middleware.
 
@@ -243,7 +243,7 @@ def _register_exception_handlers(app: FastAPI) -> None:
         )
 
         # Sanitize validation errors
-        sanitized_errors = sanitize_validation_errors(exc.errors())
+        sanitized_errors = sanitize_validation_errors(list(exc.errors()))
 
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

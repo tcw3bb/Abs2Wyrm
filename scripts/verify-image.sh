@@ -3,7 +3,7 @@
 
 set -e
 
-IMAGE_NAME=${1:-audiobook-storygraph:latest}
+IMAGE_NAME=${1:-Abs2Wyrm:latest}
 
 # Check if cosign is installed
 if ! command -v cosign &> /dev/null; then

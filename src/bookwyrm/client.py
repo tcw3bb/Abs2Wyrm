@@ -142,7 +142,7 @@ class BookWyrmClient:
             url = f"{self.session.base_url}/search.json"
             params = {"q": query, "type": "book"}
 
-            async with self.session._session.get(url, params=params) as response:
+            async with self.session._session.get(url, params=params) as response:  # type: ignore[union-attr]
                 await self._handle_response_errors(response)
                 data = await response.json()
 
@@ -156,7 +156,7 @@ class BookWyrmClient:
                 logger.info(f"Found {len(books)} books for query: {query}")
                 return books
 
-        return await retry_async(_search, max_attempts=3)
+        return await retry_async(_search, max_attempts=3)  # type: ignore[no-any-return]
 
     async def get_book_by_isbn(self, isbn: str) -> BookWyrmBook | None:
         """
@@ -180,7 +180,7 @@ class BookWyrmClient:
 
             url = f"{self.session.base_url}/isbn/{isbn}.json"
 
-            async with self.session._session.get(url) as response:
+            async with self.session._session.get(url) as response:  # type: ignore[union-attr]
                 if response.status == 404:
                     logger.warning(f"Book not found for ISBN: {isbn}")
                     return None
@@ -203,7 +203,7 @@ class BookWyrmClient:
                 logger.info(f"Found book: {book.title} (ID: {book.id})")
                 return book
 
-        return await retry_async(_lookup, max_attempts=3)
+        return await retry_async(_lookup, max_attempts=3)  # type: ignore[no-any-return]
 
     async def get_book_by_openlibrary_id(
         self, openlibrary_id: str
@@ -230,7 +230,7 @@ class BookWyrmClient:
             # Try OpenLibrary book endpoint
             url = f"{self.session.base_url}/book/{openlibrary_id}.json"
 
-            async with self.session._session.get(url) as response:
+            async with self.session._session.get(url) as response:  # type: ignore[union-attr]
                 if response.status == 404:
                     logger.warning(
                         f"Book not found for OpenLibrary ID: {openlibrary_id}"
@@ -255,7 +255,7 @@ class BookWyrmClient:
                 logger.warning(f"Empty result for OpenLibrary ID: {openlibrary_id}")
                 return None
 
-        return await retry_async(_lookup, max_attempts=3)
+        return await retry_async(_lookup, max_attempts=3)  # type: ignore[no-any-return]
 
     async def add_to_shelf(
         self,
@@ -302,7 +302,7 @@ class BookWyrmClient:
                 "Referer": self.session.base_url,
             }
 
-            async with self.session._session.post(
+            async with self.session._session.post(  # type: ignore[union-attr]
                 url,
                 data=data,
                 headers=headers,
@@ -368,7 +368,7 @@ class BookWyrmClient:
                 "Referer": self.session.base_url,
             }
 
-            async with self.session._session.post(
+            async with self.session._session.post(  # type: ignore[union-attr]
                 url,
                 data=data,
                 headers=headers,
@@ -442,7 +442,7 @@ class BookWyrmClient:
                 "Referer": self.session.base_url,
             }
 
-            async with self.session._session.post(
+            async with self.session._session.post(  # type: ignore[union-attr]
                 url,
                 data=data,
                 headers=headers,
@@ -471,7 +471,7 @@ class BookWyrmClient:
             # Fetch book page to extract readthrough ID
             url = f"{self.session.base_url}/book/{book_id}"
 
-            async with self.session._session.get(url) as response:
+            async with self.session._session.get(url) as response:  # type: ignore[union-attr]
                 if response.status != 200:
                     logger.warning(f"Failed to fetch book page: {response.status}")
                     return None
@@ -543,7 +543,7 @@ class BookWyrmClient:
         """
         # Try direct ID field first
         if "id" in data:
-            return data["id"]
+            return data["id"]  # type: ignore[no-any-return]
 
         # Try extracting from key URL (e.g., "https://bookwyrm.social/book/12345")
         key = data.get("key", "")
@@ -573,7 +573,7 @@ class BookWyrmClient:
             if isinstance(authors, list) and len(authors) > 0:
                 author_obj = authors[0]
                 if isinstance(author_obj, dict):
-                    return author_obj.get("name", "Unknown Author")
+                    return author_obj.get("name", "Unknown Author")  # type: ignore[no-any-return]
                 return str(author_obj)
             if isinstance(authors, str):
                 return authors
@@ -581,7 +581,7 @@ class BookWyrmClient:
         # Check for author field (simple string format from array results)
         author = data.get("author")
         if author:
-            return author
+            return author  # type: ignore[no-any-return]
 
         return "Unknown Author"
 

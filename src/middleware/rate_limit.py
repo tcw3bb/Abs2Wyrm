@@ -50,7 +50,7 @@ def get_rate_limit_key(request: Request) -> str:
         return f"apikey:{key_hash}"
 
     # Fall back to IP address
-    return get_remote_address(request)
+    return get_remote_address(request)  # type: ignore[no-any-return]
 
 
 # Initialize limiter with custom key function

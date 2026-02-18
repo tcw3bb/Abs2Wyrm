@@ -6,6 +6,7 @@ data from all log messages.
 """
 
 import logging
+from typing import Any
 
 from .log_sanitizer import sanitize_exception_message, sanitize_log_message
 
@@ -78,7 +79,7 @@ class SanitizingHandler(logging.Handler):
             if sanitized_record.args:
                 if isinstance(sanitized_record.args, dict):
                     # Dict args (%(key)s formatting)
-                    sanitized_args = {}
+                    sanitized_args: dict[Any, Any] = {}
                     for key, value in sanitized_record.args.items():
                         if isinstance(value, str):
                             sanitized_args[key] = sanitize_log_message(value)
@@ -87,13 +88,13 @@ class SanitizingHandler(logging.Handler):
                     sanitized_record.args = sanitized_args
                 elif isinstance(sanitized_record.args, tuple):
                     # Tuple args (%s formatting)
-                    sanitized_args = []
+                    sanitized_list: list[Any] = []
                     for arg in sanitized_record.args:
                         if isinstance(arg, str):
-                            sanitized_args.append(sanitize_log_message(arg))
+                            sanitized_list.append(sanitize_log_message(arg))
                         else:
-                            sanitized_args.append(arg)
-                    sanitized_record.args = tuple(sanitized_args)
+                            sanitized_list.append(arg)
+                    sanitized_record.args = tuple(sanitized_list)
 
             # Sanitize exception info
             if sanitized_record.exc_info:
@@ -101,9 +102,9 @@ class SanitizingHandler(logging.Handler):
                 if exc_value:
                     # Create new exception with sanitized message
                     sanitized_exc = type(exc_value)(
-                        sanitize_exception_message(exc_value)
+                        sanitize_exception_message(exc_value)  # type: ignore[arg-type]
                     )
-                    sanitized_record.exc_info = (exc_type, sanitized_exc, exc_traceback)
+                    sanitized_record.exc_info = (exc_type, sanitized_exc, exc_traceback)  # type: ignore[assignment]
 
             # Sanitize exception text if already formatted
             if sanitized_record.exc_text:
@@ -129,7 +130,7 @@ class SanitizingHandler(logging.Handler):
         if self.target_handler:
             self.target_handler.setFormatter(fmt)
 
-    def setLevel(self, level: int) -> None:
+    def setLevel(self, level: int | str) -> None:
         """
         Set logging level for both this handler and target handler.
 

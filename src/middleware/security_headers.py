@@ -152,7 +152,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
         # Check X-Forwarded-Proto header (for reverse proxy scenarios)
         forwarded_proto = request.headers.get("X-Forwarded-Proto", "").lower()
-        return forwarded_proto == "https"
+        return forwarded_proto == "https"  # type: ignore[no-any-return]
 
     def _get_csp_policy(self) -> str:
         """

@@ -3,7 +3,7 @@
 
 set -e
 
-IMAGE_NAME=${1:-audiobook-storygraph:latest}
+IMAGE_NAME=${1:-Abs2Wyrm:latest}
 
 echo "Signing image: $IMAGE_NAME"
 

@@ -1,4 +1,4 @@
-# Audiobookshelf to BookWyrm Sync
+# Abs2Wyrm
 
 Automatically synchronize audiobook reading progress from Audiobookshelf to BookWyrm in real-time.
 

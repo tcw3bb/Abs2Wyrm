@@ -13,6 +13,7 @@ import hashlib
 import json
 import logging
 import re
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +138,7 @@ class AnubisSession:
     """Manages Anubis authentication for HTTP sessions."""
 
     @staticmethod
-    async def solve_and_authenticate(session, url: str) -> bool:
+    async def solve_and_authenticate(session: Any, url: str) -> bool:
         """
         Solve Anubis challenge and authenticate session.
 

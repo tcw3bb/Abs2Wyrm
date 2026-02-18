@@ -5,6 +5,8 @@ These examples show how to integrate the authentication system into
 your FastAPI application endpoints.
 """
 
+from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
@@ -17,7 +19,9 @@ router = APIRouter(prefix="/api/v1", tags=["examples"])
 
 # Example 1: Basic authentication - require valid API key
 @router.get("/me")
-async def get_current_user_info(user: User = Depends(get_current_user)):
+async def get_current_user_info(
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
     """
     Get information about the currently authenticated user.
 
@@ -37,7 +41,7 @@ async def get_current_user_info(user: User = Depends(get_current_user)):
 
 # Example 2: Access auth context directly
 @router.get("/auth-info")
-async def get_auth_info(auth: dict = Depends(verify_api_key)):
+async def get_auth_info(auth: dict = Depends(verify_api_key)) -> dict[str, Any]:
     """
     Get authentication context information.
 
@@ -57,7 +61,7 @@ async def get_auth_info(auth: dict = Depends(verify_api_key)):
 
 # Example 3: Require specific scope
 @router.get("/books")
-async def list_books(user: User = Depends(get_current_user)):
+async def list_books(user: User = Depends(get_current_user)) -> dict[str, Any]:
     """
     List books (read-only operation).
 
@@ -78,7 +82,7 @@ async def list_books(user: User = Depends(get_current_user)):
 
 
 @router.post("/books", dependencies=[Depends(require_scope("books:write"))])
-async def create_book(user: User = Depends(get_current_user)):
+async def create_book(user: User = Depends(get_current_user)) -> dict[str, Any]:
     """
     Create a new book (write operation).
 
@@ -97,7 +101,9 @@ async def create_book(user: User = Depends(get_current_user)):
 
 
 @router.delete("/books/{book_id}", dependencies=[Depends(require_scope("books:write"))])
-async def delete_book(book_id: int, user: User = Depends(get_current_user)):
+async def delete_book(
+    book_id: int, user: User = Depends(get_current_user)
+) -> dict[str, Any]:
     """
     Delete a book.
 
@@ -116,7 +122,7 @@ async def delete_book(book_id: int, user: User = Depends(get_current_user)):
 
 # Example 4: Multiple scope checks
 @router.post("/admin/users", dependencies=[Depends(require_scope("admin"))])
-async def create_user(user: User = Depends(get_current_user)):
+async def create_user(user: User = Depends(get_current_user)) -> dict[str, Any]:
     """
     Create a new user (admin-only operation).
 
@@ -144,7 +150,7 @@ async def trigger_sync(
     request: SyncRequest,
     auth: dict = Depends(verify_api_key),
     user: User = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """
     Trigger a sync operation with custom scope logic.
 
@@ -174,7 +180,7 @@ async def trigger_sync(
 
 # Example 6: Optional authentication
 @router.get("/public/stats")
-async def get_public_stats(auth: dict = Depends(verify_api_key) or None):
+async def get_public_stats(auth: dict | None = None) -> dict[str, Any]:
     """
     Get public statistics (authentication optional).
 
@@ -207,7 +213,7 @@ async def get_book_or_404(book_id: int) -> dict:
 async def get_book(
     book: dict = Depends(get_book_or_404),
     user: User = Depends(get_current_user),
-):
+) -> dict[str, Any]:
     """
     Get a specific book.
 
@@ -227,7 +233,7 @@ async def get_book(
 
 # Example 8: Scope-based response filtering
 @router.get("/admin/logs")
-async def get_logs(auth: dict = Depends(verify_api_key)):
+async def get_logs(auth: dict = Depends(verify_api_key)) -> dict[str, Any]:
     """
     Get system logs with different detail levels based on scopes.
 
