@@ -5,13 +5,33 @@ Unit tests for health endpoints.
 from datetime import datetime
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
+
+TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+TEST_ENCRYPTION_KEY = Fernet.generate_key().decode()
+
+
+@pytest.fixture(autouse=True)
+def setup_test_env(monkeypatch):
+    """Set up test environment variables for all tests in this module."""
+    monkeypatch.setenv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
+    monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
+    monkeypatch.setenv("ABS_URL", "http://localhost:8080")
+    monkeypatch.setenv("BOOKWYRM_DOMAIN", "bookwyrm.example.com")
+
+
+def get_test_app():
+    """Create a fresh app instance for testing to avoid import-time initialization issues."""
+    from src.app_factory import create_app
+
+    return create_app()
 
 
 @pytest.fixture
 def client():
     """Create test client."""
-    from src.main import app
+    app = get_test_app()
 
     return TestClient(app)
 

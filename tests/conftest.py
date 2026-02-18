@@ -49,9 +49,9 @@ async def db_engine():
         echo=False,
     )
 
-    # Create tables
+    # Create tables with checkfirst=True to avoid duplicate index errors
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        await conn.run_sync(Base.metadata.create_all, checkfirst=True)
 
     yield engine
 

@@ -8,6 +8,8 @@ validation errors, and edge cases.
 from collections.abc import AsyncGenerator
 
 import pytest
+
+# Test database setup
 from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -17,28 +19,34 @@ from sqlalchemy.orm import sessionmaker
 from src.database.encryption import decrypt_password
 from src.database.models import Base, BookMapping, SyncState, User
 from src.database.session import get_db
-from src.main import app
 
-# Test database setup
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 TEST_ENCRYPTION_KEY = Fernet.generate_key().decode()
 
 
-# Override conftest.py autouse fixture to prevent import error
+# Set up environment for this module's tests
 @pytest.fixture(autouse=True)
-def set_encryption_key(monkeypatch):
-    """Set encryption key for all tests."""
+def setup_test_env(monkeypatch):
+    """Set up test environment variables for all tests in this module."""
     monkeypatch.setenv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
+    monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
+    monkeypatch.setenv("ABS_URL", "http://localhost:8080")
+    monkeypatch.setenv("BOOKWYRM_DOMAIN", "bookwyrm.example.com")
 
 
-# Test database setup
-TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+def get_test_app():
+    """Create a fresh app instance for testing to avoid import-time initialization issues."""
+    from src.app_factory import create_app
+
+    return create_app()
 
 
 @pytest.fixture
 async def test_engine():
-    """Create test database engine."""
-    engine = create_async_engine(TEST_DATABASE_URL, echo=False)
+    """Create test database engine with unique in-memory database."""
+    # Use empty string for truly in-memory database (not shared)
+    # Each engine gets its own isolated in-memory database
+    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
 
     # Create tables
     async with engine.begin() as conn:
@@ -64,6 +72,8 @@ async def test_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
 @pytest.fixture
 def client(test_session):
     """Create test client with database override."""
+    # Create a fresh app instance for testing
+    app = get_test_app()
 
     async def override_get_db():
         yield test_session
@@ -83,9 +93,9 @@ def test_create_user_success(client):
         "/api/users",
         json={
             "username": "test_user",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_test_user",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
 
@@ -109,9 +119,9 @@ def test_create_user_duplicate_username(client):
         "/api/users",
         json={
             "username": "duplicate_user",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_user",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
 
@@ -138,7 +148,7 @@ def test_create_user_validation_short_password(client):
             "username": "test_user",
             "abs_password": "short",  # Less than 8 characters
             "bookwyrm_username": "bw_user",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
 
@@ -153,9 +163,9 @@ def test_create_user_validation_empty_username(client):
         "/api/users",
         json={
             "username": "",  # Empty string
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_user",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
 
@@ -179,6 +189,8 @@ def test_create_user_validation_missing_fields(client):
 async def test_create_user_passwords_encrypted(test_session):
     """Test that passwords are encrypted in database."""
     # Create user via API (using sync test client in async test)
+    app = get_test_app()
+    app = get_test_app()
     client_instance = TestClient(app)
 
     async def override_get_db():
@@ -190,9 +202,9 @@ async def test_create_user_passwords_encrypted(test_session):
         "/api/users",
         json={
             "username": "encryption_test",
-            "abs_password": "plaintext_password",
+            "abs_password": "PlainPass123!",
             "bookwyrm_username": "bw_user",
-            "bookwyrm_password": "bw_plaintext_password",
+            "bookwyrm_password": "BwPlainPassword123!",
         },
     )
 
@@ -213,8 +225,8 @@ async def test_create_user_passwords_encrypted(test_session):
     decrypted_abs = decrypt_password(user.abs_password)
     decrypted_bw = decrypt_password(user.bookwyrm_password)
 
-    assert decrypted_abs == "plaintext_password"
-    assert decrypted_bw == "bw_plaintext_password"
+    assert decrypted_abs == "PlainPass123!"
+    assert decrypted_bw == "BwPlainPassword123!"
 
 
 # --- LIST USERS TESTS ---
@@ -235,9 +247,9 @@ def test_list_users_single(client):
         "/api/users",
         json={
             "username": "single_user",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_user",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
 
@@ -260,9 +272,9 @@ def test_list_users_multiple(client):
             "/api/users",
             json={
                 "username": f"user_{i}",
-                "abs_password": "password123",
+                "abs_password": "TestPass123!",
                 "bookwyrm_username": f"bw_user_{i}",
-                "bookwyrm_password": "bw_password456",
+                "bookwyrm_password": "BwPassword456!",
             },
         )
 
@@ -295,9 +307,9 @@ def test_get_user_success(client):
         "/api/users",
         json={
             "username": "get_test_user",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_user",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
     user_id = create_response.json()["id"]
@@ -332,9 +344,9 @@ def test_update_user_partial_username(client):
         "/api/users",
         json={
             "username": "original_username",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_user",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
     user_id = create_response.json()["id"]
@@ -358,9 +370,9 @@ def test_update_user_full_update(client):
         "/api/users",
         json={
             "username": "original_user",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "original_bw_user",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
     user_id = create_response.json()["id"]
@@ -391,6 +403,7 @@ async def test_update_user_password_reencrypted(test_session):
     """Test that updated passwords are re-encrypted."""
     from src.database.encryption import decrypt_password
 
+    app = get_test_app()
     client_instance = TestClient(app)
 
     async def override_get_db():
@@ -403,9 +416,9 @@ async def test_update_user_password_reencrypted(test_session):
         "/api/users",
         json={
             "username": "password_update_test",
-            "abs_password": "original_password",
+            "abs_password": "OrigPass123!",
             "bookwyrm_username": "bw_user",
-            "bookwyrm_password": "original_bw_password",
+            "bookwyrm_password": "OrigBwPassword123!",
         },
     )
     user_id = create_response.json()["id"]
@@ -413,7 +426,7 @@ async def test_update_user_password_reencrypted(test_session):
     # Update password
     client_instance.put(
         f"/api/users/{user_id}",
-        json={"abs_password": "updated_password"},
+        json={"abs_password": "UpdatePass123!"},
     )
 
     app.dependency_overrides.clear()
@@ -421,7 +434,7 @@ async def test_update_user_password_reencrypted(test_session):
     # Verify new password is encrypted correctly
     user = await test_session.get(User, user_id)
     decrypted = decrypt_password(user.abs_password)
-    assert decrypted == "updated_password"
+    assert decrypted == "UpdatePass123!"
 
 
 def test_update_user_not_found(client):
@@ -442,9 +455,9 @@ def test_update_user_duplicate_username(client):
         "/api/users",
         json={
             "username": "user_1",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_user_1",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
 
@@ -452,9 +465,9 @@ def test_update_user_duplicate_username(client):
         "/api/users",
         json={
             "username": "user_2",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_user_2",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
     user_2_id = create_response.json()["id"]
@@ -476,9 +489,9 @@ def test_update_user_no_changes(client):
         "/api/users",
         json={
             "username": "unchanged_user",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_user",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
     user_id = create_response.json()["id"]
@@ -504,9 +517,9 @@ def test_delete_user_success(client):
         "/api/users",
         json={
             "username": "delete_test_user",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_user",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
     user_id = create_response.json()["id"]
@@ -533,6 +546,7 @@ def test_delete_user_not_found(client):
 @pytest.mark.asyncio
 async def test_delete_user_cascade_book_mappings(test_session):
     """Test that deleting user cascades to book_mappings."""
+    app = get_test_app()
     client_instance = TestClient(app)
 
     async def override_get_db():
@@ -545,9 +559,9 @@ async def test_delete_user_cascade_book_mappings(test_session):
         "/api/users",
         json={
             "username": "cascade_test_user",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_user",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
     user_id = create_response.json()["id"]
@@ -584,6 +598,7 @@ async def test_delete_user_cascade_book_mappings(test_session):
 @pytest.mark.asyncio
 async def test_delete_user_cascade_sync_states(test_session):
     """Test that deleting user cascades to sync_states."""
+    app = get_test_app()
     client_instance = TestClient(app)
 
     async def override_get_db():
@@ -596,9 +611,9 @@ async def test_delete_user_cascade_sync_states(test_session):
         "/api/users",
         json={
             "username": "cascade_sync_test",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_user",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
     user_id = create_response.json()["id"]
@@ -641,9 +656,9 @@ def test_full_user_lifecycle(client):
         "/api/users",
         json={
             "username": "lifecycle_user",
-            "abs_password": "password123",
+            "abs_password": "TestPass123!",
             "bookwyrm_username": "bw_lifecycle",
-            "bookwyrm_password": "bw_password456",
+            "bookwyrm_password": "BwPassword456!",
         },
     )
     assert create_response.status_code == 201
@@ -685,9 +700,9 @@ def test_multiple_users_independent(client):
             "/api/users",
             json={
                 "username": f"independent_user_{i}",
-                "abs_password": "password123",
+                "abs_password": "TestPass123!",
                 "bookwyrm_username": f"bw_user_{i}",
-                "bookwyrm_password": "bw_password456",
+                "bookwyrm_password": "BwPassword456!",
             },
         )
         user_ids.append(response.json()["id"])

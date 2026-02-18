@@ -37,6 +37,10 @@ def validate_database_path(path: str, allowed_base_dir: str | None = None) -> st
     if not path:
         raise PathValidationError("Database path cannot be empty")
 
+    # Allow special SQLite in-memory database
+    if path == ":memory:":
+        return path
+
     # Check for null bytes (path traversal attack vector)
     if "\x00" in path:
         raise PathValidationError("Path contains null byte")

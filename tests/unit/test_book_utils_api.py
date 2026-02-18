@@ -16,7 +16,6 @@ from sqlalchemy.orm import sessionmaker
 from src.database.encryption import encrypt_password
 from src.database.models import Base, BookMapping, User
 from src.database.session import get_db
-from src.main import app
 
 # Test database setup
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
@@ -25,18 +24,27 @@ TEST_ENCRYPTION_KEY = Fernet.generate_key().decode()
 
 # Override conftest.py autouse fixture
 @pytest.fixture(autouse=True)
-def set_encryption_key(monkeypatch):
-    """Set encryption key for all tests."""
+def setup_test_env(monkeypatch):
+    """Set up test environment variables for all tests in this module."""
     monkeypatch.setenv("ENCRYPTION_KEY", TEST_ENCRYPTION_KEY)
+    monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
     monkeypatch.setenv("ABS_URL", "http://localhost:8080")
     monkeypatch.setenv("BOOKWYRM_DOMAIN", "bookwyrm.example.com")
-    monkeypatch.setenv("DATABASE_URL", TEST_DATABASE_URL)
+
+
+def get_test_app():
+    """Create a fresh app instance for testing to avoid import-time initialization issues."""
+    from src.app_factory import create_app
+
+    return create_app()
 
 
 @pytest.fixture
 async def test_engine():
-    """Create test database engine."""
-    engine = create_async_engine(TEST_DATABASE_URL, echo=False)
+    """Create test database engine with unique in-memory database."""
+    # Use empty string for truly in-memory database (not shared)
+    # Each engine gets its own isolated in-memory database
+    engine = create_async_engine("sqlite+aiosqlite://", echo=False)
 
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -60,6 +68,7 @@ async def test_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
 @pytest.fixture
 def client(test_session):
     """Create test client with database override."""
+    app = get_test_app()
 
     async def override_get_db():
         yield test_session
