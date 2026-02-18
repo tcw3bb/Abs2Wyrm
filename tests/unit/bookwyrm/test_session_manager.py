@@ -10,7 +10,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from sqlalchemy import select
 
-from src.bookwyrm.exceptions import AuthenticationError, CSRFError
+from src.bookwyrm.exceptions import AuthenticationError
 from src.bookwyrm.session import BookWyrmSession
 from src.database.encryption import encrypt_password, encrypt_session
 from src.database.models import User
@@ -101,7 +101,7 @@ class TestCSRFToken:
             "__iter__",
             return_value=iter([mock_cookie]),
         ):
-            token = session_manager.get_csrf_token()
+            token = session_manager._extract_csrf_from_cookies()
             assert token == "test-csrf-token"
 
     @pytest.mark.asyncio
@@ -131,14 +131,20 @@ class TestLogin:
         """Test successful login flow."""
         await session_manager._initialize_session()
 
-        # Mock CSRF token
-        mock_cookie = MagicMock()
-        mock_cookie.key = "csrftoken"
-        mock_cookie.value = "test-csrf-token"
+        # Mock CSRF token and session cookie
+        mock_csrf_cookie = MagicMock()
+        mock_csrf_cookie.key = "csrftoken"
+        mock_csrf_cookie.value = "test-csrf-token"
+
+        mock_session_cookie = MagicMock()
+        mock_session_cookie.key = "sessionid"
+        mock_session_cookie.value = "test-session-id"
 
         # Mock responses as async context managers
         mock_get_response = MagicMock()
         mock_get_response.status = 200
+        mock_get_response.text = AsyncMock(return_value="<html></html>")
+        mock_get_response.raise_for_status = MagicMock()
         mock_get_response.__aenter__ = AsyncMock(return_value=mock_get_response)
         mock_get_response.__aexit__ = AsyncMock(return_value=None)
 
@@ -148,6 +154,10 @@ class TestLogin:
         mock_post_response.__aexit__ = AsyncMock(return_value=None)
 
         with (
+            patch(
+                "src.bookwyrm.anubis_solver.AnubisSession.solve_and_authenticate",
+                AsyncMock(return_value=True),
+            ),
             patch.object(
                 session_manager._session, "get", return_value=mock_get_response
             ),
@@ -157,7 +167,7 @@ class TestLogin:
             patch.object(
                 type(session_manager._session.cookie_jar),
                 "__iter__",
-                return_value=iter([mock_cookie]),
+                return_value=iter([mock_csrf_cookie, mock_session_cookie]),
             ),
         ):
             await session_manager.login()
@@ -171,10 +181,16 @@ class TestLogin:
 
         mock_get_response = MagicMock()
         mock_get_response.status = 200
+        mock_get_response.text = AsyncMock(return_value="<html></html>")
+        mock_get_response.raise_for_status = MagicMock()
         mock_get_response.__aenter__ = AsyncMock(return_value=mock_get_response)
         mock_get_response.__aexit__ = AsyncMock(return_value=None)
 
         with (
+            patch(
+                "src.bookwyrm.anubis_solver.AnubisSession.solve_and_authenticate",
+                AsyncMock(return_value=True),
+            ),
             patch.object(
                 session_manager._session, "get", return_value=mock_get_response
             ),
@@ -183,7 +199,7 @@ class TestLogin:
                 "__iter__",
                 return_value=iter([]),
             ),
-            pytest.raises(CSRFError, match="CSRF token not found"),
+            pytest.raises(AuthenticationError, match="Failed to extract CSRF token"),
         ):
             await session_manager.login()
 
@@ -198,6 +214,8 @@ class TestLogin:
 
         mock_get_response = MagicMock()
         mock_get_response.status = 200
+        mock_get_response.text = AsyncMock(return_value="<html></html>")
+        mock_get_response.raise_for_status = MagicMock()
         mock_get_response.__aenter__ = AsyncMock(return_value=mock_get_response)
         mock_get_response.__aexit__ = AsyncMock(return_value=None)
 
@@ -207,6 +225,10 @@ class TestLogin:
         mock_post_response.__aexit__ = AsyncMock(return_value=None)
 
         with (
+            patch(
+                "src.bookwyrm.anubis_solver.AnubisSession.solve_and_authenticate",
+                AsyncMock(return_value=True),
+            ),
             patch.object(
                 session_manager._session, "get", return_value=mock_get_response
             ),
@@ -218,7 +240,7 @@ class TestLogin:
                 "__iter__",
                 return_value=iter([mock_cookie]),
             ),
-            pytest.raises(AuthenticationError, match="Invalid username or password"),
+            pytest.raises(AuthenticationError, match="Login failed with status 401"),
         ):
             await session_manager.login()
 
@@ -227,14 +249,23 @@ class TestLogin:
         """Test login failure when GET login page fails."""
         await session_manager._initialize_session()
 
-        mock_get_response = AsyncMock()
+        mock_get_response = MagicMock()
         mock_get_response.status = 500
+        mock_get_response.raise_for_status = MagicMock(
+            side_effect=Exception("500 Server Error")
+        )
+        mock_get_response.__aenter__ = AsyncMock(return_value=mock_get_response)
+        mock_get_response.__aexit__ = AsyncMock(return_value=None)
 
         with (
+            patch(
+                "src.bookwyrm.anubis_solver.AnubisSession.solve_and_authenticate",
+                AsyncMock(return_value=True),
+            ),
             patch.object(
                 session_manager._session, "get", return_value=mock_get_response
             ),
-            pytest.raises(AuthenticationError, match="Failed to load login page"),
+            pytest.raises(AuthenticationError, match="Login failed"),
         ):
             await session_manager.login()
 
@@ -314,10 +345,24 @@ class TestAuthenticationCheck:
         await session_manager._initialize_session()
         session_manager._authenticated = True
 
-        mock_response = AsyncMock()
-        mock_response.status = 200
+        mock_session_cookie = MagicMock()
+        mock_session_cookie.key = "sessionid"
+        mock_session_cookie.value = "test-session-id"
 
-        with patch.object(session_manager._session, "get", return_value=mock_response):
+        mock_response = MagicMock()
+        mock_response.status = 200
+        mock_response.url = "https://bookwyrm.example.com/"
+        mock_response.__aenter__ = AsyncMock(return_value=mock_response)
+        mock_response.__aexit__ = AsyncMock(return_value=None)
+
+        with (
+            patch.object(
+                type(session_manager._session.cookie_jar),
+                "__iter__",
+                return_value=iter([mock_session_cookie]),
+            ),
+            patch.object(session_manager._session, "get", return_value=mock_response),
+        ):
             result = await session_manager.is_authenticated()
             assert result is True
 
@@ -383,57 +428,25 @@ class TestEnsureAuthenticated:
     async def test_ensure_authenticated_already_valid(self, session_manager):
         """Test ensure_authenticated when already authenticated."""
         await session_manager._initialize_session()
-        session_manager._authenticated = True
 
-        mock_response = AsyncMock()
-        mock_response.status = 200
-
-        with patch.object(session_manager._session, "get", return_value=mock_response):
-            await session_manager.ensure_authenticated()
-            # Should not raise
+        with patch.object(
+            session_manager, "is_session_valid", AsyncMock(return_value=True)
+        ):
+            with patch.object(session_manager, "login", AsyncMock()) as login_mock:
+                await session_manager.ensure_authenticated()
+                login_mock.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_ensure_authenticated_needs_refresh(self, session_manager):
         """Test ensure_authenticated when refresh is needed."""
         await session_manager._initialize_session()
 
-        mock_cookie = MagicMock()
-        mock_cookie.key = "csrftoken"
-        mock_cookie.value = "test-csrf-token"
-
-        # Mock auth check returning expired status
-        mock_auth_check = MagicMock()
-        mock_auth_check.status = 302
-        mock_auth_check.__aenter__ = AsyncMock(return_value=mock_auth_check)
-        mock_auth_check.__aexit__ = AsyncMock(return_value=None)
-
-        # Mock login page GET
-        mock_login_get = MagicMock()
-        mock_login_get.status = 200
-        mock_login_get.__aenter__ = AsyncMock(return_value=mock_login_get)
-        mock_login_get.__aexit__ = AsyncMock(return_value=None)
-
-        # Mock login POST
-        mock_login_post = MagicMock()
-        mock_login_post.status = 302
-        mock_login_post.__aenter__ = AsyncMock(return_value=mock_login_post)
-        mock_login_post.__aexit__ = AsyncMock(return_value=None)
-
-        # Mock the is_authenticated to return False, forcing refresh
-        with patch.object(session_manager, "is_authenticated", return_value=False):
-            with patch.object(
-                session_manager._session, "get", return_value=mock_login_get
-            ):
-                with patch.object(
-                    session_manager._session, "post", return_value=mock_login_post
-                ):
-                    with patch.object(
-                        type(session_manager._session.cookie_jar),
-                        "__iter__",
-                        return_value=iter([mock_cookie]),
-                    ):
-                        await session_manager.ensure_authenticated()
-                        assert session_manager._authenticated is True
+        with patch.object(
+            session_manager, "is_session_valid", AsyncMock(return_value=False)
+        ):
+            with patch.object(session_manager, "login", AsyncMock()) as login_mock:
+                await session_manager.ensure_authenticated()
+                login_mock.assert_awaited_once()
 
 
 class TestContextManager:

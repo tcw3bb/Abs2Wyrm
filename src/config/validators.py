@@ -5,6 +5,7 @@ Contains all field validation logic extracted from Settings class.
 Each function validates a specific setting and returns the validated value.
 """
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -46,9 +47,11 @@ def validate_encryption_key(v: str, info: Any) -> str:
 
     If encryption_key_file is specified, loads key from file instead.
     """
-    # Check if encryption_key_file is specified
-    if info.data.get("encryption_key_file"):
-        key_file = info.data["encryption_key_file"]
+    # Check if encryption_key_file is specified.
+    # NOTE: encryption_key may be validated before encryption_key_file depending
+    # on field order, so fall back to environment lookup for Settings usage.
+    key_file = info.data.get("encryption_key_file") or os.getenv("ENCRYPTION_KEY_FILE")
+    if key_file:
         try:
             key_path = Path(key_file)
             if not key_path.exists():

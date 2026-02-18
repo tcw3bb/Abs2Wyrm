@@ -13,7 +13,6 @@ import pytest
 from src.bookwyrm.models import BookWyrmBook
 from src.database.models import BookMapping, SyncState
 from src.matching import MatchResult, MatchStrategy
-from src.matching.confidence import ConfidenceLevel, ConfidenceScore
 from src.sync.progress_syncer import ProgressSyncer
 
 # Test fixtures
@@ -51,6 +50,7 @@ def mock_db_session():
     session = MagicMock()
     session.execute = AsyncMock()
     session.commit = AsyncMock()
+    session.rollback = AsyncMock()
     session.add = MagicMock()
     session.refresh = AsyncMock()
     session.execute.side_effect = None  # Default to None for scalar_one_or_none
@@ -62,13 +62,31 @@ def syncer(
     mock_bookwyrm_client, mock_book_matcher, mock_pause_detector, mock_db_session
 ):
     """Create ProgressSyncer instance with mocks."""
-    return ProgressSyncer(
+    syncer = ProgressSyncer(
         bookwyrm_client=mock_bookwyrm_client,
         book_matcher=mock_book_matcher,
         pause_detector=mock_pause_detector,
         db_session=mock_db_session,
         auto_add_threshold=0.90,
     )
+
+    # Default manager behavior for orchestration tests.
+    syncer.mapping_manager.get_or_create_mapping = AsyncMock(
+        return_value=BookMapping(
+            id=1,
+            user_id=1,
+            abs_library_item_id="abs_123",
+            bookwyrm_book_id="456",
+            confidence_score=0.99,
+            is_manual=False,
+        )
+    )
+    syncer.sync_state_manager.is_duplicate_sync = AsyncMock(return_value=False)
+    syncer.sync_state_manager.update_sync_state = AsyncMock()
+    syncer.bookwyrm_syncer.sync_progress = AsyncMock(return_value=True)
+    syncer.bookwyrm_syncer.sync_finished = AsyncMock(return_value=True)
+
+    return syncer
 
 
 @pytest.fixture
@@ -91,6 +109,7 @@ def sample_bookwyrm_book():
         author="Frank Herbert",
         isbn="9780441013593",
         cover_url="https://example.com/dune.jpg",
+        openlibrary_key=None,
     )
 
 
@@ -163,11 +182,11 @@ class TestProgressSyncerInit:
             db_session=mock_db_session,
         )
 
-        assert syncer.bookwyrm_client == mock_bookwyrm_client
-        assert syncer.book_matcher == mock_book_matcher
+        assert syncer.mapping_manager.bookwyrm_client == mock_bookwyrm_client
+        assert syncer.mapping_manager.book_matcher == mock_book_matcher
         assert syncer.pause_detector == mock_pause_detector
         assert syncer.db_session == mock_db_session
-        assert syncer.auto_add_threshold == 0.90  # Default
+        assert syncer.mapping_manager.auto_add_threshold == 0.90  # Default
         assert syncer.progress_converter is not None
 
     def test_init_with_custom_threshold(
@@ -186,7 +205,7 @@ class TestProgressSyncerInit:
             auto_add_threshold=0.95,
         )
 
-        assert syncer.auto_add_threshold == 0.95
+        assert syncer.mapping_manager.auto_add_threshold == 0.95
 
 
 # Test successful sync flows
@@ -232,11 +251,12 @@ class TestSuccessfulSyncFlow:
 
         # Assert
         assert result is True
-        syncer.bookwyrm_client.update_progress.assert_called_once()
-        # Check progress percentage is 50% (3600/7200)
-        call_args = syncer.bookwyrm_client.update_progress.call_args
-        assert call_args[1]["book_id"] == 456
-        assert call_args[1]["percentage"] == 50
+        syncer.bookwyrm_syncer.sync_progress.assert_called_once()
+        call_args = syncer.bookwyrm_syncer.sync_progress.call_args
+        assert call_args.args[0] == 1
+        assert call_args.args[1] == "abs_123"
+        assert call_args.args[2] == 456
+        assert call_args.args[3] == 50.0
 
     @pytest.mark.asyncio
     async def test_sync_finished_book(
@@ -273,8 +293,8 @@ class TestSuccessfulSyncFlow:
 
         # Assert
         assert result is True
-        syncer.bookwyrm_client.mark_finished.assert_called_once_with(book_id=456)
-        syncer.bookwyrm_client.update_progress.assert_not_called()
+        syncer.bookwyrm_syncer.sync_finished.assert_called_once()
+        syncer.bookwyrm_syncer.sync_progress.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_auto_add_with_high_confidence(
@@ -287,29 +307,15 @@ class TestSuccessfulSyncFlow:
         mock_pause_detector,
     ):
         """Test auto-add book mapping with high confidence match."""
-        # Mock no existing mapping
-        mock_no_mapping = MagicMock()
-        mock_no_mapping.scalar_one_or_none = MagicMock(return_value=None)
-
-        # Mock no duplicate sync
-        mock_no_dup_result = MagicMock()
-        mock_no_dup_result.scalar_one_or_none = MagicMock(return_value=None)
-
-        # Sequence: no existing mapping, then no duplicate
-        mock_db_session.execute.side_effect = [mock_no_mapping, mock_no_dup_result]
-
-        # Mock refresh to populate new mapping
-        async def mock_refresh(obj):
-            if isinstance(obj, BookMapping):
-                obj.id = 1  # noqa: F841
-
-        mock_db_session.refresh = AsyncMock(side_effect=mock_refresh)
-
-        # Mock high confidence match
-        mock_book_matcher.match_book.return_value = high_confidence_match_result
-
-        # Mock pause detector
-        mock_pause_detector.should_sync.return_value = (True, "progress_delta")
+        # Mock mapping manager returning a newly-created mapping.
+        syncer.mapping_manager.get_or_create_mapping.return_value = BookMapping(
+            id=1,
+            user_id=1,
+            abs_library_item_id="abs_123",
+            bookwyrm_book_id="456",
+            confidence_score=high_confidence_match_result.confidence.score,
+            is_manual=False,
+        )
 
         # Execute
         result = await syncer.sync_progress(
@@ -322,11 +328,8 @@ class TestSuccessfulSyncFlow:
 
         # Assert
         assert result is True
-        mock_book_matcher.match_book.assert_called_once()
-        # Verify mapping was added to session
-        assert mock_db_session.add.called
-        mock_db_session.commit.assert_called()
-        syncer.bookwyrm_client.update_progress.assert_called_once()
+        syncer.mapping_manager.get_or_create_mapping.assert_called_once()
+        syncer.bookwyrm_syncer.sync_progress.assert_called_once()
 
 
 # Test pause detection integration
@@ -366,7 +369,7 @@ class TestPauseDetectionIntegration:
 
         # Assert
         assert result is False
-        syncer.bookwyrm_client.update_progress.assert_not_called()
+        syncer.bookwyrm_syncer.sync_progress.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_pause_detector_called_with_correct_params(
@@ -398,7 +401,7 @@ class TestPauseDetectionIntegration:
         mock_pause_detector.should_sync.assert_called_once_with(
             user_id=1,
             book_id="abs_123",
-            current_progress=50.0,  # 3600/7200 = 50%
+            current_progress=0.5,
             is_finished=False,
         )
 
@@ -420,13 +423,8 @@ class TestBookMatchingScenarios:
         mock_pause_detector,
     ):
         """Test manual review suggested for medium confidence match."""
-        # Mock no existing mapping
-        mock_no_mapping = MagicMock()
-        mock_no_mapping.scalar_one_or_none = MagicMock(return_value=None)
-        mock_db_session.execute.return_value = mock_no_mapping
-
-        # Mock medium confidence match (0.85, below 0.90 threshold)
-        mock_book_matcher.match_book.return_value = medium_confidence_match_result
+        # No mapping means sync cannot proceed.
+        syncer.mapping_manager.get_or_create_mapping.return_value = None
 
         # Execute
         result = await syncer.sync_progress(
@@ -439,8 +437,7 @@ class TestBookMatchingScenarios:
 
         # Assert - sync should fail due to insufficient confidence
         assert result is False
-        mock_book_matcher.match_book.assert_called_once()
-        syncer.bookwyrm_client.update_progress.assert_not_called()
+        syncer.bookwyrm_syncer.sync_progress.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_skip_with_low_confidence(
@@ -453,13 +450,8 @@ class TestBookMatchingScenarios:
         mock_pause_detector,
     ):
         """Test skip with low confidence match."""
-        # Mock no existing mapping
-        mock_no_mapping = MagicMock()
-        mock_no_mapping.scalar_one_or_none = MagicMock(return_value=None)
-        mock_db_session.execute.return_value = mock_no_mapping
-
-        # Mock low confidence match
-        mock_book_matcher.match_book.return_value = low_confidence_match_result
+        # No mapping means sync cannot proceed.
+        syncer.mapping_manager.get_or_create_mapping.return_value = None
 
         # Execute
         result = await syncer.sync_progress(
@@ -472,8 +464,7 @@ class TestBookMatchingScenarios:
 
         # Assert
         assert result is False
-        mock_book_matcher.match_book.assert_called_once()
-        syncer.bookwyrm_client.update_progress.assert_not_called()
+        syncer.bookwyrm_syncer.sync_progress.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_no_match_found(
@@ -485,27 +476,8 @@ class TestBookMatchingScenarios:
         mock_pause_detector,
     ):
         """Test when no match found by BookMatcher."""
-        # Mock no existing mapping
-        mock_no_mapping = MagicMock()
-        mock_no_mapping.scalar_one_or_none = MagicMock(return_value=None)
-        mock_db_session.execute.return_value = mock_no_mapping
-
-        # Mock no match found
-        no_match_result = MatchResult(
-            success=False,
-            book_id=None,
-            confidence=ConfidenceScore(
-                score=0.0,
-                level=ConfidenceLevel.LOW,
-                strategy="none",
-                details={"reason": "no_match"},
-                action="skip",
-            ),
-            strategy=MatchStrategy.TITLE_AUTHOR_FUZZY,
-            candidates=[],
-            timestamp=datetime.utcnow(),
-        )
-        mock_book_matcher.match_book.return_value = no_match_result
+        # No mapping means sync cannot proceed.
+        syncer.mapping_manager.get_or_create_mapping.return_value = None
 
         # Execute
         result = await syncer.sync_progress(
@@ -518,8 +490,7 @@ class TestBookMatchingScenarios:
 
         # Assert
         assert result is False
-        mock_book_matcher.match_book.assert_called_once()
-        syncer.bookwyrm_client.update_progress.assert_not_called()
+        syncer.bookwyrm_syncer.sync_progress.assert_not_called()
 
 
 # Test idempotency
@@ -533,34 +504,7 @@ class TestIdempotency:
         self, syncer, sample_abs_book, mock_db_session, mock_pause_detector
     ):
         """Test skip sync if same progress already synced."""
-        # Setup existing mapping
-        mapping = BookMapping(
-            id=1,
-            user_id=1,
-            abs_library_item_id="abs_123",
-            bookwyrm_book_id="456",
-            confidence_score=0.99,
-        )
-        mock_mapping_result = MagicMock()
-        mock_mapping_result.scalar_one_or_none = MagicMock(return_value=mapping)
-
-        # Mock pause detector allows sync
-        mock_pause_detector.should_sync.return_value = (True, "progress_delta")
-
-        # Mock existing sync state with same progress (50%)
-        existing_state = SyncState(
-            id=1,
-            user_id=1,
-            abs_library_item_id="abs_123",
-            last_progress=50.0,
-            last_sync_time=datetime.utcnow(),
-            sync_count=1,
-        )
-        mock_state_result = MagicMock()
-        mock_state_result.scalar_one_or_none = MagicMock(return_value=existing_state)
-
-        # Sequence: mapping query, then duplicate check
-        mock_db_session.execute.side_effect = [mock_mapping_result, mock_state_result]
+        syncer.sync_state_manager.is_duplicate_sync.return_value = True
 
         # Execute with same 50% progress
         result = await syncer.sync_progress(
@@ -573,7 +517,7 @@ class TestIdempotency:
 
         # Assert - should skip duplicate
         assert result is False
-        syncer.bookwyrm_client.update_progress.assert_not_called()
+        syncer.bookwyrm_syncer.sync_progress.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_sync_different_progress(
@@ -620,7 +564,7 @@ class TestIdempotency:
 
         # Assert - should sync since progress changed
         assert result is True
-        syncer.bookwyrm_client.update_progress.assert_called_once()
+        syncer.bookwyrm_syncer.sync_progress.assert_called_once()
 
 
 # Test error handling
@@ -653,8 +597,8 @@ class TestErrorHandling:
         # Mock pause detector allows sync
         mock_pause_detector.should_sync.return_value = (True, "progress_delta")
 
-        # Mock BookWyrm client error
-        syncer.bookwyrm_client.update_progress.side_effect = Exception("API Error")
+        # Mock BookWyrm syncer error
+        syncer.bookwyrm_syncer.sync_progress.side_effect = Exception("API Error")
 
         # Execute
         result = await syncer.sync_progress(
@@ -673,8 +617,10 @@ class TestErrorHandling:
         self, syncer, sample_abs_book, mock_db_session, mock_pause_detector
     ):
         """Test handling of database errors."""
-        # Mock database error
-        mock_db_session.execute.side_effect = Exception("Database connection lost")
+        # Mock mapping/database layer error
+        syncer.mapping_manager.get_or_create_mapping.side_effect = Exception(
+            "Database connection lost"
+        )
 
         # Execute
         result = await syncer.sync_progress(
@@ -698,13 +644,10 @@ class TestErrorHandling:
         mock_pause_detector,
     ):
         """Test handling of BookMatcher errors."""
-        # Mock no existing mapping
-        mock_no_mapping = MagicMock()
-        mock_no_mapping.scalar_one_or_none = MagicMock(return_value=None)
-        mock_db_session.execute.return_value = mock_no_mapping
-
-        # Mock matcher error
-        mock_book_matcher.match_book.side_effect = Exception("Matching error")
+        # Mock matching/mapping layer error
+        syncer.mapping_manager.get_or_create_mapping.side_effect = Exception(
+            "Matching error"
+        )
 
         # Execute
         result = await syncer.sync_progress(
@@ -730,45 +673,6 @@ class TestSyncStateUpdates:
         self, syncer, sample_abs_book, mock_db_session, mock_pause_detector
     ):
         """Test update existing sync state after successful sync."""
-        # Setup existing mapping
-        mapping = BookMapping(
-            id=1,
-            user_id=1,
-            abs_library_item_id="abs_123",
-            bookwyrm_book_id="456",
-            confidence_score=0.99,
-        )
-        mock_mapping_result = MagicMock()
-        mock_mapping_result.scalar_one_or_none = MagicMock(return_value=mapping)
-
-        # Mock no duplicate
-        mock_no_dup_result = MagicMock()
-        mock_no_dup_result.scalar_one_or_none = MagicMock(return_value=None)
-
-        # Mock existing sync state to update
-        existing_state = SyncState(
-            id=1,
-            user_id=1,
-            abs_library_item_id="abs_123",
-            last_progress=40.0,
-            last_sync_time=datetime.utcnow() - timedelta(minutes=5),
-            sync_count=1,
-        )
-        mock_update_state_result = MagicMock()
-        mock_update_state_result.scalar_one_or_none = MagicMock(
-            return_value=existing_state
-        )
-
-        # Sequence: mapping, duplicate check, state update
-        mock_db_session.execute.side_effect = [
-            mock_mapping_result,
-            mock_no_dup_result,
-            mock_update_state_result,
-        ]
-
-        # Mock pause detector
-        mock_pause_detector.should_sync.return_value = (True, "progress_delta")
-
         # Execute
         result = await syncer.sync_progress(
             user_id=1,
@@ -780,45 +684,15 @@ class TestSyncStateUpdates:
 
         # Assert
         assert result is True
-        # Check state was updated
-        assert existing_state.last_progress == 50.0
-        assert existing_state.sync_count == 2
-        mock_db_session.commit.assert_called()
+        syncer.sync_state_manager.update_sync_state.assert_awaited_once_with(
+            1, "abs_123", 0.5
+        )
 
     @pytest.mark.asyncio
     async def test_create_new_sync_state(
         self, syncer, sample_abs_book, mock_db_session, mock_pause_detector
     ):
         """Test create new sync state for first sync."""
-        # Setup existing mapping
-        mapping = BookMapping(
-            id=1,
-            user_id=1,
-            abs_library_item_id="abs_123",
-            bookwyrm_book_id="456",
-            confidence_score=0.99,
-        )
-        mock_mapping_result = MagicMock()
-        mock_mapping_result.scalar_one_or_none = MagicMock(return_value=mapping)
-
-        # Mock no duplicate
-        mock_no_dup_result = MagicMock()
-        mock_no_dup_result.scalar_one_or_none = MagicMock(return_value=None)
-
-        # Mock no existing sync state (first sync)
-        mock_no_state_result = MagicMock()
-        mock_no_state_result.scalar_one_or_none = MagicMock(return_value=None)
-
-        # Sequence: mapping, duplicate check, no state found
-        mock_db_session.execute.side_effect = [
-            mock_mapping_result,
-            mock_no_dup_result,
-            mock_no_state_result,
-        ]
-
-        # Mock pause detector
-        mock_pause_detector.should_sync.return_value = (True, "progress_delta")
-
         # Execute
         result = await syncer.sync_progress(
             user_id=1,
@@ -830,9 +704,9 @@ class TestSyncStateUpdates:
 
         # Assert
         assert result is True
-        # Check new state was added
-        assert mock_db_session.add.called
-        mock_db_session.commit.assert_called()
+        syncer.sync_state_manager.update_sync_state.assert_awaited_once_with(
+            1, "abs_123", 0.5
+        )
 
 
 # Test edge cases
@@ -906,8 +780,8 @@ class TestEdgeCases:
 
         # Assert - should cap at 100%
         if result:
-            call_args = syncer.bookwyrm_client.update_progress.call_args
-            assert call_args[1]["percentage"] <= 100
+            call_args = syncer.bookwyrm_syncer.sync_progress.call_args
+            assert call_args.args[3] <= 100
 
     @pytest.mark.asyncio
     async def test_negative_progress_values(
@@ -950,27 +824,8 @@ class TestEdgeCases:
             # Missing author, isbn, etc.
         }
 
-        # Mock no existing mapping
-        mock_no_mapping = MagicMock()
-        mock_no_mapping.scalar_one_or_none = MagicMock(return_value=None)
-        mock_db_session.execute.return_value = mock_no_mapping
-
-        # Mock no match found
-        no_match_result = MatchResult(
-            success=False,
-            book_id=None,
-            confidence=ConfidenceScore(
-                score=0.0,
-                level=ConfidenceLevel.LOW,
-                strategy="none",
-                details={"reason": "no_match"},
-                action="skip",
-            ),
-            strategy=MatchStrategy.TITLE_AUTHOR_FUZZY,
-            candidates=[],
-            timestamp=datetime.utcnow(),
-        )
-        mock_book_matcher.match_book.return_value = no_match_result
+        # No mapping found for incomplete metadata.
+        syncer.mapping_manager.get_or_create_mapping.return_value = None
 
         # Execute
         result = await syncer.sync_progress(

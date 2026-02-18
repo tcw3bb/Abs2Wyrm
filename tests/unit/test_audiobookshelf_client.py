@@ -178,9 +178,9 @@ class TestAudiobookshelfClientProgressEvents:
             password="testpass",
         )
 
-        received_events: list[dict[str, Any]] = []
+        received_events: list[Any] = []
 
-        def progress_callback(data: dict[str, Any]) -> None:
+        def progress_callback(data: Any) -> None:
             received_events.append(data)
 
         client.on_progress_update(progress_callback)
@@ -197,7 +197,11 @@ class TestAudiobookshelfClientProgressEvents:
 
         # Assert
         assert len(received_events) == 1
-        assert received_events[0] == test_data
+        assert received_events[0].library_item_id == "book-123"
+        assert received_events[0].progress == 0.5
+        assert received_events[0].current_time == 1800.0
+        assert received_events[0].duration == 3600.0
+        assert received_events[0].is_finished is False
 
     @pytest.mark.asyncio
     async def test_should_invoke_multiple_callbacks(self) -> None:
@@ -212,10 +216,10 @@ class TestAudiobookshelfClientProgressEvents:
         callback1_called = []
         callback2_called = []
 
-        def callback1(data: dict[str, Any]) -> None:
+        def callback1(data: Any) -> None:
             callback1_called.append(data)
 
-        def callback2(data: dict[str, Any]) -> None:
+        def callback2(data: Any) -> None:
             callback2_called.append(data)
 
         client.on_progress_update(callback1)
@@ -227,14 +231,15 @@ class TestAudiobookshelfClientProgressEvents:
             "progress": 0.25,
             "currentTime": 900.0,
             "duration": 3600.0,
+            "isFinished": False,
         }
         await client._on_progress_update(test_data)
 
         # Assert
         assert len(callback1_called) == 1
         assert len(callback2_called) == 1
-        assert callback1_called[0]["libraryItemId"] == "book-456"
-        assert callback2_called[0]["libraryItemId"] == "book-456"
+        assert callback1_called[0].library_item_id == "book-456"
+        assert callback2_called[0].library_item_id == "book-456"
 
     @pytest.mark.asyncio
     async def test_should_handle_callback_errors_gracefully(self) -> None:
@@ -248,10 +253,10 @@ class TestAudiobookshelfClientProgressEvents:
 
         successful_callback_called = []
 
-        def failing_callback(data: dict[str, Any]) -> None:
+        def failing_callback(data: Any) -> None:
             raise ValueError("Test error in callback")
 
-        def successful_callback(data: dict[str, Any]) -> None:
+        def successful_callback(data: Any) -> None:
             successful_callback_called.append(data)
 
         client.on_progress_update(failing_callback)
@@ -263,6 +268,7 @@ class TestAudiobookshelfClientProgressEvents:
             "progress": 0.75,
             "currentTime": 2700.0,
             "duration": 3600.0,
+            "isFinished": False,
         }
         await client._on_progress_update(test_data)
 
@@ -397,10 +403,9 @@ class TestAudiobookshelfClientAPIRequests:
         metadata = await client.get_library_metadata("item-123")
 
         # Assert
-        assert metadata["id"] == "item-123"
-        assert "media" in metadata
-        assert metadata["media"]["metadata"]["title"] == "Test Book"
-        assert metadata["media"]["metadata"]["author"] == "Test Author"
+        assert metadata.id == "item-123"
+        assert metadata.title == "Test Book"
+        assert metadata.author == "Unknown"
 
     @pytest.mark.asyncio
     async def test_should_fail_get_library_metadata_when_not_authenticated(

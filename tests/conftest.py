@@ -24,6 +24,19 @@ def reset_env(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
     for var in env_vars_to_clear:
         monkeypatch.delenv(var, raising=False)
 
+    # Set safe defaults for values loaded from .env during tests.
+    # This prevents host-specific paths (e.g., /data/sync.db) from breaking
+    # settings validation in local test runs.
+    monkeypatch.setenv("DATABASE_URL", "sqlite+aiosqlite:///data/test.db")
+    monkeypatch.setenv("DEV_MODE", "false")
+    monkeypatch.setenv("DRY_RUN", "false")
+    monkeypatch.setenv("PORT", "8000")
+    monkeypatch.setenv("HOST", "0.0.0.0")
+    monkeypatch.setenv("WORKERS", "1")
+    monkeypatch.setenv("ENABLE_METRICS", "true")
+    monkeypatch.setenv("ENABLE_NTFY", "false")
+    monkeypatch.setenv("ENABLE_WEBHOOKS", "false")
+
     yield
 
     # Cleanup after test

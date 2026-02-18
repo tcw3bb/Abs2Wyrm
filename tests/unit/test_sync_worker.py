@@ -25,10 +25,11 @@ def mock_settings(encryption_key):
     """Create mock settings."""
     settings = MagicMock()
     settings.abs_url = "http://audiobookshelf:8080"
-    settings.bookwyrm_base_url = "https://bookwyrm.example.com"
+    settings.bookwyrm_domain = "bookwyrm.example.com"
     settings.encryption_key = encryption_key.decode()
     settings.ws_max_reconnect_attempts = 10
     settings.min_sync_interval_seconds = 60
+    settings.progress_poll_interval_seconds = 5
     return settings
 
 
@@ -111,14 +112,21 @@ class TestSyncWorker:
         async with mock_db_session() as session:
             session.execute.return_value = mock_result
 
-        # Mock AudiobookshelfClient
-        with patch(
-            "src.worker.sync_worker.AudiobookshelfClient"
-        ) as mock_abs_client_class:
+        # Mock AudiobookshelfClient and ProgressPoller
+        with (
+            patch("src.worker.sync_worker.AudiobookshelfClient.from_user") as from_user,
+            patch("src.worker.sync_worker.ProgressPoller") as poller_class,
+        ):
             mock_client = AsyncMock()
             mock_client.connect = AsyncMock()
             mock_client.on_progress_update = MagicMock()
-            mock_abs_client_class.return_value = mock_client
+            type(mock_client).is_connected = PropertyMock(return_value=True)
+            from_user.return_value = mock_client
+
+            mock_poller = AsyncMock()
+            mock_poller.on_progress_update = MagicMock()
+            mock_poller.start = AsyncMock()
+            poller_class.return_value = mock_poller
 
             await sync_worker.start()
 
@@ -167,11 +175,11 @@ class TestSyncWorker:
 
         # Mock AudiobookshelfClient to raise auth error
         with patch(
-            "src.worker.sync_worker.AudiobookshelfClient"
-        ) as mock_abs_client_class:
+            "src.worker.sync_worker.AudiobookshelfClient.from_user"
+        ) as from_user:
             mock_client = AsyncMock()
             mock_client.connect = AsyncMock(side_effect=Exception("Auth failed"))
-            mock_abs_client_class.return_value = mock_client
+            from_user.return_value = mock_client
 
             await sync_worker.start()
 
@@ -196,15 +204,23 @@ class TestSyncWorker:
         async with mock_db_session() as session:
             session.execute.return_value = mock_result
 
-        # Mock AudiobookshelfClient
-        with patch(
-            "src.worker.sync_worker.AudiobookshelfClient"
-        ) as mock_abs_client_class:
+        # Mock AudiobookshelfClient and ProgressPoller
+        with (
+            patch("src.worker.sync_worker.AudiobookshelfClient.from_user") as from_user,
+            patch("src.worker.sync_worker.ProgressPoller") as poller_class,
+        ):
             mock_client = AsyncMock()
             mock_client.connect = AsyncMock()
             mock_client.disconnect = AsyncMock()
             mock_client.on_progress_update = MagicMock()
-            mock_abs_client_class.return_value = mock_client
+            type(mock_client).is_connected = PropertyMock(return_value=True)
+            from_user.return_value = mock_client
+
+            mock_poller = AsyncMock()
+            mock_poller.on_progress_update = MagicMock()
+            mock_poller.start = AsyncMock()
+            mock_poller.stop = AsyncMock()
+            poller_class.return_value = mock_poller
 
             await sync_worker.start()
             assert sync_worker.active_connections == 1
@@ -246,30 +262,36 @@ class TestSyncWorker:
         async with mock_db_session() as session:
             session.get.return_value = mock_user
 
-        # Mock ProgressSyncer
-        with patch("src.sync.progress_syncer.ProgressSyncer") as mock_syncer_class:
-            mock_syncer = MagicMock()
-            mock_syncer.sync_progress = AsyncMock(return_value=True)
-            mock_syncer_class.return_value = mock_syncer
+        mock_bw_client = MagicMock()
+        mock_bw_client.session.close = AsyncMock()
+        components = {
+            "bookwyrm_client": mock_bw_client,
+            "book_matcher": MagicMock(),
+            "pause_detector": MagicMock(),
+        }
 
-            # Mock BookWyrmSession and other dependencies
-            with patch("src.bookwyrm.session.BookWyrmSession"):
-                with patch("src.bookwyrm.client.BookWyrmClient"):
-                    with patch("src.matching.BookMatcher"):
-                        with patch("src.sync.pause_detector.PauseDetector"):
-                            await sync_worker._handle_progress_event(
-                                user_id=1,
-                                progress_update=progress_update,
-                                abs_client=mock_abs_client,
-                            )
+        with (
+            patch.object(
+                sync_worker,
+                "_create_sync_components",
+                AsyncMock(return_value=components),
+            ),
+            patch.object(
+                sync_worker, "_execute_sync", AsyncMock(return_value=True)
+            ) as execute_sync,
+        ):
+            await sync_worker._handle_progress_event(
+                user_id=1,
+                progress_update=progress_update,
+                abs_client=mock_abs_client,
+            )
 
-                            # Verify sync was called
-                            mock_syncer.sync_progress.assert_called_once()
-                            call_args = mock_syncer.sync_progress.call_args
-                            assert call_args[1]["user_id"] == 1
-                            assert call_args[1]["current_time"] == 1800.0
-                            assert call_args[1]["duration"] == 3600.0
-                            assert call_args[1]["is_finished"] is False
+            execute_sync.assert_awaited_once()
+            call_args = execute_sync.call_args
+            assert call_args.args[0] == 1
+            assert call_args.args[2].current_time == 1800.0
+            assert call_args.args[2].duration == 3600.0
+            assert call_args.args[2].is_finished is False
 
     @pytest.mark.asyncio
     async def test_worker_handles_metadata_fetch_failure(
@@ -296,28 +318,34 @@ class TestSyncWorker:
         async with mock_db_session() as session:
             session.get.return_value = mock_user
 
-        # Mock ProgressSyncer
-        with patch("src.sync.progress_syncer.ProgressSyncer") as mock_syncer_class:
-            mock_syncer = MagicMock()
-            mock_syncer.sync_progress = AsyncMock(return_value=True)
-            mock_syncer_class.return_value = mock_syncer
+        mock_bw_client = MagicMock()
+        mock_bw_client.session.close = AsyncMock()
+        components = {
+            "bookwyrm_client": mock_bw_client,
+            "book_matcher": MagicMock(),
+            "pause_detector": MagicMock(),
+        }
 
-            with patch("src.bookwyrm.session.BookWyrmSession"):
-                with patch("src.bookwyrm.client.BookWyrmClient"):
-                    with patch("src.matching.BookMatcher"):
-                        with patch("src.sync.pause_detector.PauseDetector"):
-                            await sync_worker._handle_progress_event(
-                                user_id=1,
-                                progress_update=progress_update,
-                                abs_client=mock_abs_client,
-                            )
+        with (
+            patch.object(
+                sync_worker,
+                "_create_sync_components",
+                AsyncMock(return_value=components),
+            ),
+            patch.object(
+                sync_worker, "_execute_sync", AsyncMock(return_value=True)
+            ) as execute_sync,
+        ):
+            await sync_worker._handle_progress_event(
+                user_id=1,
+                progress_update=progress_update,
+                abs_client=mock_abs_client,
+            )
 
-                            # Should still call sync with unknown book data
-                            mock_syncer.sync_progress.assert_called_once()
-                            call_args = mock_syncer.sync_progress.call_args
-                            abs_book = call_args[1]["abs_book"]
-                            assert abs_book["title"] == "Unknown"
-                            assert abs_book["author"] == "Unknown"
+            execute_sync.assert_awaited_once()
+            abs_book = execute_sync.call_args.args[1]
+            assert abs_book["title"] == "Unknown"
+            assert abs_book["author"] == "Unknown"
 
     @pytest.mark.asyncio
     async def test_add_user(
@@ -330,15 +358,21 @@ class TestSyncWorker:
         async with mock_db_session() as session:
             session.get.return_value = mock_user
 
-        with patch(
-            "src.worker.sync_worker.AudiobookshelfClient"
-        ) as mock_abs_client_class:
+        with (
+            patch("src.worker.sync_worker.AudiobookshelfClient.from_user") as from_user,
+            patch("src.worker.sync_worker.ProgressPoller") as poller_class,
+        ):
             mock_client = AsyncMock()
             mock_client.connect = AsyncMock()
             mock_client.on_progress_update = MagicMock()
             # Make is_connected a property that returns True
             type(mock_client).is_connected = PropertyMock(return_value=True)
-            mock_abs_client_class.return_value = mock_client
+            from_user.return_value = mock_client
+
+            mock_poller = AsyncMock()
+            mock_poller.on_progress_update = MagicMock()
+            mock_poller.start = AsyncMock()
+            poller_class.return_value = mock_poller
 
             success = await sync_worker.add_user(1)
 
@@ -358,13 +392,19 @@ class TestSyncWorker:
         async with mock_db_session() as session:
             session.get.return_value = mock_user
 
-        with patch(
-            "src.worker.sync_worker.AudiobookshelfClient"
-        ) as mock_abs_client_class:
+        with (
+            patch("src.worker.sync_worker.AudiobookshelfClient.from_user") as from_user,
+            patch("src.worker.sync_worker.ProgressPoller") as poller_class,
+        ):
             mock_client = AsyncMock()
             mock_client.connect = AsyncMock()
             mock_client.on_progress_update = MagicMock()
-            mock_abs_client_class.return_value = mock_client
+            from_user.return_value = mock_client
+
+            mock_poller = AsyncMock()
+            mock_poller.on_progress_update = MagicMock()
+            mock_poller.start = AsyncMock()
+            poller_class.return_value = mock_poller
 
             await sync_worker.add_user(1)
 
@@ -385,16 +425,22 @@ class TestSyncWorker:
         async with mock_db_session() as session:
             session.get.return_value = mock_user
 
-        with patch(
-            "src.worker.sync_worker.AudiobookshelfClient"
-        ) as mock_abs_client_class:
+        with (
+            patch("src.worker.sync_worker.AudiobookshelfClient.from_user") as from_user,
+            patch("src.worker.sync_worker.ProgressPoller") as poller_class,
+        ):
             mock_client = AsyncMock()
             mock_client.connect = AsyncMock()
             mock_client.disconnect = AsyncMock()
             mock_client.on_progress_update = MagicMock()
             # Make is_connected a property that returns True
             type(mock_client).is_connected = PropertyMock(return_value=True)
-            mock_abs_client_class.return_value = mock_client
+            from_user.return_value = mock_client
+
+            mock_poller = AsyncMock()
+            mock_poller.on_progress_update = MagicMock()
+            mock_poller.start = AsyncMock()
+            poller_class.return_value = mock_poller
 
             await sync_worker.add_user(1)
             assert sync_worker.is_user_connected(1) is True
@@ -483,21 +529,27 @@ class TestSyncWorker:
         async with mock_db_session() as session:
             session.execute.return_value = mock_result
 
-        # Mock AudiobookshelfClient
-        with patch(
-            "src.worker.sync_worker.AudiobookshelfClient"
-        ) as mock_abs_client_class:
+        # Mock AudiobookshelfClient and ProgressPoller
+        with (
+            patch("src.worker.sync_worker.AudiobookshelfClient.from_user") as from_user,
+            patch("src.worker.sync_worker.ProgressPoller") as poller_class,
+        ):
             mock_clients = []
 
             def create_client(*args, **kwargs):
                 client = AsyncMock()
                 client.connect = AsyncMock()
                 client.on_progress_update = MagicMock()
-                client.username = kwargs.get("username")
+                type(client).is_connected = PropertyMock(return_value=True)
                 mock_clients.append(client)
                 return client
 
-            mock_abs_client_class.side_effect = create_client
+            from_user.side_effect = create_client
+
+            mock_poller = AsyncMock()
+            mock_poller.on_progress_update = MagicMock()
+            mock_poller.start = AsyncMock()
+            poller_class.return_value = mock_poller
 
             await sync_worker.start()
 
@@ -507,6 +559,4 @@ class TestSyncWorker:
             assert 1 in sync_worker.connections
             assert 2 in sync_worker.connections
 
-            # Verify each client was created with correct username
-            assert mock_clients[0].username == "user1"
-            assert mock_clients[1].username == "user2"
+            assert from_user.call_count == 2

@@ -167,7 +167,7 @@ class TestSettings:
         try:
             monkeypatch.setenv("ABS_URL", "http://localhost:8080")
             monkeypatch.setenv("BOOKWYRM_DOMAIN", "bookwyrm.example.com")
-            monkeypatch.setenv("ENCRYPTION_KEY", "placeholder")
+            monkeypatch.setenv("ENCRYPTION_KEY", "placeholder-key-32-chars-minimum-000")
             monkeypatch.setenv("ENCRYPTION_KEY_FILE", key_file)
 
             reset_settings()
@@ -184,7 +184,7 @@ class TestSettings:
         """Test error when encryption key file doesn't exist."""
         monkeypatch.setenv("ABS_URL", "http://localhost:8080")
         monkeypatch.setenv("BOOKWYRM_DOMAIN", "bookwyrm.example.com")
-        monkeypatch.setenv("ENCRYPTION_KEY", "placeholder")
+        monkeypatch.setenv("ENCRYPTION_KEY", "placeholder-key-32-chars-minimum-000")
         monkeypatch.setenv("ENCRYPTION_KEY_FILE", "/nonexistent/key.file")
 
         reset_settings()
@@ -203,7 +203,7 @@ class TestSettings:
         try:
             monkeypatch.setenv("ABS_URL", "http://localhost:8080")
             monkeypatch.setenv("BOOKWYRM_DOMAIN", "bookwyrm.example.com")
-            monkeypatch.setenv("ENCRYPTION_KEY", "placeholder")
+            monkeypatch.setenv("ENCRYPTION_KEY", "placeholder-key-32-chars-minimum-000")
             monkeypatch.setenv("ENCRYPTION_KEY_FILE", key_file)
 
             reset_settings()

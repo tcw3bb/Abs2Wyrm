@@ -128,7 +128,7 @@ class TestErrorRecoveryIntegration:
         assert success is False
 
         # Check that failure was added to dead letter queue
-        failed_syncs = await syncer.dlq.get_all_failed_syncs(
+        failed_syncs = await syncer.bookwyrm_syncer.dlq.get_all_failed_syncs(
             user_id=test_user.id,
             resolved=False,
         )
@@ -276,7 +276,7 @@ class TestErrorRecoveryIntegration:
         # With the mocked pause detector, this might fail due to other reasons
         # But there should be no failed syncs in DLQ for this specific book
         # if the BookWyrm API call succeeded
-        failed_syncs = await syncer.dlq.get_all_failed_syncs(
+        failed_syncs = await syncer.bookwyrm_syncer.dlq.get_all_failed_syncs(
             user_id=test_user.id,
             resolved=False,
         )

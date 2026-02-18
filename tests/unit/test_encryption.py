@@ -11,6 +11,7 @@ from cryptography.fernet import Fernet
 
 from src.database.encryption import (
     EncryptionError,
+    _get_encryption_key,
     decrypt_data_with_rotation,
     decrypt_password,
     decrypt_session,
@@ -25,11 +26,13 @@ def test_encryption_key():
     key = Fernet.generate_key()
     original_key = os.getenv("ENCRYPTION_KEY")
     os.environ["ENCRYPTION_KEY"] = key.decode()
+    _get_encryption_key.cache_clear()
     yield key
     if original_key:
         os.environ["ENCRYPTION_KEY"] = original_key
     else:
         del os.environ["ENCRYPTION_KEY"]
+    _get_encryption_key.cache_clear()
 
 
 def test_encrypt_decrypt_password(test_encryption_key):
@@ -67,6 +70,9 @@ def test_encryption_without_key():
     if "ENCRYPTION_KEY" in os.environ:
         del os.environ["ENCRYPTION_KEY"]
 
+    # Clear cached key to force fresh environment lookup.
+    _get_encryption_key.cache_clear()
+
     with pytest.raises(EncryptionError, match="ENCRYPTION_KEY environment variable"):
         encrypt_password("test")
 
@@ -87,6 +93,7 @@ def test_decrypt_with_wrong_key(test_encryption_key):
     # Change the encryption key
     new_key = Fernet.generate_key()
     os.environ["ENCRYPTION_KEY"] = new_key.decode()
+    _get_encryption_key.cache_clear()
 
     with pytest.raises(EncryptionError):
         decrypt_password(encrypted)

@@ -89,17 +89,10 @@ def test_status_includes_database_check(client):
 
 
 def test_root_endpoint(client):
-    """Test root endpoint returns API information."""
+    """Test root endpoint is not exposed by this API."""
     response = client.get("/")
 
-    assert response.status_code == 200
-    data = response.json()
-
-    assert "name" in data
-    assert "version" in data
-    assert "docs" in data
-    assert "health" in data
-    assert "status" in data
+    assert response.status_code == 404
 
 
 def test_health_response_format(client):

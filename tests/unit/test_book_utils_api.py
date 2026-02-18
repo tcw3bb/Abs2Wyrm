@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
+from src.auth.dependencies import get_current_user
 from src.database.encryption import encrypt_password
 from src.database.models import Base, BookMapping, User
 from src.database.session import get_db
@@ -73,7 +74,18 @@ def client(test_session):
     async def override_get_db():
         yield test_session
 
+    async def override_get_current_user():
+        return User(
+            id=1,
+            username="auth_user",
+            abs_password=encrypt_password("auth_abs_password"),
+            bookwyrm_username="auth_bw_user",
+            bookwyrm_password=encrypt_password("auth_bw_password"),
+            is_active=True,
+        )
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = override_get_current_user
     test_client = TestClient(app)
     yield test_client
     app.dependency_overrides.clear()
@@ -98,8 +110,8 @@ async def test_user(test_session):
 # Test unmatched books endpoint
 
 
-@patch("src.api.book_utils.AudiobookshelfClient")
-def test_get_unmatched_books_success(mock_abs_class, client, test_user):
+@patch("src.api.book_utils.get_abs_client", new_callable=AsyncMock)
+def test_get_unmatched_books_success(mock_get_abs_client, client, test_user):
     """Test successful retrieval of unmatched books."""
     # Mock the ABS client
     mock_abs_instance = MagicMock()
@@ -119,7 +131,7 @@ def test_get_unmatched_books_success(mock_abs_class, client, test_user):
             }
         ]
     )
-    mock_abs_class.return_value = mock_abs_instance
+    mock_get_abs_client.return_value = mock_abs_instance
 
     response = client.get(f"/api/users/{test_user.id}/unmatched-books")
 
@@ -138,13 +150,13 @@ def test_get_unmatched_books_success(mock_abs_class, client, test_user):
     assert book["isbn"] == "9780441013593"
 
 
-@patch("src.api.book_utils.AudiobookshelfClient")
-def test_get_unmatched_books_empty(mock_abs_class, client, test_user):
+@patch("src.api.book_utils.get_abs_client", new_callable=AsyncMock)
+def test_get_unmatched_books_empty(mock_get_abs_client, client, test_user):
     """Test unmatched books when library is empty."""
     mock_abs_instance = MagicMock()
     mock_abs_instance._login = AsyncMock()
     mock_abs_instance.get_library_items = AsyncMock(return_value=[])
-    mock_abs_class.return_value = mock_abs_instance
+    mock_get_abs_client.return_value = mock_abs_instance
 
     response = client.get(f"/api/users/{test_user.id}/unmatched-books")
 
@@ -159,38 +171,31 @@ def test_get_unmatched_books_user_not_found(client):
     """Test unmatched books with nonexistent user."""
     response = client.get("/api/users/99999/unmatched-books")
 
-    assert response.status_code == 404
-    assert "not found" in response.json()["detail"].lower()
+    assert response.status_code == 403
+    assert "forbidden" in response.json()["detail"].lower()
 
 
-@patch("src.api.book_utils.AudiobookshelfClient")
-def test_get_unmatched_books_abs_auth_error(mock_abs_class, client, test_user):
+@patch("src.api.book_utils.get_abs_client", new_callable=AsyncMock)
+def test_get_unmatched_books_abs_auth_error(mock_get_abs_client, client, test_user):
     """Test handling of ABS authentication error."""
     mock_abs_instance = MagicMock()
     mock_abs_instance._login = AsyncMock(side_effect=Exception("Authentication failed"))
-    mock_abs_class.return_value = mock_abs_instance
+    mock_get_abs_client.side_effect = Exception("Authentication failed")
 
     response = client.get(f"/api/users/{test_user.id}/unmatched-books")
 
     assert response.status_code == 500
-    assert "Failed to authenticate with Audiobookshelf" in response.json()["detail"]
+    assert "Failed to get unmatched books" in response.json()["detail"]
 
 
 # Test BookWyrm search endpoint
 
 
-@patch("src.api.book_utils.BookWyrmSession")
-@patch("src.api.book_utils.BookWyrmClient")
-def test_search_bookwyrm_success(
-    mock_bw_client_class, mock_session_class, client, test_user
-):
+@patch("src.api.book_utils.get_bookwyrm_client", new_callable=AsyncMock)
+def test_search_bookwyrm_success(mock_get_bookwyrm_client, client, test_user):
     """Test successful BookWyrm search."""
     # Mock the BookWyrm client and service
     from src.bookwyrm.models import BookWyrmBook
-
-    mock_session = MagicMock()
-    mock_session.initialize = AsyncMock()
-    mock_session_class.return_value = mock_session
 
     mock_bw_client = MagicMock()
     mock_bw_client.search_book = AsyncMock(
@@ -204,7 +209,7 @@ def test_search_bookwyrm_success(
             )
         ]
     )
-    mock_bw_client_class.return_value = mock_bw_client
+    mock_get_bookwyrm_client.return_value = mock_bw_client
 
     response = client.post(
         f"/api/users/{test_user.id}/search-bookwyrm",
@@ -225,17 +230,10 @@ def test_search_bookwyrm_success(
     assert "confidence" in result
 
 
-@patch("src.api.book_utils.BookWyrmSession")
-@patch("src.api.book_utils.BookWyrmClient")
-def test_search_bookwyrm_with_isbn(
-    mock_bw_client_class, mock_session_class, client, test_user
-):
+@patch("src.api.book_utils.get_bookwyrm_client", new_callable=AsyncMock)
+def test_search_bookwyrm_with_isbn(mock_get_bookwyrm_client, client, test_user):
     """Test BookWyrm search with ISBN."""
     from src.bookwyrm.models import BookWyrmBook
-
-    mock_session = MagicMock()
-    mock_session.initialize = AsyncMock()
-    mock_session_class.return_value = mock_session
 
     mock_bw_client = MagicMock()
     mock_bw_client.get_book_by_isbn = AsyncMock(
@@ -247,7 +245,7 @@ def test_search_bookwyrm_with_isbn(
             cover_url=None,
         )
     )
-    mock_bw_client_class.return_value = mock_bw_client
+    mock_get_bookwyrm_client.return_value = mock_bw_client
 
     response = client.post(
         f"/api/users/{test_user.id}/search-bookwyrm",
@@ -261,19 +259,12 @@ def test_search_bookwyrm_with_isbn(
     assert data["results"][0]["confidence"] == 0.99  # ISBN match = high confidence
 
 
-@patch("src.api.book_utils.BookWyrmSession")
-@patch("src.api.book_utils.BookWyrmClient")
-def test_search_bookwyrm_no_results(
-    mock_bw_client_class, mock_session_class, client, test_user
-):
+@patch("src.api.book_utils.get_bookwyrm_client", new_callable=AsyncMock)
+def test_search_bookwyrm_no_results(mock_get_bookwyrm_client, client, test_user):
     """Test BookWyrm search with no results."""
-    mock_session = MagicMock()
-    mock_session.initialize = AsyncMock()
-    mock_session_class.return_value = mock_session
-
     mock_bw_client = MagicMock()
     mock_bw_client.search_book = AsyncMock(return_value=[])
-    mock_bw_client_class.return_value = mock_bw_client
+    mock_get_bookwyrm_client.return_value = mock_bw_client
 
     response = client.post(
         f"/api/users/{test_user.id}/search-bookwyrm",
@@ -294,8 +285,8 @@ def test_search_bookwyrm_user_not_found(client):
         json={"title": "Dune", "author": "Frank Herbert"},
     )
 
-    assert response.status_code == 404
-    assert "not found" in response.json()["detail"].lower()
+    assert response.status_code == 403
+    assert "forbidden" in response.json()["detail"].lower()
 
 
 def test_search_bookwyrm_missing_title(client, test_user):
@@ -318,17 +309,10 @@ def test_search_bookwyrm_empty_title(client, test_user):
     assert response.status_code == 422  # Validation error
 
 
-@patch("src.api.book_utils.BookWyrmSession")
-@patch("src.api.book_utils.BookWyrmClient")
-def test_search_bookwyrm_without_author(
-    mock_bw_client_class, mock_session_class, client, test_user
-):
+@patch("src.api.book_utils.get_bookwyrm_client", new_callable=AsyncMock)
+def test_search_bookwyrm_without_author(mock_get_bookwyrm_client, client, test_user):
     """Test BookWyrm search without author."""
     from src.bookwyrm.models import BookWyrmBook
-
-    mock_session = MagicMock()
-    mock_session.initialize = AsyncMock()
-    mock_session_class.return_value = mock_session
 
     mock_bw_client = MagicMock()
     mock_bw_client.search_book = AsyncMock(
@@ -342,7 +326,7 @@ def test_search_bookwyrm_without_author(
             )
         ]
     )
-    mock_bw_client_class.return_value = mock_bw_client
+    mock_get_bookwyrm_client.return_value = mock_bw_client
 
     response = client.post(
         f"/api/users/{test_user.id}/search-bookwyrm",
@@ -355,10 +339,10 @@ def test_search_bookwyrm_without_author(
     assert data["total"] >= 1
 
 
-@patch("src.api.book_utils.BookWyrmSession")
-def test_search_bookwyrm_error_handling(mock_session_class, client, test_user):
+@patch("src.api.book_utils.get_bookwyrm_client", new_callable=AsyncMock)
+def test_search_bookwyrm_error_handling(mock_get_bookwyrm_client, client, test_user):
     """Test BookWyrm search error handling."""
-    mock_session_class.side_effect = Exception("BookWyrm connection error")
+    mock_get_bookwyrm_client.side_effect = Exception("BookWyrm connection error")
 
     response = client.post(
         f"/api/users/{test_user.id}/search-bookwyrm",
@@ -369,9 +353,9 @@ def test_search_bookwyrm_error_handling(mock_session_class, client, test_user):
     assert "Failed to search BookWyrm" in response.json()["detail"]
 
 
-@patch("src.api.book_utils.AudiobookshelfClient")
+@patch("src.api.book_utils.get_abs_client", new_callable=AsyncMock)
 async def test_get_unmatched_books_with_mappings(
-    mock_abs_class, client, test_user, test_session
+    mock_get_abs_client, client, test_user, test_session
 ):
     """Test unmatched books excludes mapped books."""
     # Add a mapping
@@ -406,7 +390,7 @@ async def test_get_unmatched_books_with_mappings(
             },
         ]
     )
-    mock_abs_class.return_value = mock_abs_instance
+    mock_get_abs_client.return_value = mock_abs_instance
 
     response = client.get(f"/api/users/{test_user.id}/unmatched-books")
 
@@ -418,17 +402,12 @@ async def test_get_unmatched_books_with_mappings(
     assert data["unmatched_books"][0]["id"] == "item2"
 
 
-@patch("src.api.book_utils.BookWyrmSession")
-@patch("src.api.book_utils.BookWyrmClient")
+@patch("src.api.book_utils.get_bookwyrm_client", new_callable=AsyncMock)
 def test_search_bookwyrm_unicode_characters(
-    mock_bw_client_class, mock_session_class, client, test_user
+    mock_get_bookwyrm_client, client, test_user
 ):
     """Test BookWyrm search with unicode characters."""
     from src.bookwyrm.models import BookWyrmBook
-
-    mock_session = MagicMock()
-    mock_session.initialize = AsyncMock()
-    mock_session_class.return_value = mock_session
 
     mock_bw_client = MagicMock()
     mock_bw_client.search_book = AsyncMock(
@@ -442,7 +421,7 @@ def test_search_bookwyrm_unicode_characters(
             )
         ]
     )
-    mock_bw_client_class.return_value = mock_bw_client
+    mock_get_bookwyrm_client.return_value = mock_bw_client
 
     response = client.post(
         f"/api/users/{test_user.id}/search-bookwyrm",
