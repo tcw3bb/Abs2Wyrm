@@ -9,7 +9,11 @@ Simulates BookWyrm's Django form-based authentication including:
 - CSRF validation
 """
 
+from http.cookies import SimpleCookie
+
+from aiohttp import ClientSession
 from aioresponses import aioresponses
+from yarl import URL
 
 
 class MockBookWyrmServer:
@@ -42,15 +46,16 @@ class MockBookWyrmServer:
         Args:
             mock_aiohttp: aioresponses instance to configure
         """
-        # Mock GET /login - returns login page with CSRF token
+        # Mock GET /login - returns login page with CSRF token (allow repeated calls)
         mock_aiohttp.get(
             f"{self.base_url}/login",
             status=200,
             body=self._get_login_page_html(),
             headers={"Set-Cookie": f"csrftoken={self.csrf_token}; Path=/; HttpOnly"},
+            repeat=True,
         )
 
-        # Mock POST /login - validate credentials and return session
+        # Mock POST /login - validate credentials and return session (allow repeated calls)
         # Success case for valid credentials
         mock_aiohttp.post(
             f"{self.base_url}/login",
@@ -59,6 +64,7 @@ class MockBookWyrmServer:
                 "Location": f"{self.base_url}/",
                 "Set-Cookie": f"sessionid={self.session_cookie}; Path=/; HttpOnly",
             },
+            repeat=True,
         )
 
         # Mock GET / (home page) - check authentication
@@ -213,6 +219,28 @@ class MockBookWyrmServer:
         </body>
         </html>
         """
+
+    def inject_cookies_into_session(self, session: ClientSession) -> None:
+        """
+        Inject mock cookies into an aiohttp ClientSession.
+
+        This is needed because aioresponses doesn't automatically populate
+        the cookie jar from Set-Cookie headers in mock responses.
+
+        Args:
+            session: aiohttp ClientSession to inject cookies into
+        """
+        cookie_obj = SimpleCookie()
+        cookie_obj["csrftoken"] = self.csrf_token
+        cookie_obj["sessionid"] = self.session_cookie
+
+        # Set cookie attributes
+        for name in ["csrftoken", "sessionid"]:
+            cookie_obj[name]["path"] = "/"
+            cookie_obj[name]["domain"] = self.domain
+
+        # Inject into session's cookie jar
+        session.cookie_jar.update_cookies(cookie_obj, response_url=URL(self.base_url))
 
 
 def create_mock_server(domain: str = "bookwyrm.example.com") -> MockBookWyrmServer:
