@@ -4,11 +4,13 @@ Integration tests for multi-user sync functionality.
 Tests that multiple users can sync independently with isolated data.
 """
 
+import sqlite3
 import time
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from sqlalchemy import exc
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -23,8 +25,12 @@ from src.user_config_pkg.user_config import UserConfigManager
 async def db_session():
     """Create in-memory database for testing."""
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+    except (sqlite3.OperationalError, exc.OperationalError) as e:
+        if "already exists" not in str(e).lower():
+            raise
 
     async_session = sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     async with async_session() as session:
