@@ -95,8 +95,27 @@ async def test_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
 
 
 @pytest.fixture
-def client(test_session):
+def mock_user():
+    """Create a mock user object for authentication tests (not persisted to database)."""
+    from src.database.encryption import encrypt_password
+
+    # Create a mock user object that's NOT added to the database
+    # This is only used for dependency overrides, not as a real DB record
+    user = User(
+        id=1,
+        username="test_admin",
+        abs_password=encrypt_password("TestPassword123!"),
+        bookwyrm_username="test_admin_bw",
+        bookwyrm_password=encrypt_password("BwTestPassword456!"),
+        is_active=True,
+    )
+    return user
+
+
+@pytest.fixture
+def client(test_session, mock_user):
     """Create test client with database override."""
+    from src.auth.dependencies import get_current_user
     from src.auth.middleware import verify_api_key
 
     # Create a fresh app instance for testing
@@ -107,10 +126,16 @@ def client(test_session):
 
     async def override_verify_api_key():
         """Mock API key verification for testing."""
-        return {"user_id": 1, "scopes": ["admin"], "api_key_id": 1}
+        return {"user_id": mock_user.id, "scopes": ["admin"], "api_key_id": 1}
+
+    async def override_get_current_user():
+        """Return the real mock user from the database."""
+        return mock_user
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[verify_api_key] = override_verify_api_key
+    app.dependency_overrides[get_current_user] = override_get_current_user
+
     test_client = TestClient(app)
     yield test_client
     app.dependency_overrides.clear()
@@ -431,8 +456,10 @@ def test_update_user_full_update(client):
 
 
 @pytest.mark.asyncio
-async def test_update_user_password_reencrypted(test_session):
+async def test_update_user_password_reencrypted(test_session, mock_user):
     """Test that updated passwords are re-encrypted."""
+    from src.auth.dependencies import get_current_user
+    from src.auth.middleware import verify_api_key
     from src.database.encryption import decrypt_password
 
     app = get_test_app()
@@ -441,7 +468,17 @@ async def test_update_user_password_reencrypted(test_session):
     async def override_get_db():
         yield test_session
 
+    async def override_verify_api_key():
+        """Mock API key verification for testing."""
+        return {"user_id": mock_user.id, "scopes": ["admin"], "api_key_id": 1}
+
+    async def override_get_current_user():
+        """Return the real mock user from the database."""
+        return mock_user
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[verify_api_key] = override_verify_api_key
+    app.dependency_overrides[get_current_user] = override_get_current_user
 
     # Create user
     create_response = client_instance.post(
@@ -456,10 +493,11 @@ async def test_update_user_password_reencrypted(test_session):
     user_id = create_response.json()["id"]
 
     # Update password
-    client_instance.put(
+    update_response = client_instance.put(
         f"/api/users/{user_id}",
         json={"abs_password": "UpdatePass123!"},
     )
+    assert update_response.status_code == 200
 
     app.dependency_overrides.clear()
 
@@ -576,15 +614,28 @@ def test_delete_user_not_found(client):
 
 
 @pytest.mark.asyncio
-async def test_delete_user_cascade_book_mappings(test_session):
+async def test_delete_user_cascade_book_mappings(test_session, mock_user):
     """Test that deleting user cascades to book_mappings."""
+    from src.auth.dependencies import get_current_user
+    from src.auth.middleware import verify_api_key
+
     app = get_test_app()
     client_instance = TestClient(app)
 
     async def override_get_db():
         yield test_session
 
+    async def override_verify_api_key():
+        """Mock API key verification for testing."""
+        return {"user_id": mock_user.id, "scopes": ["admin"], "api_key_id": 1}
+
+    async def override_get_current_user():
+        """Return the real mock user from the database."""
+        return mock_user
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[verify_api_key] = override_verify_api_key
+    app.dependency_overrides[get_current_user] = override_get_current_user
 
     # Create user
     create_response = client_instance.post(
@@ -616,7 +667,8 @@ async def test_delete_user_cascade_book_mappings(test_session):
     assert result.scalar_one_or_none() is not None
 
     # Delete user
-    client_instance.delete(f"/api/users/{user_id}")
+    delete_response = client_instance.delete(f"/api/users/{user_id}")
+    assert delete_response.status_code == 204
 
     app.dependency_overrides.clear()
 
@@ -628,15 +680,28 @@ async def test_delete_user_cascade_book_mappings(test_session):
 
 
 @pytest.mark.asyncio
-async def test_delete_user_cascade_sync_states(test_session):
+async def test_delete_user_cascade_sync_states(test_session, mock_user):
     """Test that deleting user cascades to sync_states."""
+    from src.auth.dependencies import get_current_user
+    from src.auth.middleware import verify_api_key
+
     app = get_test_app()
     client_instance = TestClient(app)
 
     async def override_get_db():
         yield test_session
 
+    async def override_verify_api_key():
+        """Mock API key verification for testing."""
+        return {"user_id": mock_user.id, "scopes": ["admin"], "api_key_id": 1}
+
+    async def override_get_current_user():
+        """Return the real mock user from the database."""
+        return mock_user
+
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[verify_api_key] = override_verify_api_key
+    app.dependency_overrides[get_current_user] = override_get_current_user
 
     # Create user
     create_response = client_instance.post(
@@ -667,7 +732,8 @@ async def test_delete_user_cascade_sync_states(test_session):
     assert result.scalar_one_or_none() is not None
 
     # Delete user
-    client_instance.delete(f"/api/users/{user_id}")
+    delete_response = client_instance.delete(f"/api/users/{user_id}")
+    assert delete_response.status_code == 204
 
     app.dependency_overrides.clear()
 

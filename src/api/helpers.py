@@ -15,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.auth.dependencies import get_current_user
+from src.auth.middleware import verify_api_key
 from src.database.encryption import encrypt_password
 from src.database.models import User
 
@@ -185,14 +186,14 @@ def require_user_access() -> Depends:
     FastAPI dependency that ensures current user can only access their own resources.
 
     This dependency automatically validates that the authenticated user's ID
-    matches the user_id path parameter. Use this instead of manual
-    check_user_authorization() calls for cleaner, more declarative code.
+    matches the user_id path parameter, with an exception for admin users who
+    can access any user's resources.
 
     Returns:
         FastAPI dependency that validates user authorization.
 
     Raises:
-        HTTPException 403: If current user attempts to access another user's resources.
+        HTTPException 403: If non-admin user attempts to access another user's resources.
 
     Example:
         @router.get("/users/{user_id}/mappings")
@@ -201,7 +202,7 @@ def require_user_access() -> Depends:
             authorized_user: User = Depends(require_user_access()),
             db: AsyncSession = Depends(get_db),
         ):
-            # authorized_user is guaranteed to match user_id
+            # authorized_user is guaranteed to match user_id or have admin scope
             # No need for manual check_user_authorization() call
             ...
     """
@@ -209,8 +210,17 @@ def require_user_access() -> Depends:
     def _check_authorization(
         current_user: User = Depends(get_current_user),
         user_id: int = Path(gt=0, le=2147483647, description="User ID"),
+        auth: dict = Depends(verify_api_key),
     ) -> User:
         """Validate user can access the resource."""
+        # Admin bypass: users with admin scope can access any user's resources
+        if "admin" in auth.get("scopes", []):
+            logger.debug(
+                f"Admin access granted: User {current_user.id} accessing user {user_id}"
+            )
+            return current_user
+
+        # Regular users can only access their own resources
         if current_user.id != user_id:
             logger.warning(
                 f"Forbidden: User {current_user.id} attempted to access "
