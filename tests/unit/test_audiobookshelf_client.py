@@ -461,6 +461,65 @@ class TestAudiobookshelfClientAPIRequests:
 
         assert "Token expired or invalid" in str(exc_info.value)
 
+    @pytest.mark.asyncio
+    async def test_should_get_cover_image_successfully(self) -> None:
+        """Test get_cover_image() returns bytes and metadata."""
+        client = AudiobookshelfClient(
+            base_url="http://localhost:8080",
+            username="testuser",
+            password="testpass",
+        )
+        client._token = "test-token-123"
+
+        mock_response = AsyncMock()
+        mock_response.status = 200
+        mock_response.headers = {"Content-Type": "image/png"}
+        mock_response.read = AsyncMock(return_value=b"fake-image-bytes")
+
+        mock_context_manager = AsyncMock()
+        mock_context_manager.__aenter__.return_value = mock_response
+        mock_context_manager.__aexit__.return_value = None
+
+        mock_session = MagicMock()
+        mock_session.get.return_value = mock_context_manager
+        mock_session.closed = False
+        mock_session.close = AsyncMock()
+        client._http_session = mock_session
+
+        result = await client.get_cover_image("item-123")
+
+        assert result is not None
+        image_bytes, content_type, filename = result
+        assert image_bytes == b"fake-image-bytes"
+        assert content_type == "image/png"
+        assert filename == "item-123.png"
+
+    @pytest.mark.asyncio
+    async def test_should_return_none_when_cover_image_not_found(self) -> None:
+        """Test get_cover_image() returns None for missing cover."""
+        client = AudiobookshelfClient(
+            base_url="http://localhost:8080",
+            username="testuser",
+            password="testpass",
+        )
+        client._token = "test-token-123"
+
+        mock_response = AsyncMock()
+        mock_response.status = 404
+
+        mock_context_manager = AsyncMock()
+        mock_context_manager.__aenter__.return_value = mock_response
+        mock_context_manager.__aexit__.return_value = None
+
+        mock_session = MagicMock()
+        mock_session.get.return_value = mock_context_manager
+        mock_session.closed = False
+        mock_session.close = AsyncMock()
+        client._http_session = mock_session
+
+        result = await client.get_cover_image("item-missing")
+        assert result is None
+
 
 class TestAudiobookshelfClientErrorHandling:
     """Tests for error handling scenarios."""

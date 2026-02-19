@@ -36,8 +36,7 @@ async def migrate_up(engine: AsyncEngine) -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
                 abs_library_item_id VARCHAR(255) NOT NULL,
-                status VARCHAR(20) NOT NULL DEFAULT 'pending',
-                CONSTRAINT ck_book_create_requests_status
+                status VARCHAR(20) NOT NULL DEFAULT 'pending'
                     CHECK (status IN ('pending', 'approved', 'rejected', 'expired', 'executing', 'executed', 'failed')),
                 payload_json JSON,
                 risk_reason TEXT,

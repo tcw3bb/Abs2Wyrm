@@ -113,7 +113,6 @@ async def close_db() -> None:
         logger.error(f"Error closing database: {e}")
 
 
-@asynccontextmanager
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """
     Dependency for FastAPI to get database session.
@@ -131,6 +130,25 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
         async with get_db() as session:
             user = await session.get(User, user_id)
     """
+    async with AsyncSessionLocal() as session:
+        try:
+            yield session
+            await session.commit()
+        except SQLAlchemyError as e:
+            await session.rollback()
+            logger.error(f"Database error: {e}")
+            raise
+        except Exception as e:
+            await session.rollback()
+            logger.error(f"Unexpected error during database operation: {e}")
+            raise
+        finally:
+            await session.close()
+
+
+@asynccontextmanager
+async def get_db_context() -> AsyncGenerator[AsyncSession, None]:
+    """Context manager wrapper for non-FastAPI usage."""
     async with AsyncSessionLocal() as session:
         try:
             yield session
@@ -222,7 +240,7 @@ async def get_db_with_user_context(
             # Queries are automatically filtered by user_id
             mappings = await session.query(BookMapping).all()
     """
-    async with get_db() as session:
+    async with get_db_context() as session:
         if user_id is not None:
             await set_rls_user_context(session, user_id, is_admin)
         yield session

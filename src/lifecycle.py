@@ -86,9 +86,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         # Create default user if configured
         try:
             from .bootstrap import create_default_user_if_needed
-            from .database.session import get_db
+            from .database.session import get_db_context
 
-            async with get_db() as session:
+            async with get_db_context() as session:
                 await create_default_user_if_needed(session, settings)
         except Exception as e:
             logger.error(f"Failed to create default user: {e}")
@@ -125,11 +125,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     worker_enabled = os.getenv("WORKER_ENABLED", "true").lower() == "true"
     if worker_enabled:
         try:
-            from .database.session import get_db
+            from .database.session import get_db_context
             from .worker import SyncWorker
 
             logger.info("Starting background worker")
-            worker = SyncWorker(get_db)
+            worker = SyncWorker(get_db_context)
             await worker.start()
             app.state.worker = worker
             logger.info("Background worker started successfully")

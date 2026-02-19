@@ -227,6 +227,7 @@ class SyncWorker:
                 "author": metadata.author,
                 "isbn": metadata.isbn,
                 "asin": metadata.asin,
+                "cover_url": getattr(metadata, "cover_url", None),
             }
 
         except Exception as e:

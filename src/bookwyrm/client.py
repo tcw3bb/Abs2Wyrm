@@ -5,12 +5,14 @@ Handles book search, shelf management, and progress updates
 using BookWyrm's form-based API with session authentication.
 """
 
+import asyncio
 import logging
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlparse
 
 import aiohttp
+from bs4 import BeautifulSoup
 
 from src.bookwyrm.exceptions import RateLimitError, SessionExpiredError
 from src.bookwyrm.models import BookWyrmBook
@@ -460,6 +462,19 @@ class BookWyrmClient:
         author: str,
         isbn: str | None = None,
         asin: str | None = None,
+        cover_url: str | None = None,
+        cover_image_bytes: bytes | None = None,
+        cover_image_filename: str | None = None,
+        cover_image_content_type: str | None = None,
+        description: str | None = None,
+        subtitle: str | None = None,
+        series: str | None = None,
+        series_number: str | None = None,
+        pages: int | None = None,
+        physical_format: str | None = None,
+        publishers: str | None = None,
+        published_date: str | None = None,
+        languages: str | None = None,
     ) -> int:
         """
         Create a book via BookWyrm's /create-book form flow.
@@ -469,6 +484,19 @@ class BookWyrmClient:
             author: Primary author name.
             isbn: Optional ISBN (10 or 13).
             asin: Optional ASIN.
+            cover_url: Optional cover URL from source metadata.
+            cover_image_bytes: Optional cover image binary data.
+            cover_image_filename: Optional filename for uploaded cover image.
+            cover_image_content_type: Optional MIME type for uploaded cover image.
+            description: Optional book description/summary.
+            subtitle: Optional subtitle.
+            series: Optional series name.
+            series_number: Optional series number/position.
+            pages: Optional page count.
+            physical_format: Optional format (e.g., "Paperback", "Hardcover", "AudioBook").
+            publishers: Optional publisher name(s).
+            published_date: Optional publication date (YYYY-MM-DD or YYYY).
+            languages: Optional language code (e.g., "English", "en").
 
         Returns:
             Created BookWyrm book ID.
@@ -489,29 +517,66 @@ class BookWyrmClient:
             await self.rate_limiter.acquire()
             await self.session.refresh_if_needed()
 
-            create_url = f"{self.session.base_url}/create-book"
-            headers = {
-                "Content-Type": "application/x-www-form-urlencoded",
-                "Referer": create_url,
-            }
+            create_url = f"{self.session.base_url}/create-book/"
+            # Don't send Referer/Origin - they cause 403 with Anubis cookies
+            headers: dict[str, str] = {}
 
-            # Load create page to ensure fresh CSRF and form context.
-            async with self.session._session.get(create_url) as get_response:  # type: ignore[union-attr]
-                await self._handle_response_errors(get_response)
-                create_html = await get_response.text()
-
-            csrf_token = self.session.get_csrf_token() or self._extract_csrf_from_html(
-                create_html
-            )
+            # Use CSRF from session cookies (set during login)
+            csrf_token = self.session.get_csrf_token()
             if csrf_token is None:
                 raise SessionExpiredError("No CSRF token available for create-book")
+
+            logger.debug(f"Using CSRF token from session cookies: {csrf_token[:20]}...")
 
             post_data: dict[str, str] = {
                 "csrfmiddlewaretoken": csrf_token,
                 "title": clean_title,
-                "author": clean_author,
-                "authors": clean_author,
+                "add_author": clean_author,
             }
+
+            # Add optional metadata fields
+            if description and description.strip():
+                post_data["description"] = description.strip()
+
+            if subtitle and subtitle.strip():
+                post_data["subtitle"] = subtitle.strip()
+
+            if series and series.strip():
+                post_data["series"] = series.strip()
+
+            if series_number and series_number.strip():
+                post_data["series_number"] = series_number.strip()
+
+            if pages is not None and pages > 0:
+                post_data["pages"] = str(pages)
+
+            if physical_format and physical_format.strip():
+                post_data["physical_format"] = physical_format.strip()
+
+            if publishers and publishers.strip():
+                post_data["publishers"] = publishers.strip()
+
+            if published_date and published_date.strip():
+                # Parse date if YYYY-MM-DD format
+                date_str = published_date.strip()
+                if "-" in date_str:
+                    parts = date_str.split("-")
+                    if len(parts) >= 1:
+                        post_data["published_date_year"] = parts[0]
+                    if len(parts) >= 2:
+                        post_data["published_date_month"] = parts[1]
+                    if len(parts) >= 3:
+                        post_data["published_date_day"] = parts[2]
+                else:
+                    # Just a year
+                    post_data["published_date_year"] = date_str
+
+            if languages and languages.strip():
+                post_data["languages"] = languages.strip()
+
+            if cover_url and cover_url.strip():
+                # Best-effort metadata passthrough; harmless if form ignores field.
+                post_data["cover_url"] = cover_url.strip()
 
             normalized_isbn = re.sub(r"[^0-9Xx]", "", isbn or "")
             if len(normalized_isbn) == 13:
@@ -524,75 +589,326 @@ class BookWyrmClient:
             if asin and asin.strip():
                 post_data["asin"] = asin.strip()
 
+            request_data: Any = post_data
+            if cover_image_bytes is not None and len(cover_image_bytes) > 0:
+                form_data = aiohttp.FormData()
+                for key, value in post_data.items():
+                    form_data.add_field(key, value)
+                form_data.add_field(
+                    "cover",
+                    cover_image_bytes,
+                    filename=cover_image_filename or "cover.jpg",
+                    content_type=cover_image_content_type or "image/jpeg",
+                )
+                request_data = form_data
+
+            # First POST: Submit metadata (returns confirm page with HTTP 200)
+            logger.debug(
+                f"Posting to {create_url} with data keys: {list(post_data.keys())}"
+            )
+            if self.session._session and self.session._session.cookie_jar:
+                logger.debug(
+                    f"Session cookies before POST: {[c.key for c in self.session._session.cookie_jar]}"
+                )
+
             async with self.session._session.post(  # type: ignore[union-attr]
                 create_url,
-                data=post_data,
+                data=request_data,
                 headers=headers,
                 allow_redirects=False,
             ) as post_response:
+                # Check if we got a redirect (book created immediately without confirm)
                 if post_response.status in (301, 302, 303, 307, 308):
-                    location = post_response.headers.get("Location")
-                    if location:
-                        book_id = self._extract_book_id_from_location(location)
-                        if book_id is not None:
-                            return book_id
-
-                        if "/create-book/confirm" in location:
-                            confirm_url = self._absolute_url(location)
-                            return await self._confirm_create_book(confirm_url)
+                    location = self._extract_redirect_location(post_response.headers)
+                    book_id = self._extract_book_id_from_location(location)
+                    if book_id is not None:
+                        logger.info(
+                            f"Book created immediately (no confirm) with ID {book_id}"
+                        )
+                        return book_id
 
                 await self._handle_response_errors(post_response)
-                post_html = await post_response.text()
-                created_id = self._extract_book_id_from_html(post_html)
+                confirm_html = await post_response.text()
+
+                # Log for debugging
+                logger.debug(f"First POST response length: {len(confirm_html)} bytes")
+                if "Confirm Book Info" in confirm_html:
+                    logger.debug(
+                        "✓ Response contains 'Confirm Book Info' - likely in confirm mode"
+                    )
+                elif "Add Book" in confirm_html:
+                    logger.debug(
+                        "⚠ Response contains 'Add Book' - likely initial form, not confirm"
+                    )
+
+                # Check if book was created directly (no confirm flow)
+                created_id = self._extract_book_id_from_html(confirm_html)
                 if created_id is not None:
+                    logger.info(
+                        f"Book created directly (no confirm) with ID {created_id}"
+                    )
                     return created_id
+
+                # Parse confirm form to get action URL and all form fields
+                form_data = self._parse_confirm_form(confirm_html)
+                confirm_action = form_data.get("action")
+                confirm_fields = form_data.get("fields", {})
+
+                if not confirm_action:
+                    # Save HTML for debugging
+                    import tempfile
+
+                    with tempfile.NamedTemporaryFile(
+                        mode="w", suffix=".html", delete=False, prefix="bookwyrm_debug_"
+                    ) as f:
+                        f.write(confirm_html)
+                        logger.error(
+                            f"No form action found. Saved HTML to {f.name} for inspection"
+                        )
+                    raise ValueError("Could not find form action in confirm page")
+
+                # Build absolute confirm URL
+                confirm_url = urljoin(f"{self.session.base_url}/", confirm_action)
+                logger.debug(f"Confirm POST will be sent to: {confirm_url}")
+
+                # Extract CSRF from parsed fields (or fallback to regex)
+                csrf_confirm = confirm_fields.get(
+                    "csrfmiddlewaretoken"
+                ) or self._extract_csrf_from_html(confirm_html)
+                if csrf_confirm is None:
+                    raise SessionExpiredError(
+                        "No CSRF token in create-book confirm page"
+                    )
+
+                logger.debug("Got confirm page, proceeding with confirmation POST")
+
+            # Second POST: Confirm creation (to parsed action URL with all form fields)
+            # Start with all fields from the confirm form (preserves hidden fields)
+            confirm_data: dict[str, str] = dict(confirm_fields)
+
+            # Update/override with our data
+            confirm_data["csrfmiddlewaretoken"] = csrf_confirm
+            confirm_data["title"] = clean_title
+            confirm_data["add_author"] = clean_author
+
+            # Add all optional metadata fields to confirm step
+            if description and description.strip():
+                confirm_data["description"] = description.strip()
+
+            if subtitle and subtitle.strip():
+                confirm_data["subtitle"] = subtitle.strip()
+
+            if series and series.strip():
+                confirm_data["series"] = series.strip()
+
+            if series_number and series_number.strip():
+                confirm_data["series_number"] = series_number.strip()
+
+            if pages is not None and pages > 0:
+                confirm_data["pages"] = str(pages)
+
+            if physical_format and physical_format.strip():
+                confirm_data["physical_format"] = physical_format.strip()
+
+            if publishers and publishers.strip():
+                confirm_data["publishers"] = publishers.strip()
+
+            if published_date and published_date.strip():
+                # Parse date if YYYY-MM-DD format
+                date_str = published_date.strip()
+                if "-" in date_str:
+                    parts = date_str.split("-")
+                    if len(parts) >= 1:
+                        confirm_data["published_date_year"] = parts[0]
+                    if len(parts) >= 2:
+                        confirm_data["published_date_month"] = parts[1]
+                    if len(parts) >= 3:
+                        confirm_data["published_date_day"] = parts[2]
+                else:
+                    # Just a year
+                    confirm_data["published_date_year"] = date_str
+
+            if languages and languages.strip():
+                confirm_data["languages"] = languages.strip()
+
+            # Ensure parent_work is set (0 = new work)
+            if "parent_work" not in confirm_data:
+                confirm_data["parent_work"] = "0"
+
+            # Add cover URL if provided (for confirm step)
+            if cover_url and cover_url.strip():
+                confirm_data["cover-url"] = cover_url.strip()
+
+            # Add ISBN fields for confirm step
+            if len(normalized_isbn) == 13:
+                confirm_data["isbn_13"] = normalized_isbn
+            elif len(normalized_isbn) == 10:
+                confirm_data["isbn_10"] = normalized_isbn
+            elif normalized_isbn:
+                confirm_data["isbn"] = normalized_isbn
+
+            if asin and asin.strip():
+                confirm_data["asin"] = asin.strip()
+
+            logger.debug(f"Confirm POST data keys: {list(confirm_data.keys())}")
+
+            async with self.session._session.post(  # type: ignore[union-attr]
+                confirm_url,
+                data=confirm_data,
+                headers=headers,
+                allow_redirects=False,
+            ) as confirm_response:
+                logger.debug(f"Confirm POST response status: {confirm_response.status}")
+                logger.debug(f"Response headers: {dict(confirm_response.headers)}")
+
+                # Check for redirect to book page
+                if confirm_response.status in (301, 302, 303, 307, 308):
+                    location = self._extract_redirect_location(confirm_response.headers)
+                    book_id = self._extract_book_id_from_location(location)
+                    if book_id is not None:
+                        logger.info(f"Book created with ID {book_id} (from redirect)")
+                        return book_id
+
+                await self._handle_response_errors(confirm_response)
+                final_html = await confirm_response.text()
+                logger.debug(f"Response HTML length: {len(final_html)} bytes")
+                logger.debug(f"Response HTML preview: {final_html[:500]}")
+
+                # Try to extract book ID from response body
+                created_id = self._extract_book_id_from_html(final_html)
+                if created_id is not None:
+                    logger.info(f"Book created with ID {created_id} (from response)")
+                    return created_id
+
+                # If no book ID found, check for form errors
+                form_errors = self._extract_form_errors(final_html)
+                if form_errors:
+                    logger.error(
+                        f"Book creation failed with form errors: {form_errors}"
+                    )
+                    raise ValueError(f"Book creation failed: {'; '.join(form_errors)}")
+
+                logger.debug("No book ID found in response, will try fallback search")
+
+            # Fallback: Search for the book we just created
+            logger.debug("Book ID not in response, searching for newly created book")
+            created_id = await self._resolve_created_book_id(
+                title=clean_title,
+                author=clean_author,
+                isbn=normalized_isbn or None,
+            )
+            if created_id is not None:
+                logger.info(f"Book created with ID {created_id} (from search)")
+                return created_id
 
             raise ValueError("Create-book completed but created book ID not found")
 
         return await retry_async(_create, max_attempts=2)  # type: ignore[no-any-return]
 
-    async def _confirm_create_book(self, confirm_url: str) -> int:
-        """Handle optional /create-book/confirm flow and return created book ID."""
-        headers = {
-            "Content-Type": "application/x-www-form-urlencoded",
-            "Referer": confirm_url,
-        }
+    def _parse_confirm_form(self, html: str) -> dict[str, Any]:
+        """
+        Parse the confirm page form to extract action URL and all form fields.
 
-        async with self.session._session.get(confirm_url) as response:  # type: ignore[union-attr]
-            await self._handle_response_errors(response)
-            confirm_html = await response.text()
+        Returns:
+            Dictionary with 'action' (form action URL) and 'fields' (dict of all form inputs).
+        """
+        soup = BeautifulSoup(html, "lxml")
 
-        csrf_token = self.session.get_csrf_token() or self._extract_csrf_from_html(
-            confirm_html
-        )
-        if csrf_token is None:
-            raise SessionExpiredError("No CSRF token available for create-book confirm")
+        # Find the main book edit form (it should have the data-book attribute or be the form with create/edit action)
+        form = soup.find("form", {"data-book": True})
+        if not form:
+            # Fallback: find any form with action containing 'create-book' or 'edit-book'
+            form = soup.find("form", {"action": re.compile(r"(create-book|edit-book)")})
+        if not form:
+            logger.warning("Could not find confirm form in HTML")
+            return {"action": None, "fields": {}}
 
-        confirm_data = {
-            "csrfmiddlewaretoken": csrf_token,
-            "confirm": "true",
-            "confirmation": "1",
-        }
+        # Extract action URL (may or may not have trailing slash)
+        from bs4 import Tag
 
-        async with self.session._session.post(  # type: ignore[union-attr]
-            confirm_url,
-            data=confirm_data,
-            headers=headers,
-            allow_redirects=False,
-        ) as response:
-            if response.status in (301, 302, 303, 307, 308):
-                location = response.headers.get("Location")
-                book_id = self._extract_book_id_from_location(location)
-                if book_id is not None:
-                    return book_id
+        if not isinstance(form, Tag):
+            logger.warning("Found form is not a Tag element")
+            return {"action": None, "fields": {}}
 
-            await self._handle_response_errors(response)
-            html = await response.text()
-            book_id = self._extract_book_id_from_html(html)
-            if book_id is not None:
-                return book_id
+        action = form.get("action", "")
+        # Normalize: ensure it starts with / but handle various formats
+        if action and isinstance(action, str) and not action.startswith("http"):
+            action = action.lstrip("/")
+            action = f"/{action}"
+        logger.debug(f"Parsed form action: {action}")
 
-        raise ValueError("Create-book confirm completed but created book ID not found")
+        # Extract all input fields (hidden and visible)
+        fields: dict[str, str] = {}
+        for input_tag in form.find_all("input"):
+            if not isinstance(input_tag, Tag):
+                continue
+            name = input_tag.get("name")
+            value = input_tag.get("value", "")
+            if name:
+                fields[name] = value
+
+        # Extract all select fields (for dropdown selections)
+        for select_tag in form.find_all("select"):
+            if not isinstance(select_tag, Tag):
+                continue
+            name = select_tag.get("name")
+            if name:
+                # Get the selected option value
+                selected = select_tag.find("option", {"selected": True})
+                if selected and isinstance(selected, Tag):
+                    fields[name] = selected.get("value", "")
+                else:
+                    # Use first option if nothing selected
+                    first_option = select_tag.find("option")
+                    if first_option and isinstance(first_option, Tag):
+                        fields[name] = first_option.get("value", "")
+
+        # Extract textarea fields
+        for textarea in form.find_all("textarea"):
+            if not isinstance(textarea, Tag):
+                continue
+            name = textarea.get("name")
+            if name:
+                fields[name] = textarea.get_text(strip=True)
+
+        logger.debug(f"Parsed {len(fields)} form fields")
+        logger.debug(f"Form fields: {list(fields.keys())}")
+
+        return {"action": action, "fields": fields}
+
+    def _extract_form_errors(self, html: str) -> list[str]:
+        """
+        Extract Django form validation errors from HTML response.
+
+        Returns:
+            List of error messages found in the HTML.
+        """
+        soup = BeautifulSoup(html, "lxml")
+        errors: list[str] = []
+
+        # Look for common Django error patterns
+        # 1. Field-specific errors (usually in <ul class="errorlist">)
+        for error_list in soup.find_all("ul", class_="errorlist"):
+            for li in error_list.find_all("li"):
+                error_text = li.get_text(strip=True)
+                if error_text:
+                    errors.append(error_text)
+
+        # 2. Non-field errors (usually in .errorlist.nonfield)
+        for error_div in soup.find_all("div", class_="errorlist"):
+            error_text = error_div.get_text(strip=True)
+            if error_text:
+                errors.append(error_text)
+
+        # 3. Generic error messages in .messages or .alert
+        for message in soup.find_all(
+            ["div", "p"], class_=re.compile(r"(error|alert|message)")
+        ):
+            error_text = message.get_text(strip=True)
+            if error_text and "error" in error_text.lower():
+                errors.append(error_text)
+
+        return errors
 
     def _extract_csrf_from_html(self, html: str) -> str | None:
         """Extract CSRF token from generic Django form HTML."""
@@ -604,6 +920,63 @@ class BookWyrmClient:
         if match:
             return match.group(1)
         return None
+
+    def _extract_redirect_location(self, headers: Any) -> str | None:
+        """Extract redirect location from standard and htmx headers."""
+        get_header = getattr(headers, "get", None)
+        if not callable(get_header):
+            return None
+        location = (
+            get_header("Location")
+            or get_header("HX-Redirect")
+            or get_header("X-Redirect")
+        )
+        return location if isinstance(location, str) else None
+
+    async def _resolve_created_book_id(
+        self,
+        title: str,
+        author: str,
+        isbn: str | None,
+    ) -> int | None:
+        """Resolve created book id when create-book response has no direct id."""
+        if isbn:
+            isbn_book = await self.get_book_by_isbn(isbn)
+            if isbn_book is not None:
+                return isbn_book.id
+
+        normalized_title = self._normalize_match_text(title)
+        normalized_author = self._normalize_match_text(author)
+
+        # Some instances index new books asynchronously; retry briefly.
+        for attempt in range(5):
+            search_results = await self.search_book(title=title, author=author)
+
+            exact_matches = [
+                book
+                for book in search_results
+                if self._normalize_match_text(book.title) == normalized_title
+                and (
+                    normalized_author in self._normalize_match_text(book.author)
+                    or self._normalize_match_text(book.author) in normalized_author
+                )
+            ]
+
+            if exact_matches:
+                return max(exact_matches, key=lambda book: int(book.id)).id
+
+            if len(search_results) == 1:
+                return search_results[0].id
+
+            if attempt < 4:
+                await asyncio.sleep(1.0)
+
+        return None
+
+    def _normalize_match_text(self, value: str) -> str:
+        """Normalize text for case-insensitive title/author matching."""
+        collapsed = re.sub(r"\s+", " ", value).strip().lower()
+        return re.sub(r"[^a-z0-9 ]", "", collapsed)
 
     def _extract_book_id_from_location(self, location: str | None) -> int | None:
         """Extract `/book/<id>` from redirect location."""

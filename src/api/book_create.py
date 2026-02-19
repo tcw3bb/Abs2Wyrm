@@ -1,5 +1,6 @@
 """API endpoints for book create approval workflow."""
 
+import asyncio
 import html
 import logging
 from datetime import datetime
@@ -11,11 +12,12 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.audiobookshelf.client import AudiobookshelfClient
 from src.auth.dependencies import get_current_user
 from src.bookwyrm.client import BookWyrmClient
 from src.config import get_settings
 from src.database.models import BookCreateRequest, BookMapping, User
-from src.database.session import get_db
+from src.database.session import AsyncSessionLocal
 from src.services.book_create_requests import BookCreateRequestService
 from src.utils.alerting import AlertLevel, get_alerter
 
@@ -30,6 +32,7 @@ class BookCreateRequestBody(BaseModel):
     author: str | None = Field(default=None, max_length=255)
     isbn: str | None = Field(default=None, max_length=32)
     asin: str | None = Field(default=None, max_length=32)
+    cover_url: str | None = Field(default=None, max_length=2048)
     risk_reason: str | None = Field(default=None, max_length=1000)
 
 
@@ -57,6 +60,20 @@ class ActionResultResponse(BaseModel):
 router = APIRouter(tags=["book-create"])
 user_router = APIRouter(prefix="/api/users/{user_id}", tags=["book-create"])
 action_router = APIRouter(prefix="/api/book-create", tags=["book-create"])
+_execution_tasks: set[asyncio.Task[None]] = set()
+
+
+async def _get_api_db_session() -> Any:
+    """Provide DB session dependency for this router."""
+    async with AsyncSessionLocal() as session:
+        try:
+            yield session
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            raise
+        finally:
+            await session.close()
 
 
 def _build_confirmation_html(request_id: int, action: str, token: str) -> str:
@@ -131,7 +148,7 @@ async def _get_request_or_404(
 async def create_book_create_request(
     user_id: Annotated[int, Path(gt=0, le=2147483647)],
     payload: BookCreateRequestBody,
-    session: Annotated[AsyncSession, Depends(get_db)],
+    session: Annotated[AsyncSession, Depends(_get_api_db_session)],
     current_user: User = Depends(get_current_user),
 ) -> BookCreateRequestResponse:
     """Create a pending request and emit ntfy approval links."""
@@ -152,6 +169,7 @@ async def create_book_create_request(
             "author": payload.author,
             "isbn": payload.isbn,
             "asin": payload.asin,
+            "cover_url": payload.cover_url,
         },
         risk_reason=payload.risk_reason,
         secret_key=secret,
@@ -182,6 +200,7 @@ async def create_book_create_request(
                     f"Title: {payload.title}\n"
                     f"Author: {payload.author or 'Unknown'}\n"
                     f"ISBN: {payload.isbn or 'N/A'}\n"
+                    f"Cover: {payload.cover_url or 'N/A'}\n"
                     f"Approve: {approve_url}\n"
                     f"Reject: {reject_url}"
                 ),
@@ -239,8 +258,6 @@ async def _process_action(
     request_obj = await _get_request_or_404(session, request_id)
     service = BookCreateRequestService(session)
 
-    executed_book_id: str | None = None
-
     if action == "approve":
         success = await service.approve_request(request_obj, token, secret)
         target_status = BookCreateRequestService.APPROVED
@@ -249,116 +266,7 @@ async def _process_action(
         target_status = BookCreateRequestService.REJECTED
 
     if success and action == "approve":
-        # Persist token consumption before external side effects.
-        await session.commit()
-
-    if success and action == "approve":
-        settings = get_settings()
-        today_start = datetime.utcnow().replace(
-            hour=0, minute=0, second=0, microsecond=0
-        )
-        executed_today = await service.count_executed_since(
-            user_id=cast(int, request_obj.user_id),
-            since=today_start,
-        )
-        if executed_today >= settings.book_create_max_per_day:
-            await service.mark_failed(
-                request_obj,
-                (
-                    "Daily create-book limit exceeded "
-                    f"({settings.book_create_max_per_day})"
-                ),
-            )
-            await session.commit()
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Daily create-book limit exceeded",
-            )
-
-        payload = cast(dict[str, Any] | None, request_obj.payload_json) or {}
-        title = cast(str | None, payload.get("title"))
-        author = cast(str | None, payload.get("author"))
-        isbn = cast(str | None, payload.get("isbn"))
-        asin = cast(str | None, payload.get("asin"))
-
-        if not title or not author:
-            await service.mark_failed(
-                request_obj,
-                "Missing required title/author in request payload",
-            )
-            await session.commit()
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Request payload is missing title or author",
-            )
-
-        user = await session.get(User, cast(int, request_obj.user_id))
-        if user is None:
-            await service.mark_failed(request_obj, "User not found for execution")
-            await session.commit()
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="User for request not found",
-            )
-
-        client = BookWyrmClient.from_user(
-            user=user, bookwyrm_domain=settings.bookwyrm_domain
-        )
-        try:
-            await client.session.initialize()
-            await service.mark_executing(request_obj)
-            await session.commit()
-
-            created_book_id = await client.create_book_from_metadata(
-                title=title,
-                author=author,
-                isbn=isbn,
-                asin=asin,
-            )
-
-            # Ensure progress endpoints can work later.
-            try:
-                await client.add_to_shelf(book_id=created_book_id, shelf_name="reading")
-            except Exception as shelf_exc:
-                logger.warning(
-                    "Book created but add_to_shelf failed for request %s: %s",
-                    request_obj.id,
-                    shelf_exc,
-                )
-
-            existing_mapping_result = await session.execute(
-                select(BookMapping).where(
-                    BookMapping.user_id == cast(int, request_obj.user_id),
-                    BookMapping.abs_library_item_id
-                    == cast(str, request_obj.abs_library_item_id),
-                )
-            )
-            existing_mapping = existing_mapping_result.scalar_one_or_none()
-            if existing_mapping is None:
-                session.add(
-                    BookMapping(
-                        user_id=cast(int, request_obj.user_id),
-                        abs_library_item_id=cast(str, request_obj.abs_library_item_id),
-                        bookwyrm_book_id=str(created_book_id),
-                        confidence_score=1.0,
-                        is_manual=True,
-                    )
-                )
-
-            await service.mark_executed(request_obj, str(created_book_id))
-            target_status = BookCreateRequestService.EXECUTED
-            executed_book_id = str(created_book_id)
-        except HTTPException:
-            raise
-        except Exception as exc:
-            await service.mark_failed(request_obj, str(exc))
-            await session.commit()
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Approval succeeded but create-book execution failed: {exc}",
-            ) from exc
-        finally:
-            await client.session.close()
+        _schedule_request_execution(request_id)
 
     await session.commit()
 
@@ -378,17 +286,180 @@ async def _process_action(
 
     return ActionResultResponse(
         success=True,
-        message=f"Request {action}d successfully",
+        message=(
+            "Request approved; execution queued"
+            if action == "approve"
+            else "Request rejected successfully"
+        ),
         request_id=request_id,
         new_status=target_status,
-        bookwyrm_book_id=executed_book_id,
+        bookwyrm_book_id=None,
     )
+
+
+def _schedule_request_execution(request_id: int) -> None:
+    """Schedule approved request execution in background."""
+    task = asyncio.create_task(_execute_approved_request(request_id))
+    _execution_tasks.add(task)
+    task.add_done_callback(_execution_tasks.discard)
+
+
+async def _execute_approved_request(
+    request_id: int,
+    session: AsyncSession | None = None,
+) -> None:
+    """Execute approved book-create request asynchronously."""
+    settings = get_settings()
+    if session is None:
+        async with AsyncSessionLocal() as managed_session:
+            await _execute_approved_request(
+                request_id=request_id, session=managed_session
+            )
+        return
+
+    service = BookCreateRequestService(session)
+    request_obj = await _get_request_or_404(session, request_id)
+    request_status = cast(str, request_obj.status)
+    if request_status not in {
+        BookCreateRequestService.APPROVED,
+        BookCreateRequestService.EXECUTING,
+    }:
+        logger.info(
+            "Skipping execution for request %s with status %s",
+            request_id,
+            request_status,
+        )
+        return
+
+    today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    executed_today = await service.count_executed_since(
+        user_id=cast(int, request_obj.user_id),
+        since=today_start,
+    )
+    if executed_today >= settings.book_create_max_per_day:
+        await service.mark_failed(
+            request_obj,
+            (
+                "Daily create-book limit exceeded "
+                f"({settings.book_create_max_per_day})"
+            ),
+        )
+        await session.commit()
+        return
+
+    payload = cast(dict[str, Any] | None, request_obj.payload_json) or {}
+    title = cast(str | None, payload.get("title"))
+    author = cast(str | None, payload.get("author"))
+    isbn = cast(str | None, payload.get("isbn"))
+    asin = cast(str | None, payload.get("asin"))
+    cover_url = cast(str | None, payload.get("cover_url"))
+    start_date = cast(str | None, payload.get("start_date"))
+    abs_library_item_id = cast(str | None, request_obj.abs_library_item_id)
+
+    if not title or not author:
+        await service.mark_failed(
+            request_obj,
+            "Missing required title/author in request payload",
+        )
+        await session.commit()
+        return
+
+    user = await session.get(User, cast(int, request_obj.user_id))
+    if user is None:
+        await service.mark_failed(request_obj, "User not found for execution")
+        await session.commit()
+        return
+
+    client = BookWyrmClient.from_user(
+        user=user, bookwyrm_domain=settings.bookwyrm_domain
+    )
+
+    cover_image_bytes: bytes | None = None
+    cover_image_filename: str | None = None
+    cover_image_content_type: str | None = None
+    if abs_library_item_id:
+        abs_client = AudiobookshelfClient.from_user(user=user, abs_url=settings.abs_url)
+        try:
+            cover_result = await abs_client.get_cover_image(abs_library_item_id)
+            if cover_result is not None:
+                (
+                    cover_image_bytes,
+                    cover_image_content_type,
+                    cover_image_filename,
+                ) = cover_result
+        except Exception as cover_exc:
+            logger.warning(
+                "Failed to fetch ABS cover for request %s: %s",
+                request_obj.id,
+                cover_exc,
+            )
+        finally:
+            await abs_client.disconnect()
+
+    try:
+        await client.session.initialize()
+        await service.mark_executing(request_obj)
+        await session.commit()
+
+        created_book_id = await client.create_book_from_metadata(
+            title=title,
+            author=author,
+            isbn=isbn,
+            asin=asin,
+            cover_url=cover_url,
+            cover_image_bytes=cover_image_bytes,
+            cover_image_filename=cover_image_filename,
+            cover_image_content_type=cover_image_content_type,
+        )
+
+        try:
+            await client.add_to_shelf(
+                book_id=created_book_id, shelf_name="reading", start_date=start_date
+            )
+        except Exception as shelf_exc:
+            logger.warning(
+                "Book created but add_to_shelf failed for request %s: %s",
+                request_obj.id,
+                shelf_exc,
+            )
+
+        existing_mapping_result = await session.execute(
+            select(BookMapping).where(
+                BookMapping.user_id == cast(int, request_obj.user_id),
+                BookMapping.abs_library_item_id
+                == cast(str, request_obj.abs_library_item_id),
+            )
+        )
+        existing_mapping = existing_mapping_result.scalar_one_or_none()
+        if existing_mapping is None:
+            session.add(
+                BookMapping(
+                    user_id=cast(int, request_obj.user_id),
+                    abs_library_item_id=cast(str, request_obj.abs_library_item_id),
+                    bookwyrm_book_id=str(created_book_id),
+                    confidence_score=1.0,
+                    is_manual=True,
+                )
+            )
+
+        await service.mark_executed(request_obj, str(created_book_id))
+        await session.commit()
+    except Exception as exc:
+        await service.mark_failed(request_obj, str(exc))
+        await session.commit()
+        logger.error(
+            "Background create-book execution failed for request %s: %s",
+            request_id,
+            exc,
+        )
+    finally:
+        await client.session.close()
 
 
 @action_router.post("/approve/{request_id}", response_model=ActionResultResponse)
 async def approve_request(
     request_id: Annotated[int, Path(gt=0, le=2147483647)],
-    session: Annotated[AsyncSession, Depends(get_db)],
+    session: Annotated[AsyncSession, Depends(_get_api_db_session)],
     token_query: Annotated[str | None, Query(alias="token")] = None,
     token_form: Annotated[str | None, Form(alias="token")] = None,
 ) -> ActionResultResponse:
@@ -405,7 +476,7 @@ async def approve_request(
 @action_router.post("/reject/{request_id}", response_model=ActionResultResponse)
 async def reject_request(
     request_id: Annotated[int, Path(gt=0, le=2147483647)],
-    session: Annotated[AsyncSession, Depends(get_db)],
+    session: Annotated[AsyncSession, Depends(_get_api_db_session)],
     token_query: Annotated[str | None, Query(alias="token")] = None,
     token_form: Annotated[str | None, Form(alias="token")] = None,
 ) -> ActionResultResponse:

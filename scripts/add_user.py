@@ -6,7 +6,7 @@ from getpass import getpass
 
 from src.database.encryption import encrypt_password
 from src.database.models import User
-from src.database.session import get_db, init_db
+from src.database.session import get_db_context, init_db
 
 
 async def add_user():
@@ -34,7 +34,7 @@ async def add_user():
     # Initialize database
     await init_db()
 
-    async with await get_db() as session:
+    async with get_db_context() as session:
         # Encrypt passwords
         encrypted_abs = encrypt_password(abs_password.encode()).decode()
         encrypted_bw = encrypt_password(bw_password.encode()).decode()

@@ -272,6 +272,94 @@ class TestBookWyrmClientISBN:
         await session.close()
 
 
+class TestBookWyrmClientCreateBook:
+    """Tests for create-book approval flow helpers."""
+
+    @pytest.mark.asyncio
+    async def test_should_extract_created_id_from_hx_redirect_header(self) -> None:
+        """Create-book should accept HX-Redirect header as redirect source."""
+        session = BookWyrmSession(
+            domain="bookwyrm.example.com",
+            username="testuser",
+            password="testpass",
+        )
+        await session.initialize()
+        client = BookWyrmClient(session)
+
+        with aioresponses() as mock_aiohttp:
+            mock_aiohttp.get(
+                "https://bookwyrm.example.com/create-book",
+                status=200,
+                body=(
+                    '<form><input name="csrfmiddlewaretoken" '
+                    'value="csrf-create"></form>'
+                ),
+            )
+            mock_aiohttp.post(
+                "https://bookwyrm.example.com/create-book",
+                status=302,
+                headers={"HX-Redirect": "/book/987"},
+            )
+
+            with patch.object(session, "refresh_if_needed", return_value=None):
+                with patch.object(session, "get_csrf_token", return_value=None):
+                    created_id = await client.create_book_from_metadata(
+                        title="Created Book",
+                        author="Created Author",
+                    )
+
+        assert created_id == 987
+        await session.close()
+
+    @pytest.mark.asyncio
+    async def test_should_fallback_to_isbn_lookup_when_no_book_id_in_response(
+        self,
+    ) -> None:
+        """Create-book should recover created id via ISBN lookup fallback."""
+        session = BookWyrmSession(
+            domain="bookwyrm.example.com",
+            username="testuser",
+            password="testpass",
+        )
+        await session.initialize()
+        client = BookWyrmClient(session)
+
+        with aioresponses() as mock_aiohttp:
+            mock_aiohttp.get(
+                "https://bookwyrm.example.com/create-book",
+                status=200,
+                body=(
+                    '<form><input name="csrfmiddlewaretoken" '
+                    'value="csrf-create"></form>'
+                ),
+            )
+            mock_aiohttp.post(
+                "https://bookwyrm.example.com/create-book",
+                status=200,
+                body="<html>saved</html>",
+            )
+            mock_aiohttp.get(
+                "https://bookwyrm.example.com/isbn/9781234567890.json",
+                status=200,
+                payload={
+                    "id": 654,
+                    "title": "Created Book",
+                    "authors": [{"name": "Created Author"}],
+                },
+            )
+
+            with patch.object(session, "refresh_if_needed", return_value=None):
+                with patch.object(session, "get_csrf_token", return_value=None):
+                    created_id = await client.create_book_from_metadata(
+                        title="Created Book",
+                        author="Created Author",
+                        isbn="9781234567890",
+                    )
+
+        assert created_id == 654
+        await session.close()
+
+
 class TestBookWyrmClientShelf:
     """Tests for shelf management functionality."""
 

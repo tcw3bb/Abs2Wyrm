@@ -117,7 +117,7 @@ async def readiness_check(request: Request) -> ReadinessResponse | Response:
         from src.database import session as db_session
 
         try:
-            async with db_session.get_db() as session:
+            async with db_session.get_db_context() as session:
                 await session.execute(text("SELECT 1"))
                 return ReadinessResponse(
                     status="healthy",
@@ -232,7 +232,7 @@ async def _check_database() -> dict[str, Any]:
         from src.database import session as db_session
 
         # Try to get a database session
-        async with db_session.get_db() as session:
+        async with db_session.get_db_context() as session:
             # Execute a simple query to check connection
             await session.execute(text("SELECT 1"))
             return {

@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.auth.dependencies import get_current_user
 from src.database.encryption import encrypt_password
 from src.database.models import BookCreateRequest, BookMapping, User
-from src.database.session import get_db
 from src.services.book_create_requests import BookCreateRequestService
 from src.sync.mapping_manager import MappingManager
 
@@ -130,6 +129,10 @@ async def test_unmatched_to_pending_to_approved_execution(
 
     token = captured_tokens["approve_token"]
 
+    from src.api.book_create import (
+        _execute_approved_request,
+        _get_api_db_session,
+    )
     from src.api.book_create import router as book_create_router
 
     app = FastAPI()
@@ -141,7 +144,7 @@ async def test_unmatched_to_pending_to_approved_execution(
     async def override_get_current_user() -> User:
         return user
 
-    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[_get_api_db_session] = override_get_db
     app.dependency_overrides[get_current_user] = override_get_current_user
 
     with TestClient(app) as client:
@@ -154,8 +157,10 @@ async def test_unmatched_to_pending_to_approved_execution(
 
     assert response.status_code == 200
     body = response.json()
-    assert body["new_status"] == "executed"
-    assert body["bookwyrm_book_id"] == "555"
+    assert body["new_status"] == "approved"
+    assert body["bookwyrm_book_id"] is None
+
+    await _execute_approved_request(cast(int, request_obj.id), session=db_session)
 
     mapping_row_result = await db_session.execute(
         select(BookMapping).where(

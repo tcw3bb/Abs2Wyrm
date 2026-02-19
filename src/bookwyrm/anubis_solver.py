@@ -150,6 +150,7 @@ class AnubisSession:
             True if successfully authenticated, False otherwise
         """
         logger.info(f"Checking for Anubis protection on {url}")
+        logger.debug(f"URL type: {type(url)}, URL repr: {repr(url)}")
 
         # Fetch page (will get Anubis challenge if protected)
         async with session.get(url) as response:

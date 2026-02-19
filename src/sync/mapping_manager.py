@@ -65,6 +65,7 @@ class MappingManager:
         self,
         user_id: int,
         abs_book: dict[str, Any],
+        start_date: str | None = None,
     ) -> None:
         """Create a pending book-create approval request and notify via ntfy."""
         settings = get_settings()
@@ -91,6 +92,8 @@ class MappingManager:
                 "author": abs_book.get("author"),
                 "isbn": abs_book.get("isbn"),
                 "asin": abs_book.get("asin"),
+                "cover_url": abs_book.get("cover_url"),
+                "start_date": start_date,
             },
             risk_reason="No BookWyrm match found",
             secret_key=settings.book_create_approval_secret,
@@ -122,6 +125,7 @@ class MappingManager:
                     f"Title: {abs_book.get('title', 'Unknown')}\n"
                     f"Author: {abs_book.get('author', 'Unknown')}\n"
                     f"ISBN: {abs_book.get('isbn', 'N/A')}\n"
+                    f"Cover: {abs_book.get('cover_url', 'N/A')}\n"
                     f"Approve: {links.approve_url}\n"
                     f"Reject: {links.reject_url}"
                 ),
@@ -195,7 +199,7 @@ class MappingManager:
             )
             try:
                 await self._queue_book_create_request(
-                    user_id=user_id, abs_book=abs_book
+                    user_id=user_id, abs_book=abs_book, start_date=start_date
                 )
             except Exception as e:
                 logger.warning(f"Failed to queue book create request: {e}")

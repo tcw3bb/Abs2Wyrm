@@ -422,6 +422,61 @@ class AudiobookshelfClient:
                 f"HTTP error getting library metadata: {e}"
             ) from e
 
+    async def get_cover_image(
+        self, library_item_id: str
+    ) -> tuple[bytes, str, str] | None:
+        """
+        Download cover image bytes for a library item.
+
+        Args:
+            library_item_id: ID of the library item.
+
+        Returns:
+            Tuple of (image_bytes, content_type, filename) or None if no cover.
+
+        Raises:
+            AudiobookshelfError: If request fails for non-404 errors.
+        """
+        if not self._token:
+            self._token = await self._login()
+
+        session = await self._get_http_session()
+        headers = {"Authorization": f"Bearer {self._token}"}
+        cover_url = f"{self.base_url}/api/items/{library_item_id}/cover"
+
+        try:
+            async with session.get(cover_url, headers=headers) as response:
+                if response.status == 404:
+                    return None
+                if response.status == 401:
+                    self._token = None
+                    raise AuthenticationError("Token expired or invalid")
+                if response.status != 200:
+                    raise AudiobookshelfError(
+                        f"Failed to get cover image: {response.status}"
+                    )
+
+                image_bytes = await response.read()
+                if not image_bytes:
+                    return None
+
+                raw_content_type = response.headers.get("Content-Type", "")
+                content_type = raw_content_type.split(";", 1)[0].strip().lower()
+                extension_map = {
+                    "image/jpeg": "jpg",
+                    "image/jpg": "jpg",
+                    "image/png": "png",
+                    "image/webp": "webp",
+                    "image/gif": "gif",
+                }
+                extension = extension_map.get(content_type, "jpg")
+                filename = f"{library_item_id}.{extension}"
+                normalized_type = content_type or "image/jpeg"
+
+                return image_bytes, normalized_type, filename
+        except aiohttp.ClientError as e:
+            raise AudiobookshelfError(f"HTTP error getting cover image: {e}") from e
+
     def _parse_library_metadata(self, data: dict[str, Any]) -> LibraryMetadata:
         """
         Parse raw API response into LibraryMetadata model.
@@ -452,13 +507,36 @@ class AudiobookshelfClient:
             else:
                 author = "Unknown"
 
+        item_id = data.get("id", "")
+        cover_path = (
+            metadata.get("coverPath")
+            or metadata.get("cover")
+            or media.get("coverPath")
+            or data.get("coverPath")
+        )
+        cover_url = self._build_abs_cover_url(item_id, cover_path)
+
         return LibraryMetadata(
             id=data.get("id", ""),
             title=metadata.get("title", "Unknown"),
             author=author,
             isbn=metadata.get("isbn"),
             asin=metadata.get("asin"),
+            cover_url=cover_url,
         )
+
+    def _build_abs_cover_url(self, item_id: str, cover_path: str | None) -> str | None:
+        """Build an absolute Audiobookshelf cover URL when possible."""
+        if cover_path and isinstance(cover_path, str):
+            if cover_path.startswith(("http://", "https://")):
+                return cover_path
+            normalized = cover_path if cover_path.startswith("/") else f"/{cover_path}"
+            return f"{self.base_url}{normalized}"
+
+        if item_id:
+            return f"{self.base_url}/api/items/{item_id}/cover"
+
+        return None
 
     async def get_library_items(self, library_id: str | None = None) -> list[dict]:
         """

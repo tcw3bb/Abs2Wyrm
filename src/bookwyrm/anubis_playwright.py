@@ -9,6 +9,7 @@ This module provides a fallback mechanism using Playwright to:
 
 import asyncio
 import logging
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +19,7 @@ _playwright_lock = asyncio.Lock()
 
 async def bypass_anubis_with_playwright(
     url: str, username: str, password: str
-) -> dict[str, str] | None:
+) -> list[dict[str, Any]] | None:
     """
     Use Playwright to bypass Anubis and get authenticated cookies.
 
@@ -28,7 +29,7 @@ async def bypass_anubis_with_playwright(
         password: BookWyrm password
 
     Returns:
-        Dict of cookie name -> value if successful, None otherwise
+        List of cookie dicts with name, value, domain, path, etc. if successful, None otherwise
     """
     try:
         from playwright.async_api import async_playwright
@@ -92,20 +93,21 @@ async def bypass_anubis_with_playwright(
                 if 'name="localname"' in html or 'name="csrfmiddlewaretoken"' in html:
                     logger.info("✓ Got login page - Anubis bypassed!")
 
-                    # Extract all cookies
+                    # Extract all cookies (return full cookie objects with domain/path)
                     cookies = await context.cookies()
-                    cookie_dict = {}
+                    logger.info(f"Got {len(cookies)} cookies from Playwright:")
 
+                    # Convert Playwright Cookie TypedDict to regular dict for type safety
+                    cookie_list: list[dict[str, Any]] = []
                     for cookie in cookies:
                         name = cookie.get("name", "")
-                        value = cookie.get("value", "")
-                        if name:
-                            cookie_dict[name] = value
-                            if "anubis" in name.lower():
-                                logger.debug(f"Got Anubis cookie: {name}")
+                        domain = cookie.get("domain", "")
+                        path = cookie.get("path", "/")
+                        logger.info(f"  Cookie: {name} (domain={domain}, path={path})")
+                        cookie_list.append(dict(cookie))  # Convert TypedDict to dict
 
                     await browser.close()
-                    return cookie_dict
+                    return cookie_list
                 logger.error("Did not get login page after Anubis")
                 await browser.close()
                 return None

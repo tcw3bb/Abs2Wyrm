@@ -37,7 +37,7 @@ from src.auth.utils import (
     revoke_api_key,
     rotate_api_key,
 )
-from src.database.session import get_db
+from src.database.session import get_db_context
 
 logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -47,7 +47,7 @@ async def cmd_create(args: argparse.Namespace) -> None:
     """Create a new API key."""
     scopes = [s.strip() for s in args.scopes.split(",")] if args.scopes else []
 
-    async with get_db() as session:
+    async with get_db_context() as session:
         raw_key = await create_api_key(
             session=session,
             user_id=args.user_id,
@@ -70,7 +70,7 @@ async def cmd_create(args: argparse.Namespace) -> None:
 
 async def cmd_list(args: argparse.Namespace) -> None:
     """List all API keys for a user."""
-    async with get_db() as session:
+    async with get_db_context() as session:
         keys = await list_user_api_keys(session, args.user_id)
 
         if not keys:
@@ -109,7 +109,7 @@ async def cmd_list(args: argparse.Namespace) -> None:
 
 async def cmd_revoke(args: argparse.Namespace) -> None:
     """Revoke an API key."""
-    async with get_db() as session:
+    async with get_db_context() as session:
         success = await revoke_api_key(session, args.api_key_id)
 
         if success:
@@ -121,14 +121,14 @@ async def cmd_revoke(args: argparse.Namespace) -> None:
 
 async def cmd_cleanup(args: argparse.Namespace) -> None:
     """Cleanup expired API keys."""
-    async with get_db() as session:
+    async with get_db_context() as session:
         count = await cleanup_expired_keys(session)
         print(f"Deactivated {count} expired API keys.")
 
 
 async def cmd_rotate(args: argparse.Namespace) -> None:
     """Rotate an API key."""
-    async with get_db() as session:
+    async with get_db_context() as session:
         try:
             new_key = await rotate_api_key(
                 session=session, api_key_id=args.api_key_id, days_valid=args.days

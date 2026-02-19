@@ -11,11 +11,10 @@ Check available models with: `opencode models`
    - Fast, reliable, good for code generation
    - Free tier available
 
-2. **Chutes MiniMax M2.1 TEE** - `chutes/MiniMaxAI/MiniMax-M2.1-TEE`
+2. **Chutes MiniMax M2.1 TEE** - `chutes/MiniMaxAI/MiniMax-M2.5-TEE`
    - Production-grade alternative
 
-3. **NanoGPT MiniMax M2.1** - `nano-gpt/minimax/minimax-m2.1`
-   - Alternative provider, same model family
+
 
 ## How Primary Agents Spawn MiniMax Subagents
 

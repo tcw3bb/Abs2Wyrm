@@ -120,6 +120,10 @@ AUTO_ADD_BOOKS=true
 PAUSE_DETECTION_MINUTES=2
 MIN_PROGRESS_CHANGE=5
 
+# Timezone used when converting ABS startedAt/finishedAt to BookWyrm dates
+# Use an IANA timezone name (example: America/New_York)
+SYNC_TIMEZONE=America/New_York
+
 # Monitoring
 ENABLE_NTFY=false
 NTFY_URL=https://ntfy.sh/your-topic

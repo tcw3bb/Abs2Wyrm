@@ -19,9 +19,9 @@ async def create_mapping(abs_id: str, bookwyrm_id: int):
     from sqlalchemy import select
 
     from src.database.models import BookMapping
-    from src.database.session import get_db
+    from src.database.session import get_db_context
 
-    async with get_db() as session:
+    async with get_db_context() as session:
         # Check if mapping already exists
         stmt = select(BookMapping).where(
             BookMapping.user_id == 1, BookMapping.abs_library_item_id == abs_id

@@ -125,6 +125,10 @@ class LibraryMetadata(BaseModel):
         default=None,
         description="Amazon ASIN",
     )
+    cover_url: str | None = Field(
+        default=None,
+        description="Cover image URL or path",
+    )
 
     @field_validator("title", "author")
     @classmethod
@@ -154,5 +158,6 @@ class LibraryMetadata(BaseModel):
             f"title={self.title!r}, "
             f"author={self.author!r}, "
             f"isbn={self.isbn!r}, "
-            f"asin={self.asin!r})"
+            f"asin={self.asin!r}, "
+            f"cover_url={self.cover_url!r})"
         )

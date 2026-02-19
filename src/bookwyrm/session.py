@@ -66,12 +66,25 @@ class BookWyrmSession:
         """
         # Handle backwards compatibility: base_url parameter
         if base_url and not domain:
-            # Strip https:// and trailing slash
+            # Strip protocol and trailing slash to get clean domain
             domain = base_url.replace("https://", "").replace("http://", "").rstrip("/")
             self.base_url = base_url.rstrip("/")
-        elif domain:
             self.domain = domain
-            self.base_url = f"https://{domain}"
+        elif domain:
+            # Strip protocol if present (support both "example.com" and "http://example.com")
+            clean_domain = (
+                domain.replace("https://", "").replace("http://", "").rstrip("/")
+            )
+            self.domain = clean_domain
+
+            # Preserve protocol if provided, default to https
+            if domain.startswith("http://"):
+                self.base_url = f"http://{clean_domain}"
+            elif domain.startswith("https://"):
+                self.base_url = f"https://{clean_domain}"
+            else:
+                # No protocol specified, default to https
+                self.base_url = f"https://{clean_domain}"
         else:
             raise ValueError("Either domain or base_url must be provided")
 
@@ -107,7 +120,11 @@ class BookWyrmSession:
                 "Accept-Language": "en-US,en;q=0.5",
                 "DNT": "1",
             }
-            self._session = aiohttp.ClientSession(headers=headers)
+            # Use unsafe=True to allow cookies from IP addresses (needed for local testing)
+            cookie_jar = aiohttp.CookieJar(unsafe=True)
+            self._session = aiohttp.ClientSession(
+                headers=headers, cookie_jar=cookie_jar
+            )
 
             # Try to restore session from encrypted data (in-memory mode)
             if self._encrypted_session:
@@ -148,6 +165,7 @@ class BookWyrmSession:
             from src.bookwyrm.anubis_solver import AnubisSession
 
             login_url = f"{self.base_url}/login"
+            logger.debug(f"Login URL: {login_url} (base_url={self.base_url})")
             anubis_solved = await AnubisSession.solve_and_authenticate(
                 self._session, login_url
             )
@@ -172,14 +190,38 @@ class BookWyrmSession:
 
                     from yarl import URL
 
-                    cookie_obj = SimpleCookie()
-                    for name, value in cookies.items():
-                        cookie_obj[name] = value
+                    # Playwright returns list of cookie dicts with name, value, domain, path, etc.
+                    # aiohttp's cookie jar needs cookies set with SimpleCookie and response_url
+                    # The response_url determines which domains/paths the cookies apply to
 
+                    login_url_obj = URL(login_url)
+                    simple_cookie = SimpleCookie()
+
+                    for cookie in cookies:
+                        name = cookie.get("name", "")
+                        value = cookie.get("value", "")
+                        domain = cookie.get("domain", "")
+                        path = cookie.get("path", "/")
+
+                        # Set the cookie in SimpleCookie format
+                        simple_cookie[name] = value
+                        # Set domain and path attributes on the Morsel
+                        simple_cookie[name]["domain"] = domain
+                        simple_cookie[name]["path"] = path
+
+                        if "anubis" in name.lower() or name == "csrftoken":
+                            logger.debug(
+                                f"Transferring cookie: {name} (domain={domain}, path={path})"
+                            )
+
+                    # Update the cookie jar with all cookies from the login URL
                     self._session.cookie_jar.update_cookies(  # type: ignore[union-attr]
-                        cookie_obj, response_url=URL(login_url)
+                        simple_cookie, response_url=login_url_obj
                     )
-                    logger.info("✓ Anubis bypassed via Playwright")
+
+                    logger.info(
+                        f"✓ Anubis bypassed via Playwright ({len(cookies)} cookies transferred)"
+                    )
                 else:
                     raise AuthenticationError(
                         "Failed to bypass Anubis (both HTTP and Playwright failed)"
@@ -201,16 +243,21 @@ class BookWyrmSession:
                     )
 
                 # Extract CSRF token from cookies (preferred method)
+                # This is especially important after Playwright bypass, which provides the cookie
                 self._csrf_token = self._extract_csrf_from_cookies()
 
                 # Fallback: Extract from HTML if not in cookies
+                # NOTE: If we used Playwright, we should already have cookie CSRF token
+                # Don't override it with HTML token as Django requires them to match!
                 if not self._csrf_token:
                     self._csrf_token = self._extract_csrf_from_html(html)
 
                 if not self._csrf_token:
                     raise CSRFError("Failed to extract CSRF token from login page")
 
-                logger.debug("Successfully extracted CSRF token")
+                logger.debug(
+                    f"Successfully extracted CSRF token (from {'cookies' if self._extract_csrf_from_cookies() else 'HTML'})"
+                )
 
             # Step 2: POST credentials with CSRF token
             # Note: BookWyrm uses "localname" not "username" for the login field
@@ -226,16 +273,15 @@ class BookWyrmSession:
                 "csrfmiddlewaretoken": self._csrf_token,
             }
 
-            # Add headers that Django/BookWyrm expects
+            # Django expects form-encoded POST
+            # Note: Some headers like Referer may cause 403 with Anubis cookies
             login_headers = {
-                "Referer": f"{self.base_url}/login",
-                "Origin": self.base_url,
                 "Content-Type": "application/x-www-form-urlencoded",
             }
 
             logger.debug(f"Posting login credentials for user: {self.username}")
             async with self._session.post(  # type: ignore[union-attr]
-                f"{self.base_url}/login",
+                f"{self.base_url}/login/",  # Django requires trailing slash
                 data=login_data,
                 headers=login_headers,
                 allow_redirects=False,

@@ -5,7 +5,21 @@ Provides functions to convert between different timestamp formats
 used by Audiobookshelf and BookWyrm.
 """
 
-from datetime import datetime
+import os
+from datetime import UTC, datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+
+def _get_sync_timezone() -> timezone | ZoneInfo:
+    tz_name = os.getenv("SYNC_TIMEZONE") or os.getenv("TZ")
+
+    if not tz_name:
+        return UTC
+
+    try:
+        return ZoneInfo(tz_name)
+    except ZoneInfoNotFoundError:
+        return UTC
 
 
 def timestamp_ms_to_date(timestamp_ms: int | None) -> str | None:
@@ -36,10 +50,10 @@ def timestamp_ms_to_date(timestamp_ms: int | None) -> str | None:
         return None
 
     try:
-        # Convert milliseconds to seconds for datetime
         timestamp_seconds = timestamp_ms / 1000.0
-        dt = datetime.fromtimestamp(timestamp_seconds)
-        return dt.strftime("%Y-%m-%d")
+        utc_dt = datetime.fromtimestamp(timestamp_seconds, tz=UTC)
+        local_dt = utc_dt.astimezone(_get_sync_timezone())
+        return local_dt.strftime("%Y-%m-%d")
     except (ValueError, OSError):
         # Invalid timestamp (e.g., year out of range)
         return None
