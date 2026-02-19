@@ -326,6 +326,14 @@ def _validate_urls(settings: Any) -> list[str]:
         if not webhook_url.startswith(("http://", "https://")):
             errors.append("WARNING: WEBHOOK_URL should start with http:// or https://")
 
+    # Validate public base URL
+    if hasattr(settings, "public_base_url") and settings.public_base_url:
+        public_base_url = settings.public_base_url
+        if not public_base_url.startswith(("http://", "https://")):
+            errors.append(
+                "WARNING: PUBLIC_BASE_URL should start with http:// or https://"
+            )
+
     return errors
 
 

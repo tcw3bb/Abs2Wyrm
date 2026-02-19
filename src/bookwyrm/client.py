@@ -6,7 +6,9 @@ using BookWyrm's form-based API with session authentication.
 """
 
 import logging
+import re
 from typing import TYPE_CHECKING
+from urllib.parse import urljoin, urlparse
 
 import aiohttp
 
@@ -451,6 +453,187 @@ class BookWyrmClient:
                 logger.info(f"Successfully marked book {book_id} as finished")
 
         await retry_async(_finish, max_attempts=3)
+
+    async def create_book_from_metadata(
+        self,
+        title: str,
+        author: str,
+        isbn: str | None = None,
+        asin: str | None = None,
+    ) -> int:
+        """
+        Create a book via BookWyrm's /create-book form flow.
+
+        Args:
+            title: Book title.
+            author: Primary author name.
+            isbn: Optional ISBN (10 or 13).
+            asin: Optional ASIN.
+
+        Returns:
+            Created BookWyrm book ID.
+
+        Raises:
+            ValueError: If required metadata missing or ID cannot be extracted.
+            SessionExpiredError: If session expires during request.
+            RateLimitError: If rate limit exceeded.
+        """
+        clean_title = title.strip()
+        clean_author = author.strip()
+        if not clean_title:
+            raise ValueError("Title is required for create-book")
+        if not clean_author:
+            raise ValueError("Author is required for create-book")
+
+        async def _create() -> int:
+            await self.rate_limiter.acquire()
+            await self.session.refresh_if_needed()
+
+            create_url = f"{self.session.base_url}/create-book"
+            headers = {
+                "Content-Type": "application/x-www-form-urlencoded",
+                "Referer": create_url,
+            }
+
+            # Load create page to ensure fresh CSRF and form context.
+            async with self.session._session.get(create_url) as get_response:  # type: ignore[union-attr]
+                await self._handle_response_errors(get_response)
+                create_html = await get_response.text()
+
+            csrf_token = self.session.get_csrf_token() or self._extract_csrf_from_html(
+                create_html
+            )
+            if csrf_token is None:
+                raise SessionExpiredError("No CSRF token available for create-book")
+
+            post_data: dict[str, str] = {
+                "csrfmiddlewaretoken": csrf_token,
+                "title": clean_title,
+                "author": clean_author,
+                "authors": clean_author,
+            }
+
+            normalized_isbn = re.sub(r"[^0-9Xx]", "", isbn or "")
+            if len(normalized_isbn) == 13:
+                post_data["isbn_13"] = normalized_isbn
+            elif len(normalized_isbn) == 10:
+                post_data["isbn_10"] = normalized_isbn
+            elif normalized_isbn:
+                post_data["isbn"] = normalized_isbn
+
+            if asin and asin.strip():
+                post_data["asin"] = asin.strip()
+
+            async with self.session._session.post(  # type: ignore[union-attr]
+                create_url,
+                data=post_data,
+                headers=headers,
+                allow_redirects=False,
+            ) as post_response:
+                if post_response.status in (301, 302, 303, 307, 308):
+                    location = post_response.headers.get("Location")
+                    if location:
+                        book_id = self._extract_book_id_from_location(location)
+                        if book_id is not None:
+                            return book_id
+
+                        if "/create-book/confirm" in location:
+                            confirm_url = self._absolute_url(location)
+                            return await self._confirm_create_book(confirm_url)
+
+                await self._handle_response_errors(post_response)
+                post_html = await post_response.text()
+                created_id = self._extract_book_id_from_html(post_html)
+                if created_id is not None:
+                    return created_id
+
+            raise ValueError("Create-book completed but created book ID not found")
+
+        return await retry_async(_create, max_attempts=2)  # type: ignore[no-any-return]
+
+    async def _confirm_create_book(self, confirm_url: str) -> int:
+        """Handle optional /create-book/confirm flow and return created book ID."""
+        headers = {
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Referer": confirm_url,
+        }
+
+        async with self.session._session.get(confirm_url) as response:  # type: ignore[union-attr]
+            await self._handle_response_errors(response)
+            confirm_html = await response.text()
+
+        csrf_token = self.session.get_csrf_token() or self._extract_csrf_from_html(
+            confirm_html
+        )
+        if csrf_token is None:
+            raise SessionExpiredError("No CSRF token available for create-book confirm")
+
+        confirm_data = {
+            "csrfmiddlewaretoken": csrf_token,
+            "confirm": "true",
+            "confirmation": "1",
+        }
+
+        async with self.session._session.post(  # type: ignore[union-attr]
+            confirm_url,
+            data=confirm_data,
+            headers=headers,
+            allow_redirects=False,
+        ) as response:
+            if response.status in (301, 302, 303, 307, 308):
+                location = response.headers.get("Location")
+                book_id = self._extract_book_id_from_location(location)
+                if book_id is not None:
+                    return book_id
+
+            await self._handle_response_errors(response)
+            html = await response.text()
+            book_id = self._extract_book_id_from_html(html)
+            if book_id is not None:
+                return book_id
+
+        raise ValueError("Create-book confirm completed but created book ID not found")
+
+    def _extract_csrf_from_html(self, html: str) -> str | None:
+        """Extract CSRF token from generic Django form HTML."""
+        match = re.search(
+            r'name=["\']csrfmiddlewaretoken["\']\s+value=["\']([^"\']+)["\']',
+            html,
+            flags=re.IGNORECASE,
+        )
+        if match:
+            return match.group(1)
+        return None
+
+    def _extract_book_id_from_location(self, location: str | None) -> int | None:
+        """Extract `/book/<id>` from redirect location."""
+        if not location:
+            return None
+        match = re.search(r"/book/(\d+)", location)
+        if match:
+            return int(match.group(1))
+        return None
+
+    def _extract_book_id_from_html(self, html: str) -> int | None:
+        """Extract a created book ID from HTML response body."""
+        match = re.search(r"/book/(\d+)", html)
+        if match:
+            return int(match.group(1))
+        return None
+
+    def _absolute_url(self, location: str) -> str:
+        """Convert a redirect location to an absolute URL."""
+        absolute = urljoin(f"{self.session.base_url}/", location)
+        parsed_target = urlparse(absolute)
+        parsed_base = urlparse(self.session.base_url)
+
+        if parsed_target.scheme not in {"http", "https"}:
+            raise ValueError("Invalid redirect scheme in create-book flow")
+
+        if parsed_target.hostname != parsed_base.hostname:
+            raise ValueError("Unsafe redirect host in create-book flow")
+
+        return absolute
 
     async def _get_readthrough_id(self, book_id: int) -> int | None:
         """

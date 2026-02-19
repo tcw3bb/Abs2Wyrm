@@ -15,6 +15,7 @@ from fastapi import FastAPI
 
 from .monitoring.health import HealthChecker
 from .monitoring.metrics import start_metrics_server
+from .utils.alerting import cleanup_alerter, init_alerter
 from .utils.config_validator import validate_and_log_errors
 from .utils.logger import setup_logging
 
@@ -66,6 +67,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         logger.error(f"Configuration validation failed: {e}")
         if not os.getenv("DEV_MODE", "false").lower() == "true":
             raise
+
+    # Initialize ntfy alerter
+    try:
+        init_alerter(settings)
+        logger.info("Alerter initialized")
+    except Exception as e:
+        logger.warning(f"Failed to initialize alerter: {e}")
 
     # Initialize database
     try:
@@ -146,5 +154,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             logger.info("Background worker stopped")
         except Exception as e:
             logger.error(f"Error stopping background worker: {e}")
+
+    try:
+        await cleanup_alerter()
+        logger.info("Alerter shutdown complete")
+    except Exception as e:
+        logger.warning(f"Error during alerter cleanup: {e}")
 
     logger.info("Application shutdown complete")

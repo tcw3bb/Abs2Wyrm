@@ -12,6 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .validators import (
     validate_abs_url,
+    validate_book_create_approval_mode,
     validate_bookwyrm_domain,
     validate_cors_origins,
     validate_database_url,
@@ -20,6 +21,7 @@ from .validators import (
     validate_ntfy_priority,
     validate_ntfy_server_url,
     validate_ntfy_url,
+    validate_public_base_url,
     validate_webhook_url,
 )
 
@@ -206,6 +208,40 @@ class Settings(BaseSettings):
         ge=1,
         le=1440,
         description="Alert if service disconnected for more than N minutes",
+    )
+
+    enable_book_create: bool = Field(
+        default=False,
+        description="Enable BookWyrm create-book approval workflow",
+    )
+
+    book_create_approval_mode: str = Field(
+        default="none",
+        description="Book create approval mode: none or ntfy",
+    )
+
+    book_create_approval_ttl_minutes: int = Field(
+        default=15,
+        ge=1,
+        le=1440,
+        description="Approval token TTL in minutes",
+    )
+
+    book_create_max_per_day: int = Field(
+        default=3,
+        ge=1,
+        le=1000,
+        description="Maximum approved create-book requests per user per day",
+    )
+
+    public_base_url: str | None = Field(
+        default=None,
+        description="Publicly reachable service base URL for approval links",
+    )
+
+    book_create_approval_secret: str | None = Field(
+        default=None,
+        description="HMAC signing secret for book create approval tokens",
     )
 
     enable_webhooks: bool = Field(
@@ -503,6 +539,18 @@ class Settings(BaseSettings):
         """Validate ntfy server URL format."""
         return validate_ntfy_server_url(v)
 
+    @field_validator("public_base_url")
+    @classmethod
+    def validate_public_base_url_field(cls, v: str | None) -> str | None:
+        """Validate public base URL format."""
+        return validate_public_base_url(v)
+
+    @field_validator("book_create_approval_mode")
+    @classmethod
+    def validate_book_create_approval_mode_field(cls, v: str) -> str:
+        """Validate book create approval mode."""
+        return validate_book_create_approval_mode(v)
+
     @model_validator(mode="after")
     def validate_ntfy_topic_when_enabled(self) -> "Settings":
         """Validate ntfy topic is non-empty when ntfy is enabled."""
@@ -511,6 +559,17 @@ class Settings(BaseSettings):
                 "NTFY_TOPIC is required when NTFY_ENABLED=True. "
                 "Set a topic name for your ntfy alerts."
             )
+
+        if self.enable_book_create and self.book_create_approval_mode == "ntfy":
+            if not self.public_base_url:
+                raise ValueError(
+                    "PUBLIC_BASE_URL is required when book create approval mode is ntfy"
+                )
+            if not self.book_create_approval_secret:
+                raise ValueError(
+                    "BOOK_CREATE_APPROVAL_SECRET is required when book create approval is enabled"
+                )
+
         return self
 
     @property

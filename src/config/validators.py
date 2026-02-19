@@ -182,3 +182,22 @@ def validate_ntfy_server_url(v: str) -> str:
     if not v.startswith(("http://", "https://")):
         raise ValueError("NTFY_SERVER_URL must start with http:// or https://")
     return v
+
+
+def validate_public_base_url(v: str | None) -> str | None:
+    """Validate public base URL if provided."""
+    if v is None or v == "":
+        return None
+    normalized = v.rstrip("/")
+    if not normalized.startswith(("http://", "https://")):
+        raise ValueError("PUBLIC_BASE_URL must start with http:// or https://")
+    return normalized
+
+
+def validate_book_create_approval_mode(v: str) -> str:
+    """Validate book create approval mode."""
+    allowed = {"none", "ntfy"}
+    normalized = v.strip().lower()
+    if normalized not in allowed:
+        raise ValueError(f"BOOK_CREATE_APPROVAL_MODE must be one of {sorted(allowed)}")
+    return normalized

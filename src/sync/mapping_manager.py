@@ -13,12 +13,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.bookwyrm.client import BookWyrmClient
+from src.config import get_settings
 from src.constants import (
     CONFIDENCE_AUTO_ADD_THRESHOLD,
     CONFIDENCE_MANUAL_REVIEW_THRESHOLD,
 )
 from src.database.models import BookMapping, User
 from src.matching import BookMatcher
+from src.services.book_create_requests import BookCreateRequestService
+from src.utils.alerting import AlertLevel, get_alerter
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +60,77 @@ class MappingManager:
 
         # Database lock for concurrent operations
         self._db_lock = asyncio.Lock()
+
+    async def _queue_book_create_request(
+        self,
+        user_id: int,
+        abs_book: dict[str, Any],
+    ) -> None:
+        """Create a pending book-create approval request and notify via ntfy."""
+        settings = get_settings()
+        if not settings.enable_book_create:
+            return
+        if settings.book_create_approval_mode != "ntfy":
+            return
+        if not settings.public_base_url or not settings.book_create_approval_secret:
+            logger.warning(
+                "Book create approval is enabled but PUBLIC_BASE_URL or BOOK_CREATE_APPROVAL_SECRET is missing"
+            )
+            return
+
+        abs_book_id = abs_book.get("id")
+        if abs_book_id is None:
+            return
+
+        service = BookCreateRequestService(self.db_session)
+        request_result = await service.create_pending_request(
+            user_id=user_id,
+            abs_library_item_id=str(abs_book_id),
+            payload_json={
+                "title": abs_book.get("title"),
+                "author": abs_book.get("author"),
+                "isbn": abs_book.get("isbn"),
+                "asin": abs_book.get("asin"),
+            },
+            risk_reason="No BookWyrm match found",
+            secret_key=settings.book_create_approval_secret,
+            ttl_minutes=settings.book_create_approval_ttl_minutes,
+        )
+
+        if request_result.approve_token == "":
+            logger.info(
+                "Book create request already exists for abs item %s (user %s)",
+                abs_book_id,
+                user_id,
+            )
+            return
+
+        links = service.build_action_links(
+            request_id=int(cast(Any, request_result.request.id)),
+            approve_token=request_result.approve_token,
+            reject_token=request_result.reject_token,
+            public_base_url=settings.public_base_url,
+        )
+
+        try:
+            alerter = get_alerter()
+            await alerter.send_alert(
+                title="Book Create Approval Needed",
+                message=(
+                    f"Request #{request_result.request.id}\n"
+                    f"User: {user_id}\n"
+                    f"Title: {abs_book.get('title', 'Unknown')}\n"
+                    f"Author: {abs_book.get('author', 'Unknown')}\n"
+                    f"ISBN: {abs_book.get('isbn', 'N/A')}\n"
+                    f"Approve: {links.approve_url}\n"
+                    f"Reject: {links.reject_url}"
+                ),
+                level=AlertLevel.WARNING,
+                tags=["bookwyrm", "approval"],
+                alert_key=f"book_create_request_{request_result.request.id}",
+            )
+        except Exception as e:
+            logger.warning("Failed to send ntfy approval alert: %s", e)
 
     async def get_or_create_mapping(
         self, user_id: int, abs_book: dict[str, Any], start_date: str | None = None
@@ -103,6 +177,8 @@ class MappingManager:
         match_result = await self.book_matcher.match_book(abs_book)
 
         if not match_result.success:
+            settings = get_settings()
+            create_book_url = f"https://{settings.bookwyrm_domain}/create-book"
             title = abs_book.get("title", "Unknown")
             author = abs_book.get("author", "Unknown")
             isbn = abs_book.get("isbn", "N/A")
@@ -114,9 +190,15 @@ class MappingManager:
             )
             logger.warning(
                 "💡 Tip: This book may not exist in BookWyrm's database. "
-                "Try manually adding it at https://bookwyrm.social/create-book "
+                f"Try manually adding it at {create_book_url} "
                 "or use the /mappings UI to create a manual mapping."
             )
+            try:
+                await self._queue_book_create_request(
+                    user_id=user_id, abs_book=abs_book
+                )
+            except Exception as e:
+                logger.warning(f"Failed to queue book create request: {e}")
             return None
 
         # 4. Check confidence and decide action

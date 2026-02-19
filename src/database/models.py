@@ -10,6 +10,7 @@ from datetime import datetime
 from sqlalchemy import (
     JSON,
     Boolean,
+    CheckConstraint,
     Column,
     DateTime,
     Float,
@@ -76,6 +77,9 @@ class User(Base):
     )
     failed_syncs = relationship(
         "FailedSync", back_populates="user", cascade="all, delete-orphan"
+    )
+    book_create_requests = relationship(
+        "BookCreateRequest", back_populates="user", cascade="all, delete-orphan"
     )
 
     def __repr__(self) -> str:
@@ -277,4 +281,56 @@ class AuditLog(Base):
             f"<AuditLog(id={self.id}, action='{self.action}', "
             f"resource_type='{self.resource_type}', status='{self.status}', "
             f"timestamp={self.timestamp})>"
+        )
+
+
+class BookCreateRequest(Base):
+    """
+    Book create request model for approval workflow.
+
+    Tracks requests to create books in BookWyrm with approval tokens
+    and execution status.
+    """
+
+    __tablename__ = "book_create_requests"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'approved', 'rejected', 'expired', 'executing', 'executed', 'failed')",
+            name="ck_book_create_requests_status",
+        ),
+        UniqueConstraint("idempotency_key", name="uq_book_create_requests_idempotency"),
+        Index("ix_book_create_requests_user_id_status", "user_id", "status"),
+        Index("ix_book_create_requests_abs_library_item_id", "abs_library_item_id"),
+        Index("ix_book_create_requests_token_expires_at", "token_expires_at"),
+        Index("ix_book_create_requests_token_hash", "token_hash"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    abs_library_item_id = Column(String(255), nullable=False)
+    status = Column(String(20), nullable=False, default="pending")
+    payload_json = Column(JSON, nullable=True)
+    risk_reason = Column(Text, nullable=True)
+    idempotency_key = Column(String(255), nullable=False, unique=True)
+    token_hash = Column(String(255), nullable=True)
+    token_expires_at = Column(DateTime, nullable=True)
+    token_used_at = Column(DateTime, nullable=True)
+    approved_at = Column(DateTime, nullable=True)
+    rejected_at = Column(DateTime, nullable=True)
+    executed_at = Column(DateTime, nullable=True)
+    bookwyrm_book_id = Column(String(255), nullable=True)
+    error_message = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+    user = relationship("User", back_populates="book_create_requests")
+
+    def __repr__(self) -> str:
+        return (
+            f"<BookCreateRequest(id={self.id}, user_id={self.user_id}, "
+            f"abs_item='{self.abs_library_item_id}', status='{self.status}')>"
         )
