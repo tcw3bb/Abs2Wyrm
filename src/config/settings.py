@@ -50,6 +50,11 @@ class Settings(BaseSettings):
         examples=["bookwyrm.example.com"],
     )
 
+    bookwyrm_use_http: bool = Field(
+        default=False,
+        description="Use HTTP instead of HTTPS for BookWyrm (for local testing only)",
+    )
+
     # Security Configuration
     encryption_key: str = Field(
         ...,
@@ -574,8 +579,9 @@ class Settings(BaseSettings):
 
     @property
     def bookwyrm_base_url(self) -> str:
-        """Get full BookWyrm base URL with https://."""
-        return f"https://{self.bookwyrm_domain}"
+        """Get full BookWyrm base URL with https:// or http:// (if use_http is True)."""
+        protocol = "http" if self.bookwyrm_use_http else "https"
+        return f"{protocol}://{self.bookwyrm_domain}"
 
     @property
     def log_level_int(self) -> int:

@@ -371,7 +371,9 @@ async def _execute_approved_request(
         return
 
     client = BookWyrmClient.from_user(
-        user=user, bookwyrm_domain=settings.bookwyrm_domain
+        user=user,
+        bookwyrm_domain=settings.bookwyrm_domain,
+        base_url=settings.bookwyrm_base_url,
     )
 
     cover_image_bytes: bytes | None = None

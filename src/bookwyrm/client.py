@@ -54,13 +54,20 @@ class BookWyrmClient:
         )
 
     @classmethod
-    def from_user(cls, user: "User", bookwyrm_domain: str) -> "BookWyrmClient":
+    def from_user(
+        cls,
+        user: "User",
+        bookwyrm_domain: str,
+        base_url: str | None = None,
+    ) -> "BookWyrmClient":
         """
         Create a BookWyrmClient from a User instance.
 
         Args:
             user: User instance with BookWyrm credentials.
             bookwyrm_domain: Domain of the BookWyrm instance (e.g., bookwyrm.social).
+            base_url: Optional full base URL (e.g., http://bookwyrm.local:8081).
+                     If provided, overrides domain for URL construction.
 
         Returns:
             Configured BookWyrmClient instance with authenticated session.
@@ -72,7 +79,7 @@ class BookWyrmClient:
         Example:
             >>> from src.config import get_settings
             >>> settings = get_settings()
-            >>> client = BookWyrmClient.from_user(user, settings.bookwyrm_domain)
+            >>> client = BookWyrmClient.from_user(user, settings.bookwyrm_domain, settings.bookwyrm_base_url)
         """
         from src.database.encryption import EncryptionError, decrypt_password
 
@@ -89,7 +96,8 @@ class BookWyrmClient:
 
             # Create session
             bookwyrm_session = BookWyrmSession(
-                domain=bookwyrm_domain,
+                domain=bookwyrm_domain if not base_url else None,
+                base_url=base_url,
                 username=bookwyrm_username,
                 password=bookwyrm_password,
             )
@@ -844,31 +852,33 @@ class BookWyrmClient:
                 continue
             name = input_tag.get("name")
             value = input_tag.get("value", "")
-            if name:
-                fields[name] = value
+            if name and isinstance(name, str):
+                fields[name] = value if isinstance(value, str) else ""
 
         # Extract all select fields (for dropdown selections)
         for select_tag in form.find_all("select"):
             if not isinstance(select_tag, Tag):
                 continue
             name = select_tag.get("name")
-            if name:
+            if name and isinstance(name, str):
                 # Get the selected option value
                 selected = select_tag.find("option", {"selected": True})
                 if selected and isinstance(selected, Tag):
-                    fields[name] = selected.get("value", "")
+                    value = selected.get("value", "")
+                    fields[name] = value if isinstance(value, str) else ""
                 else:
                     # Use first option if nothing selected
                     first_option = select_tag.find("option")
                     if first_option and isinstance(first_option, Tag):
-                        fields[name] = first_option.get("value", "")
+                        value = first_option.get("value", "")
+                        fields[name] = value if isinstance(value, str) else ""
 
         # Extract textarea fields
         for textarea in form.find_all("textarea"):
             if not isinstance(textarea, Tag):
                 continue
             name = textarea.get("name")
-            if name:
+            if name and isinstance(name, str):
                 fields[name] = textarea.get_text(strip=True)
 
         logger.debug(f"Parsed {len(fields)} form fields")

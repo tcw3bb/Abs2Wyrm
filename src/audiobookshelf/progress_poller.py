@@ -202,7 +202,7 @@ class ProgressPoller:
             key=lambda x: x.get("finishedAt") or x.get("lastUpdate") or 0, reverse=True
         )
 
-        # Take only last 5 finished books
+        # Only include 5 most recent finished books to save API calls
         recent_finished = finished[:5]
 
         logger.info(
