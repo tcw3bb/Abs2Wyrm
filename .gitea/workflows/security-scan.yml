@@ -1,0 +1,112 @@
+name: Security Scan
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  schedule:
+    - cron: '0 0 * * 0'  # Weekly on Sunday
+
+# Minimal permissions — read-only for dependency and container scanning
+permissions:
+  contents: read
+
+jobs:
+  trivy-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t abs2wyrm:test .
+
+      - name: Run Trivy vulnerability scanner
+        # Using Trivy CLI directly (no GitHub-specific action required)
+        # --exit-code 1 fails the job when CRITICAL or HIGH vulnerabilities are found
+        # --ignore-unfixed skips CVEs with no available fix
+        run: |
+          docker run --rm \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+            aquasec/trivy:latest image \
+            --exit-code 1 \
+            --severity CRITICAL,HIGH \
+            --ignore-unfixed \
+            abs2wyrm:test
+
+      - name: Run Trivy filesystem scan (source code)
+        run: |
+          docker run --rm \
+            -v "$(pwd):/workspace" \
+            -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+            aquasec/trivy:latest fs \
+            --exit-code 1 \
+            --severity CRITICAL,HIGH \
+            --ignore-unfixed \
+            /workspace
+
+  dependency-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install pip-audit
+        run: pip install pip-audit
+
+      - name: Run pip-audit (fails on vulnerabilities)
+        # pip-audit exits non-zero when vulnerabilities are found — no extra flags needed
+        run: pip-audit -r requirements.txt --desc
+
+      - name: Run bandit static analysis
+        run: |
+          pip install bandit[toml]
+          bandit -r src/ -c pyproject.toml --severity-level medium --exit-zero
+
+  sbom-generation:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Generate SBOM with pip-tools
+        run: |
+          pip install pip-tools
+          pip-compile --generate-hashes requirements.in -o requirements.txt.sbom || true
+          pip list --format=json > pip-packages.json
+
+      - name: Generate SBOM with CycloneDX
+        run: |
+          pip install cyclonedx-bom
+          cyclonedx-py -r -i requirements.txt -o sbom-cyclonedx.json --format json
+
+      - name: Generate SBOM with Syft
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
+          syft dir:. -o spdx-json=sbom-spdx.json
+
+      - name: Upload SBOM artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-reports
+          path: |
+            sbom-*.json
+            pip-packages.json
+          retention-days: 30

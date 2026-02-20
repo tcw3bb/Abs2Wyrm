@@ -18,12 +18,16 @@ class UnmatchedBooksService:
         self.abs_client = abs_client
         self.db_session = db_session
 
-    async def get_unmatched_books(self, user_id: int) -> list[dict]:
+    async def get_unmatched_books(
+        self, user_id: int, skip: int = 0, limit: int = 100
+    ) -> list[dict]:
         """
         Get ABS books without BookWyrm mappings.
 
         Args:
             user_id: User ID
+            skip: Number of records to skip (pagination)
+            limit: Maximum number of records to return (max 500)
 
         Returns:
             List of unmatched book dicts with metadata
@@ -40,6 +44,10 @@ class UnmatchedBooksService:
                 }
             ]
         """
+        # Clamp pagination bounds
+        skip = max(0, skip)
+        limit = min(500, max(1, limit))
+
         # Get all ABS library items
         logger.info(f"Fetching library items for user {user_id}")
         all_items = await self.abs_client.get_library_items()
@@ -54,14 +62,18 @@ class UnmatchedBooksService:
         logger.debug(f"User {user_id} has {len(mapped_ids)} existing mappings")
 
         # Filter out books that have mappings
-        unmatched_items = [
-            item for item in all_items if item.get("id") not in mapped_ids
-        ]
-        logger.info(f"Found {len(unmatched_items)} unmatched books for user {user_id}")
+        all_unmatched = [item for item in all_items if item.get("id") not in mapped_ids]
+        logger.info(f"Found {len(all_unmatched)} unmatched books for user {user_id}")
+
+        # Apply pagination
+        paginated_items = all_unmatched[skip : skip + limit]
+        logger.debug(
+            f"Returning {len(paginated_items)} unmatched books (skip={skip}, limit={limit})"
+        )
 
         # Transform to simplified format
         unmatched_books = []
-        for item in unmatched_items:
+        for item in paginated_items:
             try:
                 media = item.get("media", {})
                 metadata = media.get("metadata", {})

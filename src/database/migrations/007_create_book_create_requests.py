@@ -106,7 +106,7 @@ async def migrate_down(engine: AsyncEngine) -> None:
 async def main() -> None:
     """Run migration."""
     settings = get_settings()
-    engine = create_async_engine(str(settings.database_url), echo=True)
+    engine = create_async_engine(str(settings.database_url), echo=False)
 
     try:
         await migrate_up(engine)

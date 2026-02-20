@@ -95,6 +95,35 @@ class RequestSizeLimitMiddleware(BaseHTTPMiddleware):
                         "detail": "Invalid Content-Length header",
                     },
                 )
+        else:
+            # No Content-Length header (chunked encoding) - enforce actual body size
+            # Read the body in chunks and count bytes
+            body = b""
+            async for chunk in request.stream():
+                body += chunk
+                if len(body) > self.max_size_bytes:
+                    logger.warning(
+                        f"Request rejected: Actual body size exceeds {self.max_size_bytes} bytes "
+                        f"(path: {request.url.path}, no Content-Length header)"
+                    )
+                    return JSONResponse(
+                        status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                        content={
+                            "error": "Request too large",
+                            "detail": (
+                                f"Request body exceeds maximum allowed size of "
+                                f"{self.max_size_bytes} bytes "
+                                f"({self.max_size_bytes // (1024 * 1024)}MB)"
+                            ),
+                            "max_size_bytes": self.max_size_bytes,
+                        },
+                    )
+
+            # Store the body for consumption by the endpoint
+            async def receive() -> dict[str, Any]:
+                return {"type": "http.request", "body": body}
+
+            request._receive = receive
 
         # Content-Length not present or within limits - continue
         return await call_next(request)

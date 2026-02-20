@@ -3,7 +3,7 @@
 import logging
 from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,8 +33,8 @@ async def list_mappings(
     request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(get_db)],
     authorized_user: Annotated[User, require_user_access()],
-    skip: int = 0,
-    limit: int = 100,
+    skip: Annotated[int, Query(ge=0, le=10000)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> MappingListResponse:
     """
     List all book mappings for a user.

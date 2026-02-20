@@ -14,6 +14,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
+# Forbidden keys that should never be logged in audit details
+FORBIDDEN_DETAIL_KEYS = {
+    "password",
+    "token",
+    "key",
+    "secret",
+    "api_key",
+    "abs_password",
+    "bookwyrm_password",
+    "encryption_key",
+    "session_cookie",
+    "authorization",
+    "bearer",
+}
+
 
 async def log_audit_event(
     db: AsyncSession,
@@ -67,6 +82,15 @@ async def log_audit_event(
     try:
         # Import here to avoid circular dependency
         from src.database.models import AuditLog
+
+        # Validate details dict doesn't contain sensitive keys
+        if details:
+            forbidden = {k.lower() for k in details} & FORBIDDEN_DETAIL_KEYS
+            if forbidden:
+                raise ValueError(
+                    f"Forbidden keys in audit details: {forbidden}. "
+                    f"Never log sensitive data like passwords, tokens, or API keys."
+                )
 
         # Create audit log entry
         audit_log = AuditLog(

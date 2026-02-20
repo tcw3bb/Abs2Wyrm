@@ -1,0 +1,85 @@
+name: Update Base Image Digests
+
+on:
+  schedule:
+    # Run every Monday at 00:00 UTC
+    - cron: '0 0 * * 1'
+  workflow_dispatch:  # Allow manual trigger (main branch only)
+    inputs:
+      branch:
+        description: 'Target branch (should always be main)'
+        required: false
+        default: 'main'
+
+# Write access needed to push the update branch
+permissions:
+  contents: write
+
+jobs:
+  update-images:
+    runs-on: ubuntu-latest
+    # Only run on main branch for security
+    if: github.ref == 'refs/heads/main' || github.event_name == 'schedule'
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: main  # Always checkout main branch
+          token: ${{ secrets.GITEA_TOKEN || github.token }}
+
+      - name: Set up Docker Buildx
+        run: docker buildx version
+
+      - name: Update base image digests
+        run: |
+          chmod +x scripts/update-base-images.sh
+          ./scripts/update-base-images.sh
+
+      - name: Test build with updated digests
+        run: |
+          docker build -t abs2wyrm:digest-test .
+          docker run --rm abs2wyrm:digest-test python --version
+
+      - name: Check for changes
+        id: changes
+        run: |
+          if git diff --quiet Dockerfile; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Commit and push update branch
+        if: steps.changes.outputs.changed == 'true'
+        run: |
+          git config user.name "gitea-actions[bot]"
+          git config user.email "gitea-actions[bot]@noreply.local"
+          git checkout -b update-base-images
+          git add Dockerfile
+          git commit -m "chore: update Docker base image digests"
+          git push --force origin update-base-images
+
+      - name: Create pull request via Gitea API
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GITEA_URL: ${{ vars.GITEA_URL }}
+          GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+        run: |
+          REPO="${GITHUB_REPOSITORY}"
+
+          # Use GITEA_URL from repository variables, fall back to server URL
+          BASE_URL="${GITEA_URL:-${GITHUB_SERVER_URL}}"
+
+          curl -s -X POST "${BASE_URL}/api/v1/repos/${REPO}/pulls" \
+            -H "Authorization: token ${GITEA_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "title": "chore: update Docker base image digests",
+              "body": "Automated update of Docker base image SHA256 digests.\n\n- Updated python:3.11-slim to latest digest\n- Build tested successfully\n- Review and merge if security scan passes\n\n**Security Note:** This ensures we use the latest patched base image while keeping reproducible builds.",
+              "head": "update-base-images",
+              "base": "main",
+              "labels": []
+            }' || echo "PR creation failed or already exists — check Gitea manually"

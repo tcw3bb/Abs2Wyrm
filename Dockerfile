@@ -27,10 +27,9 @@ RUN pip install --no-cache-dir --upgrade pip && \
 # Stage 2: Runtime
 FROM python:3.11-slim@sha256:0b23cfb7425d065008b778022a17b1551c82f8b4866ee5a7a200084b7e2eafbf
 
-# Install curl for health checks
-RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
-# Playwright needs these system packages for Chromium
-RUN apt-get update && apt-get install -y \
+# Install curl for health checks and Playwright dependencies for Chromium
+# Consolidating into single RUN to reduce image layers
+RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     libnss3 \
     libnspr4 \
@@ -53,7 +52,7 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
-RUN useradd -m -u 1000 -s /bin/bash appuser
+RUN useradd -m -u 1000 -s /sbin/nologin appuser
 
 # Copy virtual environment from builder
 COPY --from=builder /opt/venv /opt/venv

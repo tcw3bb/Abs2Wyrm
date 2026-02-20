@@ -46,14 +46,15 @@ def create_app() -> FastAPI:
     settings = get_settings()
 
     # Create FastAPI application
+    # Only expose API docs in dev_mode for security (FA-09)
     app = FastAPI(
         title="Audiobookshelf to BookWyrm Sync",
         description="Automatically sync audiobook progress from Audiobookshelf to BookWyrm",
         version="0.1.0",
         lifespan=lifespan,
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        docs_url="/docs" if settings.dev_mode else None,
+        redoc_url="/redoc" if settings.dev_mode else None,
+        openapi_url="/openapi.json" if settings.dev_mode else None,
     )
 
     # Mount static files
@@ -111,12 +112,14 @@ def _configure_middleware(app: FastAPI, settings: Settings) -> None:
     )
 
     # Security headers middleware
+    # In dev_mode, we allow unsafe-inline for styles to support Swagger UI
     app.add_middleware(
         SecurityHeadersMiddleware,
         enabled=settings.security_headers_enabled,
         hsts_enabled=settings.hsts_enabled,
         hsts_max_age=settings.hsts_max_age,
         csp_enabled=settings.csp_enabled,
+        allow_unsafe_inline_styles=settings.dev_mode,
     )
 
     # Request size limit middleware
@@ -183,9 +186,9 @@ def _configure_middleware(app: FastAPI, settings: Settings) -> None:
             response.headers["X-Request-ID"] = request_id
 
             return response
-        except Exception as e:
+        except Exception:
             logger.error(
-                f"Request failed: {request.method} {request.url.path} - Error: {str(e)}",
+                f"Request failed: {request.method} {request.url.path}",
                 extra={"request_id": request_id},
                 exc_info=True,
             )

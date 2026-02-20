@@ -103,11 +103,30 @@ def test_csp_header_format(client):
     # Check CSP contains expected directives
     assert "default-src 'self'" in csp
     assert "script-src 'self'" in csp
-    assert "style-src 'self' 'unsafe-inline'" in csp
+    # Note: 'unsafe-inline' is NOT present in production mode (allow_unsafe_inline_styles=False by default)
+    assert "style-src 'self'" in csp
     assert "img-src 'self' data:" in csp
     assert "font-src 'self'" in csp
     assert "connect-src 'self'" in csp
     assert "frame-ancestors 'none'" in csp
+
+
+def test_csp_unsafe_inline_in_dev_mode(app):
+    """Test that CSP includes 'unsafe-inline' when allow_unsafe_inline_styles=True."""
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        enabled=True,
+        hsts_enabled=True,
+        hsts_max_age=31536000,
+        csp_enabled=True,
+        allow_unsafe_inline_styles=True,  # Simulate dev_mode
+    )
+    client = TestClient(app)
+    response = client.get("/test")
+
+    csp = response.headers["Content-Security-Policy"]
+    # In dev mode, unsafe-inline should be present for FastAPI Swagger UI
+    assert "style-src 'self' 'unsafe-inline'" in csp
 
 
 def test_hsts_not_added_for_http(client):

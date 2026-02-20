@@ -97,7 +97,7 @@ async def main() -> None:
     database_url = os.getenv("DATABASE_URL", "sqlite+aiosqlite:///data/sync.db")
 
     # Create engine
-    engine = create_async_engine(database_url, echo=True)
+    engine = create_async_engine(database_url, echo=False)
 
     try:
         # Run upgrade

@@ -6,9 +6,18 @@ import logging
 from datetime import datetime
 from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Path, Query, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Form,
+    HTTPException,
+    Path,
+    Query,
+    Request,
+    status,
+)
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -18,8 +27,10 @@ from src.bookwyrm.client import BookWyrmClient
 from src.config import get_settings
 from src.database.models import BookCreateRequest, BookMapping, User
 from src.database.session import AsyncSessionLocal
+from src.middleware.rate_limit import limiter
 from src.services.book_create_requests import BookCreateRequestService
 from src.utils.alerting import AlertLevel, get_alerter
+from src.utils.ssrf_protection import SSRFProtectionError, validate_url
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +45,17 @@ class BookCreateRequestBody(BaseModel):
     asin: str | None = Field(default=None, max_length=32)
     cover_url: str | None = Field(default=None, max_length=2048)
     risk_reason: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("cover_url")
+    @classmethod
+    def validate_cover_url(cls, v: str | None) -> str | None:
+        """Validate cover URL against SSRF attacks."""
+        if v is not None:
+            try:
+                validate_url(v)
+            except SSRFProtectionError as e:
+                raise ValueError(f"Invalid cover URL: {e}") from e
+        return v
 
 
 class BookCreateRequestResponse(BaseModel):
@@ -78,13 +100,16 @@ async def _get_api_db_session() -> Any:
 
 def _build_confirmation_html(request_id: int, action: str, token: str) -> str:
     escaped_token = html.escape(token, quote=True)
+    escaped_request_id = html.escape(str(request_id))
+    escaped_action = html.escape(action)
     action_title = action.capitalize()
     button_class = "reject" if action == "reject" else "approve"
+    escaped_button_class = html.escape(button_class)
     return f"""<!DOCTYPE html>
-<html lang=\"en\">
+<html lang="en">
 <head>
-  <meta charset=\"utf-8\">
-  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{action_title} Book Create Request</title>
   <style>
     body {{ font-family: sans-serif; margin: 2rem auto; max-width: 720px; padding: 0 1rem; }}
@@ -95,12 +120,12 @@ def _build_confirmation_html(request_id: int, action: str, token: str) -> str:
   </style>
 </head>
 <body>
-  <div class=\"card\">
-    <h1>{action_title} request #{request_id}</h1>
-    <p>This will <strong>{action}</strong> this BookWyrm create-book request.</p>
-    <form method=\"post\">
-      <input type=\"hidden\" name=\"token\" value=\"{escaped_token}\">
-      <button class=\"btn {button_class}\" type=\"submit\">{action_title}</button>
+  <div class="card">
+    <h1>{action_title} request #{escaped_request_id}</h1>
+    <p>This will <strong>{escaped_action}</strong> this BookWyrm create-book request.</p>
+    <form method="post">
+      <input type="hidden" name="token" value="{escaped_token}">
+      <button class="btn {escaped_button_class}" type="submit">{action_title}</button>
     </form>
   </div>
 </body>
@@ -459,8 +484,10 @@ async def _execute_approved_request(
 
 
 @action_router.post("/approve/{request_id}", response_model=ActionResultResponse)
+@limiter.limit("10/minute")  # Prevent token brute-forcing
 async def approve_request(
     request_id: Annotated[int, Path(gt=0, le=2147483647)],
+    request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(_get_api_db_session)],
     token_query: Annotated[str | None, Query(alias="token")] = None,
     token_form: Annotated[str | None, Form(alias="token")] = None,
@@ -476,8 +503,10 @@ async def approve_request(
 
 
 @action_router.post("/reject/{request_id}", response_model=ActionResultResponse)
+@limiter.limit("10/minute")  # Prevent token brute-forcing
 async def reject_request(
     request_id: Annotated[int, Path(gt=0, le=2147483647)],
+    request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(_get_api_db_session)],
     token_query: Annotated[str | None, Query(alias="token")] = None,
     token_form: Annotated[str | None, Form(alias="token")] = None,

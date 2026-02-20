@@ -12,10 +12,11 @@ For SQLite deployments, application-level filtering must be used instead.
 ENABLE_RLS_STATEMENTS = [
     "ALTER TABLE users ENABLE ROW LEVEL SECURITY;",
     "ALTER TABLE book_mappings ENABLE ROW LEVEL SECURITY;",
-    "ALTER TABLE sync_state ENABLE ROW LEVEL SECURITY;",
+    "ALTER TABLE sync_states ENABLE ROW LEVEL SECURITY;",
     "ALTER TABLE sync_logs ENABLE ROW LEVEL SECURITY;",
     "ALTER TABLE failed_syncs ENABLE ROW LEVEL SECURITY;",
     "ALTER TABLE audit_logs ENABLE ROW LEVEL SECURITY;",
+    "ALTER TABLE book_create_requests ENABLE ROW LEVEL SECURITY;",
 ]
 
 # SQL statements to create RLS policies
@@ -34,7 +35,7 @@ CREATE_POLICY_STATEMENTS = [
     """,
     # Sync state: Users can only see their own sync state
     """
-    CREATE POLICY sync_state_isolation_policy ON sync_state
+    CREATE POLICY sync_state_isolation_policy ON sync_states
         FOR ALL
         USING (user_id = current_setting('app.current_user_id', true)::integer);
     """,
@@ -55,6 +56,12 @@ CREATE_POLICY_STATEMENTS = [
     """
     CREATE POLICY audit_log_isolation_policy ON audit_logs
         FOR SELECT
+        USING (user_id = current_setting('app.current_user_id', true)::integer);
+    """,
+    # Book create requests: Users can only see their own requests
+    """
+    CREATE POLICY book_create_request_isolation_policy ON book_create_requests
+        FOR ALL
         USING (user_id = current_setting('app.current_user_id', true)::integer);
     """,
 ]
@@ -91,23 +98,25 @@ CREATE_ADMIN_POLICY_STATEMENTS = [
 DROP_POLICY_STATEMENTS = [
     "DROP POLICY IF EXISTS user_isolation_policy ON users;",
     "DROP POLICY IF EXISTS mapping_isolation_policy ON book_mappings;",
-    "DROP POLICY IF EXISTS sync_state_isolation_policy ON sync_state;",
+    "DROP POLICY IF EXISTS sync_state_isolation_policy ON sync_states;",
     "DROP POLICY IF EXISTS sync_log_isolation_policy ON sync_logs;",
     "DROP POLICY IF EXISTS failed_sync_isolation_policy ON failed_syncs;",
     "DROP POLICY IF EXISTS audit_log_isolation_policy ON audit_logs;",
     "DROP POLICY IF EXISTS admin_access_policy ON users;",
     "DROP POLICY IF EXISTS admin_mapping_policy ON book_mappings;",
     "DROP POLICY IF EXISTS admin_audit_policy ON audit_logs;",
+    "DROP POLICY IF EXISTS book_create_request_isolation_policy ON book_create_requests;",
 ]
 
 # SQL statements to disable RLS (for rollback)
 DISABLE_RLS_STATEMENTS = [
     "ALTER TABLE users DISABLE ROW LEVEL SECURITY;",
     "ALTER TABLE book_mappings DISABLE ROW LEVEL SECURITY;",
-    "ALTER TABLE sync_state DISABLE ROW LEVEL SECURITY;",
+    "ALTER TABLE sync_states DISABLE ROW LEVEL SECURITY;",
     "ALTER TABLE sync_logs DISABLE ROW LEVEL SECURITY;",
     "ALTER TABLE failed_syncs DISABLE ROW LEVEL SECURITY;",
     "ALTER TABLE audit_logs DISABLE ROW LEVEL SECURITY;",
+    "ALTER TABLE book_create_requests DISABLE ROW LEVEL SECURITY;",
 ]
 
 

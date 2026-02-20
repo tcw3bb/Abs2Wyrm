@@ -1,0 +1,22 @@
+# CODEOWNERS - Security-aware ownership for critical files
+# See: https://docs.gitea.com/en/usage/permissions/access-control#code-owners
+
+# Default owner for all files (fallback)
+* @twebb
+
+# CI/CD workflows - require review from maintainer
+.gitea/workflows/ @twebb
+
+# Security-sensitive modules
+src/auth/ @twebb
+src/middleware/ @twebb
+src/utils/audit_logger.py @twebb
+src/database/encryption.py @twebb
+src/database/session.py @twebb
+
+# Infrastructure
+Dockerfile @twebb
+docker-compose.yml @twebb
+
+# Scripts
+scripts/ @twebb

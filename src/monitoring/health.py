@@ -64,10 +64,10 @@ class HealthChecker:
                 "message": "Database timeout",
             }
         except Exception as e:
-            logger.error(f"Database health check failed: {e}")
+            logger.error(f"Database health check failed: {e}", exc_info=True)
             return {
                 "status": HealthStatus.UNHEALTHY,
-                "message": f"Database error: {str(e)}",
+                "message": "Database error",
             }
 
     async def check_external_service(self, url: str, name: str) -> dict[str, Any]:

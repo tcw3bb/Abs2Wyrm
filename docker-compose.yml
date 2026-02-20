@@ -27,19 +27,13 @@ services:
     # Security hardening options
     security_opt:
       - no-new-privileges:true  # Prevents privilege escalation
-      - seccomp:unconfined      # Syscall filtering (unconfined for development, tighten in production)
 
-    # Drop all Linux capabilities by default, add only what's needed
+    # Drop all Linux capabilities — none re-added (app runs on port 8000 as UID 1000)
     cap_drop:
-      - ALL                     # Drop all capabilities first
-    cap_add:
-      - NET_BIND_SERVICE        # Bind to ports < 1024 (if needed)
-      - CHOWN                   # Change file ownership
-      - SETGID                  # Set group ID
-      - SETUID                  # Set user ID
+      - ALL
 
     # Read-only root filesystem: Prevents container from modifying its own files
-    # read_only: true  # Temporarily disabled for debugging
+    read_only: true
 
     # Temporary filesystem mounts for read-only root
     tmpfs:
@@ -115,6 +109,12 @@ services:
 
     networks:
       - abs2wyrm-network
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
 
     # Uncomment dependencies when running ABS/BookWyrm in docker-compose
     # depends_on:

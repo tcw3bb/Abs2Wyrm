@@ -11,7 +11,7 @@ from datetime import datetime
 from typing import Any, cast
 
 import bcrypt
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +35,7 @@ def compute_key_prefix(api_key: str) -> str:
 
 
 async def verify_api_key(
+    request: Request,
     x_api_key: str = Header(..., description="API key for authentication"),
     session: AsyncSession = Depends(get_db),
 ) -> dict:

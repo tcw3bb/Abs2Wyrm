@@ -8,7 +8,7 @@ and comprehensive validation.
 import logging
 from typing import Annotated, Any, cast
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -114,6 +114,8 @@ async def list_users(
     request: Request,  # Required by limiter
     session: Annotated[AsyncSession, Depends(get_db)],
     _admin: dict = Depends(require_scope("admin")),
+    skip: Annotated[int, Query(ge=0, le=10000)] = 0,
+    limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[UserResponse]:
     """
     List all users.
@@ -122,6 +124,8 @@ async def list_users(
 
     Args:
         session: Database session.
+        skip: Number of records to skip for pagination (default: 0).
+        limit: Maximum number of records to return (default: 100, max: 500).
 
     Returns:
         List of UserResponse objects (empty list if no users).
@@ -131,6 +135,7 @@ async def list_users(
 
     Example:
         GET /api/users
+        GET /api/users?skip=0&limit=50
 
         Response 200:
         [
@@ -152,10 +157,12 @@ async def list_users(
             }
         ]
     """
-    result = await session.execute(select(User).order_by(User.id))
+    result = await session.execute(
+        select(User).order_by(User.id).offset(skip).limit(limit)
+    )
     users = result.scalars().all()
 
-    logger.debug(f"Listed {len(users)} users")
+    logger.debug(f"Listed {len(users)} users (skip={skip}, limit={limit})")
     return [UserResponse.model_validate(user) for user in users]
 
 

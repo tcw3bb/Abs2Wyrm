@@ -11,6 +11,8 @@ import asyncio
 import logging
 from typing import Any
 
+from src.utils.ssrf_protection import SSRFProtectionError, validate_url
+
 logger = logging.getLogger(__name__)
 
 # Global lock to prevent multiple Playwright instances running concurrently
@@ -62,6 +64,16 @@ async def bypass_anubis_with_playwright(
                     user_agent="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
                 )
                 page = await context.new_page()
+
+                # Validate URL against SSRF before navigating
+                try:
+                    validate_url(url)
+                except SSRFProtectionError as e:
+                    logger.error(
+                        f"URL validation failed for Playwright navigation: {e}"
+                    )
+                    await browser.close()
+                    return None
 
                 # Navigate and wait for Anubis to solve
                 logger.debug(f"Loading {url}")

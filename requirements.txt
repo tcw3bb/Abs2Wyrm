@@ -1,6 +1,6 @@
 # Production Dependencies
 # FastAPI 0.116.0+ supports starlette 0.40+
-fastapi>=0.116.0
+fastapi==0.116.0
 python-multipart==0.0.22
 uvicorn[standard]==0.30.0
 sqlalchemy==2.0.36

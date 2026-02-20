@@ -33,7 +33,7 @@ async def upgrade() -> None:
     """
     logger.info("Running migration 001: Add API Keys table")
 
-    engine = create_async_engine(DATABASE_URL, echo=True)
+    engine = create_async_engine(DATABASE_URL, echo=False)
 
     try:
         async with engine.begin() as conn:
@@ -87,7 +87,7 @@ async def downgrade() -> None:
     """
     logger.info("Running migration 001 downgrade: Remove API Keys table")
 
-    engine = create_async_engine(DATABASE_URL, echo=True)
+    engine = create_async_engine(DATABASE_URL, echo=False)
 
     try:
         async with engine.begin() as conn:

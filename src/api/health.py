@@ -9,9 +9,10 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel
 
+from src.auth.dependencies import require_scope
 from src.monitoring.metrics import get_metrics_content
 
 logger = logging.getLogger(__name__)
@@ -156,7 +157,7 @@ async def readiness_check(request: Request) -> ReadinessResponse | Response:
     return ReadinessResponse(**result)
 
 
-@router.get("/metrics")
+@router.get("/metrics", dependencies=[Depends(require_scope("admin"))])
 async def metrics() -> Response:
     """
     Prometheus metrics endpoint.
@@ -248,9 +249,9 @@ async def _check_database() -> dict[str, Any]:
             "error": "Database module not initialized",
         }
     except Exception as e:
-        logger.error(f"Database health check failed: {e}")
+        logger.error(f"Database health check failed: {e}", exc_info=True)
         return {
             "connected": False,
             "status": "error",
-            "error": str(e),
+            "error": "database_unavailable",
         }

@@ -7,7 +7,6 @@ worker management, and monitoring setup.
 
 import logging
 import os
-import traceback
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
@@ -60,6 +59,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 
     settings = get_settings()  # Always load settings first
 
+    # Warn if DEV_MODE is enabled
+    if settings.dev_mode:
+        logger.warning("=" * 80)
+        logger.warning(
+            "DEV_MODE IS ENABLED - Raw exception messages will be returned in HTTP responses!"
+        )
+        logger.warning(
+            "This setting MUST NEVER be enabled in production or staging environments."
+        )
+        logger.warning(
+            "Sensitive data (database URLs, file paths, credentials) may be exposed to clients."
+        )
+        logger.warning("=" * 80)
+
     try:
         validate_and_log_errors(settings, fail_on_error=not settings.dev_mode)
         logger.info("Configuration validation completed")
@@ -100,8 +113,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except ImportError:
         logger.warning("Database module not available - skipping initialization")
     except Exception as e:
-        logger.error(f"Failed to initialize database: {e}")
-        logger.error(traceback.format_exc())
+        logger.error(f"Failed to initialize database: {e}", exc_info=True)
 
     # Start Prometheus metrics server
     try:
@@ -110,8 +122,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             metrics_port = int(os.getenv("METRICS_PORT", "9090"))
             start_metrics_server(metrics_port)
     except Exception as e:
-        logger.error(f"Failed to start metrics server: {e}")
-        logger.error(traceback.format_exc())
+        logger.error(f"Failed to start metrics server: {e}", exc_info=True)
 
     # Store config in app state for health checks
     bookwyrm_domain = os.getenv("BOOKWYRM_DOMAIN")
@@ -134,8 +145,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             app.state.worker = worker
             logger.info("Background worker started successfully")
         except Exception as e:
-            logger.error(f"Failed to start background worker: {e}")
-            logger.error(traceback.format_exc())
+            logger.error(f"Failed to start background worker: {e}", exc_info=True)
     else:
         logger.info("Background worker disabled via WORKER_ENABLED=false")
 

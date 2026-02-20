@@ -35,7 +35,7 @@ async def upgrade() -> None:
     """
     logger.info("Running migration 002: Add Session Timestamps")
 
-    engine = create_async_engine(DATABASE_URL, echo=True)
+    engine = create_async_engine(DATABASE_URL, echo=False)
 
     try:
         async with engine.begin() as conn:
@@ -100,7 +100,7 @@ async def downgrade() -> None:
     """
     logger.info("Running migration 002 downgrade: Remove Session Timestamps")
 
-    engine = create_async_engine(DATABASE_URL, echo=True)
+    engine = create_async_engine(DATABASE_URL, echo=False)
 
     try:
         async with engine.begin() as conn:

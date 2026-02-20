@@ -663,16 +663,11 @@ class BookWyrmClient:
                 confirm_fields = form_data.get("fields", {})
 
                 if not confirm_action:
-                    # Save HTML for debugging
-                    import tempfile
-
-                    with tempfile.NamedTemporaryFile(
-                        mode="w", suffix=".html", delete=False, prefix="bookwyrm_debug_"
-                    ) as f:
-                        f.write(confirm_html)
-                        logger.error(
-                            f"No form action found. Saved HTML to {f.name} for inspection"
-                        )
+                    # Log error without saving sensitive HTML content
+                    logger.error(
+                        "No form action found in confirm page. "
+                        "This may indicate a BookWyrm UI change."
+                    )
                     raise ValueError("Could not find form action in confirm page")
 
                 # Build absolute confirm URL

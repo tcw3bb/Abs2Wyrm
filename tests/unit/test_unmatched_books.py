@@ -538,8 +538,9 @@ async def test_get_unmatched_books_large_library(
     await test_session.commit()
 
     service = UnmatchedBooksService(mock_abs_client, test_session)
-    unmatched = await service.get_unmatched_books(test_user.id)
+    # Test with explicit pagination - default limit is 100 for security (DB-07)
+    unmatched = await service.get_unmatched_books(test_user.id, skip=0, limit=500)
 
-    # Should have 900 unmatched books
-    assert len(unmatched) == 900
+    # Should have 500 unmatched books (limited by pagination for security)
+    assert len(unmatched) == 500
     assert unmatched[0]["id"] == "item100"  # First unmatched after mapping
