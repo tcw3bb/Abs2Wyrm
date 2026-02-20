@@ -67,14 +67,26 @@ def test_readiness_endpoint_includes_all_checks(client):
 
 def test_metrics_endpoint_returns_prometheus_format(client):
     """Test /metrics endpoint returns Prometheus text format."""
-    response = client.get("/metrics")
+    from src.auth.middleware import verify_api_key
+    from src.main import app
 
-    assert response.status_code == 200
-    assert "text/plain" in response.headers["content-type"]
+    # Override authentication to bypass API key requirement (FA-01 fix requires admin scope)
+    async def override_verify_api_key():
+        return {"user_id": 1, "scopes": ["admin"], "api_key_id": 1}
 
-    # Should contain Prometheus metric format
-    content = response.text
-    assert "# HELP" in content or "# TYPE" in content or content == ""
+    app.dependency_overrides[verify_api_key] = override_verify_api_key
+
+    try:
+        response = client.get("/metrics")
+
+        assert response.status_code == 200
+        assert "text/plain" in response.headers["content-type"]
+
+        # Should contain Prometheus metric format
+        content = response.text
+        assert "# HELP" in content or "# TYPE" in content or content == ""
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_status_endpoint_compatibility(client):
@@ -90,12 +102,24 @@ def test_status_endpoint_compatibility(client):
 
 def test_health_endpoints_request_id(client):
     """Test health endpoints include request ID in headers."""
-    endpoints = ["/health", "/health/live", "/health/ready", "/metrics"]
+    from src.auth.middleware import verify_api_key
+    from src.main import app
 
-    for endpoint in endpoints:
-        response = client.get(endpoint)
-        assert "x-request-id" in response.headers
-        assert len(response.headers["x-request-id"]) > 0
+    # Override authentication for /metrics endpoint (FA-01 fix requires admin scope)
+    async def override_verify_api_key():
+        return {"user_id": 1, "scopes": ["admin"], "api_key_id": 1}
+
+    app.dependency_overrides[verify_api_key] = override_verify_api_key
+
+    try:
+        endpoints = ["/health", "/health/live", "/health/ready", "/metrics"]
+
+        for endpoint in endpoints:
+            response = client.get(endpoint)
+            assert "x-request-id" in response.headers
+            assert len(response.headers["x-request-id"]) > 0
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_readiness_check_database_status(client):
@@ -115,17 +139,27 @@ def test_readiness_check_database_status(client):
 
 def test_metrics_endpoint_content():
     """Test metrics endpoint contains expected metric types."""
+    from src.auth.middleware import verify_api_key
     from src.main import app
 
-    client = TestClient(app)
-    response = client.get("/metrics")
+    # Override authentication to bypass API key requirement (FA-01 fix requires admin scope)
+    async def override_verify_api_key():
+        return {"user_id": 1, "scopes": ["admin"], "api_key_id": 1}
 
-    assert response.status_code == 200
-    content = response.text
+    app.dependency_overrides[verify_api_key] = override_verify_api_key
 
-    # Check for metric types (may be empty on first call)
-    # Just verify it's valid Prometheus format
-    assert isinstance(content, str)
+    try:
+        client = TestClient(app)
+        response = client.get("/metrics")
+
+        assert response.status_code == 200
+        content = response.text
+
+        # Check for metric types (may be empty on first call)
+        # Just verify it's valid Prometheus format
+        assert isinstance(content, str)
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_health_endpoints_no_error_500(client):

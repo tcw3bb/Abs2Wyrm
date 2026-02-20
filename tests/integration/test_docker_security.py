@@ -111,9 +111,11 @@ class TestDockerfileHealthCheck:
         with open(dockerfile_path) as f:
             content = f.read()
 
+        # Check for curl installation (consolidated with other packages in DK-06)
+        assert "curl" in content, "curl package not found in Dockerfile"
         assert (
-            "apt-get install -y curl" in content
-        ), "curl package installation not found in Dockerfile"
+            "apt-get install" in content
+        ), "apt-get install command not found in Dockerfile"
 
     def test_healthcheck_parameters(self):
         """Verify health check has appropriate parameters."""
@@ -220,32 +222,33 @@ class TestSecurityScripts:
 class TestCICDConfiguration:
     """Test CI/CD security scanning configuration."""
 
-    def test_github_security_workflow_exists(self):
-        """Verify GitHub Actions security scanning workflow exists."""
+    def test_gitea_security_workflow_exists(self):
+        """Verify Gitea Actions security scanning workflow exists."""
         workflow_path = os.path.join(
-            os.path.dirname(__file__), "../../.github/workflows/security-scan.yml"
+            os.path.dirname(__file__), "../../.gitea/workflows/security-scan.yml"
         )
         assert os.path.exists(
             workflow_path
-        ), "security-scan.yml workflow not found in .github/workflows/"
+        ), "security-scan.yml workflow not found in .gitea/workflows/"
 
     def test_security_workflow_has_trivy_scan(self):
         """Verify security workflow includes Trivy scanning."""
         workflow_path = os.path.join(
-            os.path.dirname(__file__), "../../.github/workflows/security-scan.yml"
+            os.path.dirname(__file__), "../../.gitea/workflows/security-scan.yml"
         )
         with open(workflow_path) as f:
             content = f.read()
 
         assert "trivy" in content.lower(), "Trivy scanning not found in workflow"
+        # Check for Trivy CLI usage (via Docker image or GitHub Action)
         assert (
-            "aquasecurity/trivy-action" in content
-        ), "Trivy action not configured in workflow"
+            "aquasec/trivy" in content or "aquasecurity/trivy-action" in content
+        ), "Trivy not configured in workflow"
 
     def test_security_workflow_has_dependency_scan(self):
         """Verify security workflow includes dependency scanning."""
         workflow_path = os.path.join(
-            os.path.dirname(__file__), "../../.github/workflows/security-scan.yml"
+            os.path.dirname(__file__), "../../.gitea/workflows/security-scan.yml"
         )
         with open(workflow_path) as f:
             content = f.read()
