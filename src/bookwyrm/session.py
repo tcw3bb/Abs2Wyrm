@@ -274,9 +274,11 @@ class BookWyrmSession:
             }
 
             # Django expects form-encoded POST
-            # Note: Some headers like Referer may cause 403 with Anubis cookies
+            # Django CSRF protection requires Referer header
             login_headers = {
                 "Content-Type": "application/x-www-form-urlencoded",
+                "Referer": f"{self.base_url}/login",
+                "Origin": self.base_url,
             }
 
             logger.debug(f"Posting login credentials for user: {self.username}")
@@ -288,6 +290,12 @@ class BookWyrmSession:
             ) as response:
                 # Django typically redirects on successful login
                 if response.status not in (200, 302):
+                    # Log response body for debugging
+                    response_text = await response.text()
+                    logger.error(
+                        f"Login failed with status {response.status}. "
+                        f"Response body (first 500 chars): {response_text[:500]}"
+                    )
                     raise AuthenticationError(
                         f"Login failed with status {response.status}"
                     )
