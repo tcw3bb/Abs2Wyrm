@@ -6,8 +6,10 @@ Automatically synchronize audiobook reading progress from Audiobookshelf to Book
 
 ## 🎯 Project Status
 
-**Phase**: Planning Complete - Ready for Implementation
-**Last Updated**: February 8, 2026
+**Phase**: ✅ Production Ready - Fully Implemented & Tested
+**Last Updated**: February 19, 2026
+
+The service has been fully implemented, tested with a local BookWyrm instance, and is ready for production deployment.
 
 ---
 
@@ -15,11 +17,11 @@ Automatically synchronize audiobook reading progress from Audiobookshelf to Book
 
 | Document | Description |
 |----------|-------------|
-| **[MASTER_TODO.md](MASTER_TODO.md)** | Complete task list for all implementation phases |
-| **[RESEARCH.md](RESEARCH.md)** | Research findings on Audiobookshelf, BookWyrm, and alternatives |
+| **[DEPLOYMENT.md](DEPLOYMENT.md)** | Production deployment guide with step-by-step instructions |
 | **[ARCHITECTURE.md](ARCHITECTURE.md)** | System architecture, data flow, and component design |
-| **[IMPLEMENTATION.md](IMPLEMENTATION.md)** | Step-by-step implementation guide for AI agents |
-| **[AGENTS.md](AGENTS.md)** | Coding guidelines and project-specific requirements |
+| **[AGENTS.md](AGENTS.md)** | Coding guidelines and development requirements |
+| **[TROUBLESHOOT.md](TROUBLESHOOT.md)** | Known issues, fixes, and debugging tips |
+| **[RESEARCH.md](RESEARCH.md)** | Research findings on Audiobookshelf and BookWyrm APIs |
 
 ---
 
@@ -60,82 +62,145 @@ Audiobookshelf (WebSocket) → Sync Service → BookWyrm (Session Auth)
 
 ---
 
-## 🚀 Quick Start (Post-Implementation)
+## 🚀 Quick Start
 
 ### Prerequisites
 
 - Docker & Docker Compose 20.10+
-- Audiobookshelf server running
-- BookWyrm instance (self-hosted or public)
-- Python 3.11+ (for development)
+- **Audiobookshelf server** running (accessible via HTTP/HTTPS)
+- **BookWyrm instance** (self-hosted or public like bookwyrm.social)
+- Python 3.11+ (for development only)
 
 ### Installation
 
 ```bash
 # Clone repository
-git clone <repository-url>
-cd audiobook-storygraph
+git clone ssh://git@192.168.0.163:555/twebb/Abs2Wyrm.git
+cd Abs2Wyrm
 
 # Configure environment
 cp .env.example .env
-nano .env  # Edit configuration
+nano .env  # Edit with your credentials (see Configuration section below)
 
 # Start service
-docker-compose up -d
+docker-compose up -d --build
 
 # Check health
 curl http://localhost:8000/health
 
 # View logs
-docker-compose logs -f
+docker-compose logs -f audiobook-sync
 ```
+
+For detailed production deployment instructions, see **[DEPLOYMENT.md](DEPLOYMENT.md)**.
 
 ### Configuration
 
-Edit `.env` with your settings:
+Create a `.env` file with your settings. See `.env.example` or `.env.production.example` for templates.
+
+#### Required Variables
 
 ```bash
-# Audiobookshelf
-ABS_URL=http://audiobookshelf:8080
+# === Audiobookshelf Configuration ===
+ABS_URL=http://192.168.0.163:13378
+# The base URL of your Audiobookshelf server
+# Examples:
+#   - http://localhost:13378 (local)
+#   - http://192.168.0.163:13378 (LAN)
+#   - https://audiobooks.example.com (HTTPS)
 
-# BookWyrm
-BOOKWYRM_DOMAIN=bookwyrm.social  # or your self-hosted instance
+# === BookWyrm Configuration ===
+BOOKWYRM_DOMAIN=bookwyrm.webbs.page
+# Your BookWyrm instance domain (without https://)
+# Examples:
+#   - bookwyrm.social (public instance)
+#   - bookwyrm.webbs.page (self-hosted)
+#   - localhost:8000 (local testing)
 
-# Security - Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
-ENCRYPTION_KEY=<generate-with-cryptography>
+BOOKWYRM_USE_HTTP=false
+# Set to 'true' for local HTTP testing (default: false for production HTTPS)
+# Production deployments should use HTTPS (false)
 
-# Database (use 4 slashes for absolute paths in Docker)
+# === Security ===
+ENCRYPTION_KEY=your_fernet_key_here
+# Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+# This key encrypts passwords and session cookies in the database
+# IMPORTANT: Keep this secret and back it up - you cannot recover credentials without it
+
+# === Database ===
 DATABASE_URL=sqlite+aiosqlite:////data/sync.db
-
-# Default User (Optional - creates user automatically on startup)
-# Use either abs_api_key (recommended) OR abs_password
-DEFAULT_USER_USERNAME=your_audiobookshelf_username
-DEFAULT_USER_ABS_API_KEY=your_abs_api_token  # Generate in ABS Settings > Account
-# DEFAULT_USER_ABS_PASSWORD=your_abs_password  # Alternative to API key
-DEFAULT_USER_BOOKWYRM_USERNAME=your_bookwyrm_username
-DEFAULT_USER_BOOKWYRM_PASSWORD=your_bookwyrm_password
-
-# Sync Settings
-AUTO_ADD_BOOKS=true
-PAUSE_DETECTION_MINUTES=2
-MIN_PROGRESS_CHANGE=5
-
-# Timezone used when converting ABS startedAt/finishedAt to BookWyrm dates
-# Use an IANA timezone name (example: America/New_York)
-SYNC_TIMEZONE=America/New_York
-
-# Monitoring
-ENABLE_NTFY=false
-NTFY_URL=https://ntfy.sh/your-topic
-ENABLE_WEBHOOKS=false
-WEBHOOK_URL=https://your-webhook.com/endpoint
+# SQLite database path (use 4 slashes for absolute paths in Docker)
+# The database stores:
+#   - User credentials (encrypted)
+#   - Book mappings (ABS ↔ BookWyrm)
+#   - Sync state and progress
 ```
 
-#### User Management
+#### User Configuration (Choose One Method)
 
-**Option 1: Default User (Recommended for single-user setup)**
+**Method 1: Environment Variables (Recommended for single-user)**
 
-Add credentials to `.env` file and the user will be created automatically on startup:
+```bash
+# Default User - Auto-created on startup
+DEFAULT_USER_USERNAME=myusername
+DEFAULT_USER_ABS_API_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+# Generate in Audiobookshelf: Settings > Account > Generate API Token
+
+DEFAULT_USER_BOOKWYRM_USERNAME=mybookwyrmuser
+DEFAULT_USER_BOOKWYRM_PASSWORD=MySecurePass123!
+# Your BookWyrm login credentials
+```
+
+**Method 2: API Registration (Multi-user setup)**
+
+See "User Management" section below for API usage.
+
+#### Optional Variables
+
+```bash
+# === Sync Behavior ===
+AUTO_ADD_BOOKS=true
+# Automatically add books to BookWyrm when matched (default: true)
+# If false, books require manual approval via API
+
+PAUSE_DETECTION_MINUTES=2
+# Minutes of inactivity before treating session as paused (default: 2)
+
+MIN_PROGRESS_CHANGE=5
+# Minimum progress % change to trigger sync (default: 5)
+
+MAX_PROGRESS_CHANGE=25
+# Maximum progress % change in single update (default: 25)
+# Prevents accidental skips from triggering completion
+
+BOOKWYRM_DAILY_LIMIT=20
+# Maximum books to create per day (default: 20)
+# BookWyrm rate limit to prevent spam
+
+# === Timezone ===
+SYNC_TIMEZONE=America/New_York
+# IANA timezone for converting ABS timestamps to BookWyrm dates
+# Used for start_date and finish_date fields
+# Examples: America/New_York, Europe/London, Asia/Tokyo
+
+# === Monitoring (Optional) ===
+ENABLE_NTFY=false
+NTFY_URL=https://ntfy.sh/your-topic-name
+# Push notifications for book events (added, completed, errors)
+
+ENABLE_WEBHOOKS=false
+WEBHOOK_URL=https://your-webhook.com/endpoint
+# Custom webhook for integration with other services
+
+LOG_LEVEL=INFO
+# Logging verbosity: DEBUG, INFO, WARNING, ERROR, CRITICAL
+```
+
+### User Management
+
+#### Option 1: Default User (Recommended for single-user)
+
+Add credentials to `.env` and the user will be created automatically on startup:
 
 ```bash
 DEFAULT_USER_USERNAME=myusername
@@ -144,9 +209,7 @@ DEFAULT_USER_BOOKWYRM_USERNAME=mybookwyrmuser
 DEFAULT_USER_BOOKWYRM_PASSWORD=MySecurePass123!
 ```
 
-**Option 2: API Registration (Multi-user setup)**
-
-Use the API to register users manually:
+#### Option 2: API Registration (Multi-user setup)
 
 ```bash
 curl -X POST http://localhost:8000/api/users \
@@ -159,30 +222,103 @@ curl -X POST http://localhost:8000/api/users \
   }'
 ```
 
-**Getting your Audiobookshelf API Key:**
+#### Getting Your Audiobookshelf API Key
+
 1. Open Audiobookshelf web interface
-2. Go to Settings > Account
-3. Click "Generate API Token"
+2. Navigate to **Settings** → **Account**
+3. Click **"Generate API Token"**
 4. Copy the token (starts with `eyJhbGciO...`)
 
-**Password Requirements:**
-- Minimum 12 characters
-- At least 1 uppercase letter
-- At least 1 lowercase letter
-- At least 1 number
-- At least 1 special character
+**Note**: API tokens are preferred over passwords for security and don't require re-authentication.
+
+---
+
+## 🔧 How It Works
+
+### Sync Flow
+
+```
+1. User plays audiobook in Audiobookshelf
+2. Progress Poller (every 60s) detects progress changes
+3. Service checks if book exists in BookWyrm:
+   a. If NO → Match book by ISBN/ASIN → Create in BookWyrm → Add to reading shelf
+   b. If YES → Update progress in BookWyrm
+4. On completion (100% + finish date):
+   a. Mark book as finished in BookWyrm
+   b. Move to "read" shelf
+   c. Set completion date from ABS
+5. Sync state saved to database
+```
+
+### Book Matching Strategy
+
+The service tries multiple strategies to match Audiobookshelf books to BookWyrm books:
+
+1. **ISBN Match** (highest confidence)
+   - Searches BookWyrm by ISBN-10 or ISBN-13
+   - Exact match required
+
+2. **ASIN Match** (high confidence)
+   - Uses Amazon Standard Identification Number
+   - Searches BookWyrm by ASIN
+
+3. **Manual Mapping** (user-defined)
+   - User explicitly maps ABS book → BookWyrm book
+   - See "Manual Book Mapping" section below
+
+4. **Future: Fuzzy Title+Author Match** (planned)
+   - Fallback for books without ISBN/ASIN
+   - Uses string similarity algorithms
+
+### Progress Detection
+
+The service tracks several signals to determine when to sync:
+
+- **Progress Change**: >5% progress delta triggers update
+- **Pause Detection**: 2+ minutes of inactivity
+- **Completion Detection**: 100% progress + `finishedAt` timestamp
+- **Rate Limiting**: Max 20 books created per day (BookWyrm limit)
+
+### Database Schema
+
+```
+users
+├─ id (primary key)
+├─ username (Audiobookshelf username)
+├─ abs_api_key (encrypted)
+├─ bookwyrm_username
+├─ bookwyrm_password (encrypted)
+└─ bookwyrm_session_cookie (encrypted)
+
+book_mappings
+├─ id (primary key)
+├─ user_id (foreign key)
+├─ abs_library_item_id (UUID from Audiobookshelf)
+├─ bookwyrm_book_id (BookWyrm book ID)
+├─ bookwyrm_readthrough_id (BookWyrm reading session ID)
+├─ created_at
+└─ last_synced
+
+sync_state
+├─ id (primary key)
+├─ user_id (foreign key)
+├─ abs_library_item_id
+├─ last_progress (0-100%)
+├─ last_synced_at
+└─ status (reading, paused, finished)
+```
 
 ---
 
 ## 📚 Manual Book Mapping
 
-When automatic book matching fails (no ISBN/ASIN match, poor title/author match), you can manually create a mapping between an Audiobookshelf book and a BookWyrm book.
+When automatic book matching fails (no ISBN/ASIN match), you can manually create a mapping.
 
 ### When Do You Need Manual Mapping?
 
-- Book exists in both systems but has different metadata (different ISBN, missing ASIN, etc.)
-- Fuzzy matching confidence is too low (<80%)
-- You want to force a specific mapping
+- Book exists in both systems but has different metadata
+- Book missing ISBN/ASIN in Audiobookshelf
+- You want to force a specific BookWyrm edition
 
 ### How to Create a Manual Mapping
 
@@ -196,57 +332,38 @@ docker logs audiobook-sync | grep "No mapping found"
 # No mapping found for book: Task Force Hammer (ID: dae3ab63-69e1-4634-84ce-64555c7129fe)
 ```
 
-The ID is the UUID in parentheses: `dae3ab63-69e1-4634-84ce-64555c7129fe`
+The ID is the UUID: `dae3ab63-69e1-4634-84ce-64555c7129fe`
 
 **Step 2: Find the BookWyrm Book ID**
 
-1. Search for the book on your BookWyrm instance (e.g., bookwyrm.social)
+1. Search for the book on your BookWyrm instance
 2. Open the book's page
-3. Look at the URL: `https://bookwyrm.social/book/1894739`
+3. Look at the URL: `https://bookwyrm.webbs.page/book/1894739`
 4. The book ID is the number at the end: `1894739`
 
 **Step 3: Create the Mapping**
 
-Use the `manual_map_book.py` utility script:
+Use the `manual_map_book.py` utility:
 
 ```bash
-# Syntax: python3 manual_map_book.py <abs_library_item_id> <bookwyrm_book_id>
+python3 manual_map_book.py <abs_library_item_id> <bookwyrm_book_id>
 python3 manual_map_book.py dae3ab63-69e1-4634-84ce-64555c7129fe 1894739
 ```
 
 **Output:**
 ```
 ✓ Successfully created manual mapping:
-  Audiobookshelf: Task Force Hammer (dae3ab63-69e1-4634-84ce-64555c7129fe)
-  BookWyrm: Task Force Hammer (Book ID: 1894739)
+  Audiobookshelf: Task Force Hammer
+  BookWyrm: Book ID 1894739
 ```
 
-**Step 4: Verify the Mapping**
-
-The next time progress updates for that book, it will sync to BookWyrm automatically:
-
-```bash
-# Watch logs for sync activity
-docker logs audiobook-sync -f | grep "Task Force Hammer"
-```
-
-### Future Improvement: API Endpoint
-
-Manual mapping via API endpoint is planned for Phase 6.5:
-
-```bash
-# Coming soon:
-curl -X POST http://localhost:8000/api/mappings \
-  -H "Content-Type: application/json" \
-  -d '{
-    "abs_library_item_id": "dae3ab63-69e1-4634-84ce-64555c7129fe",
-    "bookwyrm_book_id": 1894739
-  }'
-```
+The next progress update will automatically sync to BookWyrm.
 
 ---
 
 ## 🔧 Development
+
+See **[AGENTS.md](AGENTS.md)** for comprehensive coding guidelines.
 
 ### Setup Development Environment
 
@@ -259,13 +376,14 @@ source venv/bin/activate
 pip install -r requirements.txt
 pip install -r requirements-dev.txt
 
-# Run tests
-pytest tests/ -v --cov=src
+# Install pre-commit hooks
+pre-commit install
 
-# Run linting
-black src/ tests/
-mypy src/
-flake8 src/ tests/
+# Run all checks (formatting, linting, type checking, tests)
+black --check src/ tests/ && \
+mypy src/ && \
+flake8 src/ tests/ && \
+pytest --cov=src --cov-report=html
 
 # Start development server
 uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
@@ -273,59 +391,53 @@ uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
 
 ### Running Tests
 
+See **[AGENTS.md](AGENTS.md)** for detailed test commands.
+
 ```bash
 # All tests
 pytest
 
-# Specific test file
-pytest tests/unit/test_bookwyrm_client.py
+# Unit tests only
+pytest tests/unit/
 
-# With coverage
-pytest --cov=src --cov-report=html
-
-# Integration tests
+# Integration tests (requires running ABS + BookWyrm)
 pytest tests/integration/ -v
 
-# E2E tests (requires running services)
-pytest tests/e2e/ -v
+# E2E tests (requires full stack)
+pytest tests/e2e/ -v --e2e
+
+# Specific test
+pytest tests/unit/test_book_matcher.py::test_match_by_isbn -v
+
+# With coverage report
+pytest --cov=src --cov-report=html
+open htmlcov/index.html
 ```
 
 ---
 
-## 📖 Implementation Guide
+## 🎓 Technical Documentation
 
-This project is designed to be implemented by AI agents working in parallel. See **[IMPLEMENTATION.md](IMPLEMENTATION.md)** for detailed phase-by-phase instructions.
+For developers and system architects:
 
-### Implementation Phases
-
-1. **Phase 1**: Core Infrastructure (Week 1)
-2. **Phase 2**: ABS WebSocket Client (Week 2)
-3. **Phase 3**: BookWyrm Session Auth (Week 2-3)
-4. **Phase 4**: BookWyrm Client (Week 3)
-5. **Phase 4.5**: Multi-User Support (Week 3-4)
-6. **Phase 5**: Book Matching (Week 4)
-7. **Phase 6**: Progress Sync Logic (Week 4-5)
-8. **Phase 6.5**: Manual Mapping API (Week 5)
-9. **Phase 7**: BookWyrm Instance Setup (Week 5-6)
-10. **Phase 7.5**: Monitoring & Alerts (Week 6)
-11. **Phase 8**: Error Handling (Week 6-7)
-12. **Phase 8.5**: Import/Export Utilities (Week 7)
-13. **Phase 9**: Testing (Week 7-8)
-14. **Phase 10**: Documentation (Week 8)
-15. **Phase 11**: Deployment (Week 8)
-
-**Total Timeline**: 8 weeks
+- **[ARCHITECTURE.md](ARCHITECTURE.md)** - System design, component interactions, data flow
+- **[AGENTS.md](AGENTS.md)** - Development guidelines, testing strategy, code standards
+- **[DEPLOYMENT.md](DEPLOYMENT.md)** - Production deployment with Docker Compose
+- **[TROUBLESHOOT.md](TROUBLESHOOT.md)** - Debugging guide and known issues
 
 ---
 
 ## 🔐 Security
 
-- ✅ All passwords encrypted with Fernet (cryptography library)
-- ✅ Session cookies encrypted before database storage
-- ✅ No secrets in git (`.env` excluded)
-- ✅ CSRF token validation for all BookWyrm POST requests
-- ✅ Rate limiting to prevent abuse
-- ✅ Input validation with Pydantic schemas
+- ✅ **Encrypted credentials**: All passwords and session cookies encrypted with Fernet (AES-128)
+- ✅ **No secrets in git**: `.env` files excluded via `.gitignore`
+- ✅ **CSRF protection**: All BookWyrm POST requests include CSRF tokens
+- ✅ **Rate limiting**: Built-in throttling to respect BookWyrm API limits
+- ✅ **Input validation**: Pydantic schemas validate all API inputs
+- ✅ **SSRF protection**: URL validation prevents internal network access
+- ✅ **Pre-commit hooks**: Detect secrets, private keys, and security issues before commit
+
+**Important**: Keep your `ENCRYPTION_KEY` secret and backed up. You cannot recover encrypted credentials without it.
 
 ---
 
@@ -334,46 +446,101 @@ This project is designed to be implemented by AI agents working in parallel. See
 ### Health Endpoints
 
 ```bash
-# Health check
-GET /health
+# Health check (simple up/down)
+curl http://localhost:8000/health
+# Response: {"status": "healthy"}
 
-# Detailed status
-GET /status
+# Detailed status (database, connections)
+curl http://localhost:8000/status
+# Response: {
+#   "status": "healthy",
+#   "database": "connected",
+#   "version": "1.0.0"
+# }
 
-# Prometheus metrics
-GET /metrics
+# Prometheus metrics (for Grafana)
+curl http://localhost:8000/metrics
 ```
 
-### ntfy Notifications
+### ntfy Notifications (Optional)
 
-Receive notifications for:
-- 📗 Book added to BookWyrm
-- ✅ Book completed
-- ⚠️ Sync failures
-- 🔐 Authentication errors
-- 📊 Daily summary
+Configure push notifications for important events:
 
-### Webhooks
+```bash
+# In .env
+ENABLE_NTFY=true
+NTFY_URL=https://ntfy.sh/your-unique-topic-name
+```
 
-Send events to custom endpoints:
-- `book.added` - New book matched and added
+Notifications sent for:
+- 📗 **Book added** - New book matched and added to BookWyrm
+- ✅ **Book completed** - Reading finished, moved to "read" shelf
+- ⚠️ **Sync failures** - BookWyrm API errors, authentication issues
+- 🔐 **Authentication errors** - Login failures, expired sessions
+
+Subscribe to notifications:
+- **Mobile**: Install ntfy app ([iOS](https://apps.apple.com/app/ntfy/id1625396347) / [Android](https://play.google.com/store/apps/details?id=io.heckel.ntfy))
+- **Web**: Visit `https://ntfy.sh/your-unique-topic-name`
+- **Desktop**: `ntfy subscribe your-unique-topic-name`
+
+### Webhooks (Optional)
+
+Send events to custom endpoints for integration with other services:
+
+```bash
+# In .env
+ENABLE_WEBHOOKS=true
+WEBHOOK_URL=https://your-webhook-endpoint.com/sync-events
+```
+
+Event types:
+- `book.added` - New book matched and added to BookWyrm
 - `book.completed` - Book finished
+- `progress.updated` - Progress synced to BookWyrm
 - `sync.failed` - Sync operation failed
-- `user.added` - New user created
+
+Example payload:
+```json
+{
+  "event": "book.completed",
+  "timestamp": "2026-02-19T15:30:00Z",
+  "user": "myusername",
+  "book": {
+    "title": "Project Hail Mary",
+    "author": "Andy Weir",
+    "abs_id": "dae3ab63-69e1-4634-84ce-64555c7129fe",
+    "bookwyrm_id": 1894739
+  }
+}
+```
 
 ---
 
 ## 🤝 Contributing
 
-See **[AGENTS.md](AGENTS.md)** for coding guidelines and standards.
+Contributions welcome! See **[AGENTS.md](AGENTS.md)** for coding guidelines.
 
-### Code Quality
+### Code Quality Standards
 
 - **Formatting**: Black (line length 88)
 - **Type Checking**: mypy with strict mode
-- **Linting**: flake8
-- **Testing**: pytest with >80% coverage requirement
+- **Linting**: flake8 + ruff
+- **Testing**: pytest with >80% coverage
 - **Documentation**: Google-style docstrings
+- **Pre-commit hooks**: Automatically enforce standards
+
+### Before Submitting PR
+
+```bash
+# Run all checks
+pre-commit run --all-files
+
+# Ensure tests pass
+pytest --cov=src --cov-report=term-missing
+
+# Update TROUBLESHOOT.md if fixing bugs
+# Include: Symptom, Root Cause, Solution, Status
+```
 
 ---
 
@@ -392,31 +559,66 @@ MIT License - See LICENSE file for details
 
 ---
 
-## 📞 Support
+## 📞 Support & Troubleshooting
 
-- **Issues**: Create an issue on GitHub
-- **Documentation**: See docs/ folder (post-implementation)
-- **Discussions**: GitHub Discussions
+- **Known Issues**: See **[TROUBLESHOOT.md](TROUBLESHOOT.md)** for common problems and fixes
+- **Deployment Guide**: See **[DEPLOYMENT.md](DEPLOYMENT.md)** for production setup
+- **Architecture**: See **[ARCHITECTURE.md](ARCHITECTURE.md)** for system design
+- **GitHub Issues**: Report bugs or request features
+
+### Common Issues
+
+**Authentication Failures**
+- Check BookWyrm credentials in `.env`
+- Verify BookWyrm Anubis DDoS protection bypass is working
+- Check logs: `docker logs audiobook-sync | grep -i auth`
+
+**Books Not Syncing**
+- Verify book has ISBN or ASIN in Audiobookshelf metadata
+- Check daily rate limit (max 20 books/day)
+- Create manual mapping if auto-match fails
+- Check logs: `docker logs audiobook-sync -f`
+
+**Progress Not Updating**
+- Verify progress change exceeds `MIN_PROGRESS_CHANGE` (default 5%)
+- Check for pause detection timeout (default 2 minutes)
+- Verify book mapping exists in database
 
 ---
 
 ## 🗺️ Roadmap
 
-### Current Release (v1.0)
-- ✅ Real-time progress sync
-- ✅ Multi-user support
-- ✅ Manual mapping interface
-- ✅ ntfy notifications
-- ✅ Prometheus metrics
+### Current Release (v1.0) - ✅ Implemented
 
-### Future Enhancements
-- [ ] Two-way sync (BookWyrm → ABS)
-- [ ] Review/rating synchronization
-- [ ] Custom shelf mapping
-- [ ] Web dashboard UI
-- [ ] Machine learning for book matching
-- [ ] Support for additional platforms
+- ✅ Real-time progress sync via polling (60s interval)
+- ✅ Multi-user support with encrypted credentials
+- ✅ Automatic book matching by ISBN/ASIN
+- ✅ Manual mapping utility for unmatched books
+- ✅ BookWyrm Anubis DDoS protection bypass
+- ✅ Start date and finish date preservation
+- ✅ Cover image upload from Audiobookshelf
+- ✅ Rate limiting (20 books/day)
+- ✅ Comprehensive logging and error handling
+
+### Planned Enhancements (v2.0)
+
+- [ ] **Web Dashboard UI** - View sync status, manage mappings
+- [ ] **WebSocket Support** - Real-time sync instead of polling
+- [ ] **Two-way Sync** - BookWyrm → Audiobookshelf progress updates
+- [ ] **Review Sync** - Copy ratings/reviews between platforms
+- [ ] **Custom Shelf Mapping** - Map ABS collections to BookWyrm shelves
+- [ ] **Fuzzy Title+Author Matching** - Fallback for books without ISBN/ASIN
+- [ ] **Import/Export Utilities** - Backup and restore mappings
+- [ ] **Prometheus Metrics** - Detailed monitoring for Grafana
+- [ ] **Health Check Dashboard** - Real-time service status
+
+### Future Considerations
+
+- [ ] Machine learning for book matching confidence
+- [ ] Support for additional platforms (Calibre, Plex)
+- [ ] GraphQL API for advanced integrations
+- [ ] Mobile app for manual mapping on-the-go
 
 ---
 
-**Ready to implement?** Start with **[IMPLEMENTATION.md](IMPLEMENTATION.md)** Phase 1!
+**Ready to deploy?** See **[DEPLOYMENT.md](DEPLOYMENT.md)** for production setup instructions!
