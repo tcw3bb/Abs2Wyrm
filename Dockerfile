@@ -74,6 +74,7 @@ WORKDIR /app
 
 # Copy application code
 COPY src/ /app/src/
+COPY scripts/ /app/scripts/
 
 # Create data and logs directories
 RUN mkdir -p /data/logs && \
