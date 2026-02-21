@@ -29,6 +29,9 @@ The service has been fully implemented, tested with a local BookWyrm instance, a
 
 - 🎧 **Real-time sync** via WebSocket connection to Audiobookshelf
 - 📚 **Automatic book matching** using ISBN, ASIN, or fuzzy title+author matching
+- 🆕 **Automatic book creation** in BookWyrm for niche/self-published audiobooks
+- 🔍 **Metadata validation** with auto-fix workflow (ABS Quick Match, rescan, external ISBN lookup)
+- 📦 **Bulk sync utility** to backfill finished books from Audiobookshelf
 - 🔄 **Smart progress detection** with configurable pause detection and progress deltas
 - 👥 **Multi-user support** - multiple users can sync independently
 - 🔒 **Privacy-focused** - self-hosted, encrypted credentials, no third-party data sharing
@@ -90,6 +93,12 @@ curl http://localhost:8000/health
 
 # View logs
 docker-compose logs -f audiobook-sync
+
+# (Optional) Validate your Audiobookshelf metadata before first sync
+./scripts/validate_abs_metadata.sh
+
+# (Optional) Backfill finished books from Audiobookshelf
+./scripts/sync_finished_books.sh --period=year
 ```
 
 For detailed production deployment instructions, see **[DEPLOYMENT.md](DEPLOYMENT.md)**.
@@ -361,6 +370,216 @@ The next progress update will automatically sync to BookWyrm.
 
 ---
 
+## 📦 Bulk Sync & Validation Tools
+
+### Validating Audiobookshelf Metadata
+
+Before syncing books, it's recommended to validate your Audiobookshelf library metadata to ensure books have the required fields for successful syncing.
+
+**What the validator checks:**
+
+- **ERROR level** (blocks sync):
+  - Missing title or author
+  - Invalid duration (≤0 or missing)
+  - Invalid ISBN format
+- **WARNING level** (may affect matching):
+  - Missing ISBN (will use fuzzy matching)
+  - Missing cover image
+  - Missing description
+- **INFO level** (nice to have):
+  - Missing subtitle, publisher, or publication year
+
+**Auto-fix workflow** (enabled by default):
+
+1. **ABS Quick Match** - Fetches metadata from Audible, Google Books, iTunes, OpenLibrary, Audnexus, Fantlab
+2. **ABS Rescan** - Re-scans audiobook files if admin user (doesn't work for single-file audiobooks)
+3. **External ISBN Lookup** - Queries OpenLibrary and Google Books APIs for missing data
+
+**Run from outside Docker:**
+
+```bash
+# Validate and auto-fix all issues (recommended)
+./scripts/validate_abs_metadata.sh
+
+# Validate only, don't auto-fix
+./scripts/validate_abs_metadata.sh --no-auto-fix
+
+# Show all issues including INFO level
+./scripts/validate_abs_metadata.sh --show-all
+
+# Validate specific user
+./scripts/validate_abs_metadata.sh --user-id=1
+```
+
+**Run from inside Docker:**
+
+```bash
+# Enter the container
+docker exec -it audiobook-sync bash
+
+# Run validation
+python /app/scripts/validate_abs_metadata.py
+
+# Or with options
+python /app/scripts/validate_abs_metadata.py --no-auto-fix
+```
+
+**Output example:**
+
+```
+🔍 Scanning Audiobookshelf library for metadata issues...
+
+📊 Scan Results:
+   Total books scanned: 125
+   Issues found: 8
+   ├─ ERROR:   3
+   ├─ WARNING: 4
+   └─ INFO:    1
+
+🔧 Auto-fix enabled. Attempting to fix issues...
+
+✓ Fixed: The Wandering Inn (duration updated from ABS Quick Match)
+✓ Fixed: He Who Fights With Monsters (ISBN added from Google Books)
+⚠ Could not fix: Some Book Title (no ISBN available for lookup)
+
+📋 Summary:
+   Fixed: 2/3 ERROR issues
+   Remaining: 1 ERROR, 4 WARNING, 1 INFO
+
+⚠ Unfixed ERROR issues detected. Fix these before syncing:
+   1. Some Book Title (ID: abc-123) - Missing author
+```
+
+**Exit codes:**
+- `0` - All ERROR issues fixed or none found
+- `1` - Unfixed ERROR issues remain (blocks sync)
+
+### Syncing Finished Audiobooks
+
+Use the bulk sync script to backfill finished books from Audiobookshelf to BookWyrm. This is useful when you first set up the service or want to catch up on historical reading data.
+
+**Important**: Before running bulk sync, validate your metadata first (see above).
+
+**Features:**
+- Automatically creates books in BookWyrm if they don't exist (when `ENABLE_BOOK_CREATE=true` and `BOOK_CREATE_APPROVAL_MODE=none`)
+- Respects daily rate limits (max 20 books created per day)
+- Secondary fuzzy matching prevents duplicate book creation
+- Preserves finish dates from Audiobookshelf
+- Shows detailed progress and summary
+
+**Run from outside Docker:**
+
+```bash
+# Sync books finished in last year (default)
+./scripts/sync_finished_books.sh
+
+# Sync books finished in last month
+./scripts/sync_finished_books.sh --period=month
+
+# Sync ALL finished books ever (use with caution on large libraries)
+./scripts/sync_finished_books.sh --period=all
+
+# Preview what would happen (dry-run, no changes)
+./scripts/sync_finished_books.sh --dry-run
+
+# Skip confirmation prompt
+./scripts/sync_finished_books.sh --force
+
+# Sync specific user
+./scripts/sync_finished_books.sh --user-id=1
+```
+
+**Run from inside Docker:**
+
+```bash
+# Enter the container
+docker exec -it audiobook-sync bash
+
+# Run sync script
+python /app/scripts/sync_finished_books.py
+
+# Or with options
+python /app/scripts/sync_finished_books.py --period=month --dry-run
+```
+
+**Output example:**
+
+```
+🔍 Finding finished books from Audiobookshelf...
+
+📊 Summary:
+   User: myusername
+   Period: Last year (since 2025-02-21)
+   Finished books found: 47
+   Already synced: 42
+   Need sync: 5
+
+📚 Books to sync:
+   1. Project Hail Mary by Andy Weir (finished: 2026-01-15)
+   2. The Wandering Inn, Vol. 1 by pirateaba (finished: 2026-02-03)
+   3. He Who Fights With Monsters by Shirtaloon (finished: 2026-02-10)
+   4. Dungeon Crawler Carl by Matt Dinniman (finished: 2026-02-14)
+   5. Beware of Chicken by Casualfarmer (finished: 2026-02-18)
+
+⚠ This will:
+   • Create books in BookWyrm if they don't exist
+   • Mark them as finished with dates from Audiobookshelf
+   • Add them to your "read" shelf
+
+Continue? [y/N]: y
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📖 Syncing: Project Hail Mary
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✓ Found in BookWyrm (ID: 1894739)
+✓ Created mapping
+✓ Marked as finished (2026-01-15)
+✓ Added to "read" shelf
+
+[Progress: 1/5 books]
+...
+```
+
+**Configuration required for automatic book creation:**
+
+Add to your `.env` file:
+
+```bash
+# Enable automatic book creation in BookWyrm
+ENABLE_BOOK_CREATE=true
+
+# Auto-approve book creation (no manual approval needed)
+BOOK_CREATE_APPROVAL_MODE=none
+```
+
+**Important notes:**
+
+- Run validation first to ensure metadata quality
+- Books without title/author will be skipped (ERROR level)
+- Books without ISBN will use fuzzy matching (may create duplicates if match confidence is low)
+- Secondary fuzzy match at 0.6 threshold prevents most duplicates
+- Rate limit: Max 20 books created per day (BookWyrm API limit)
+- If a book fails to create, check TROUBLESHOOT.md for debugging
+
+**Recommended workflow:**
+
+```bash
+# 1. Validate metadata first
+./scripts/validate_abs_metadata.sh
+
+# 2. Preview sync to see what would happen
+./scripts/sync_finished_books.sh --dry-run
+
+# 3. Run actual sync
+./scripts/sync_finished_books.sh
+
+# 4. Check logs if any issues
+docker logs audiobook-sync | tail -100
+```
+
+---
+
 ## 🔧 Development
 
 See **[AGENTS.md](AGENTS.md)** for comprehensive coding guidelines.
@@ -574,8 +793,11 @@ MIT License - See LICENSE file for details
 - Check logs: `docker logs audiobook-sync | grep -i auth`
 
 **Books Not Syncing**
-- Verify book has ISBN or ASIN in Audiobookshelf metadata
+- Run validation script first: `./scripts/validate_abs_metadata.sh`
+- Verify book has ISBN or ASIN in Audiobookshelf metadata (or enable fuzzy matching)
+- Check if book has required fields (title, author, valid duration)
 - Check daily rate limit (max 20 books/day)
+- Verify `ENABLE_BOOK_CREATE=true` and `BOOK_CREATE_APPROVAL_MODE=none` in `.env`
 - Create manual mapping if auto-match fails
 - Check logs: `docker logs audiobook-sync -f`
 
@@ -599,6 +821,9 @@ MIT License - See LICENSE file for details
 - ✅ Cover image upload from Audiobookshelf
 - ✅ Rate limiting (20 books/day)
 - ✅ Comprehensive logging and error handling
+- ✅ **Automatic book creation** in BookWyrm for niche/self-published audiobooks
+- ✅ **Metadata validation** script with auto-fix workflow (ABS Quick Match, rescan, external ISBN lookup)
+- ✅ **Bulk sync utility** for backfilling finished books
 
 ### Planned Enhancements (v2.0)
 
@@ -607,7 +832,6 @@ MIT License - See LICENSE file for details
 - [ ] **Two-way Sync** - BookWyrm → Audiobookshelf progress updates
 - [ ] **Review Sync** - Copy ratings/reviews between platforms
 - [ ] **Custom Shelf Mapping** - Map ABS collections to BookWyrm shelves
-- [ ] **Fuzzy Title+Author Matching** - Fallback for books without ISBN/ASIN
 - [ ] **Import/Export Utilities** - Backup and restore mappings
 - [ ] **Prometheus Metrics** - Detailed monitoring for Grafana
 - [ ] **Health Check Dashboard** - Real-time service status
