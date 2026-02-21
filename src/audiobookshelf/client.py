@@ -516,6 +516,21 @@ class AudiobookshelfClient:
         )
         cover_url = self._build_abs_cover_url(item_id, cover_path)
 
+        # Extract duration from media
+        duration = media.get("duration")
+
+        # Extract publisher - handle both string and array
+        publisher = metadata.get("publisher")
+        if not publisher:
+            publishers = metadata.get("publishers", [])
+            if isinstance(publishers, list) and len(publishers) > 0:
+                publisher = publishers[0] if isinstance(publishers[0], str) else None
+
+        # Extract published year
+        published_year = metadata.get("publishedYear") or metadata.get("publishDate")
+        if published_year and not isinstance(published_year, str):
+            published_year = str(published_year)
+
         return LibraryMetadata(
             id=data.get("id", ""),
             title=metadata.get("title", "Unknown"),
@@ -523,6 +538,11 @@ class AudiobookshelfClient:
             isbn=metadata.get("isbn"),
             asin=metadata.get("asin"),
             cover_url=cover_url,
+            duration=duration,
+            description=metadata.get("description"),
+            subtitle=metadata.get("subtitle"),
+            publisher=publisher,
+            published_year=published_year,
         )
 
     def _build_abs_cover_url(self, item_id: str, cover_path: str | None) -> str | None:
@@ -589,6 +609,104 @@ class AudiobookshelfClient:
 
         except aiohttp.ClientError as e:
             raise AudiobookshelfError(f"HTTP error getting library items: {e}") from e
+
+    async def match_library_item(
+        self,
+        library_item_id: str,
+        provider: str = "audible",
+        override_cover: bool = True,
+        override_details: bool = True,
+    ) -> dict[str, Any]:
+        """
+        Trigger Quick Match to fetch metadata from external provider.
+
+        This calls Audiobookshelf's "Quick Match" feature to fetch metadata
+        from providers like Audible, Google Books, iTunes, etc.
+
+        Requires admin privileges.
+
+        Args:
+            library_item_id: ABS library item ID
+            provider: Metadata provider (audible, google, itunes, openlibrary, audnexus, fantlab)
+            override_cover: Replace existing cover image
+            override_details: Replace existing metadata
+
+        Returns:
+            {"updated": true} or {"warning": "No match found"}
+
+        Raises:
+            AudiobookshelfError: If request fails or admin privileges required
+            AuthenticationError: If not authenticated
+        """
+        if not self._token:
+            raise AuthenticationError("Not authenticated")
+
+        session = await self._get_http_session()
+        headers = {"Authorization": f"Bearer {self._token}"}
+
+        try:
+            async with session.post(
+                f"{self.base_url}/api/items/{library_item_id}/match",
+                headers=headers,
+                json={
+                    "provider": provider,
+                    "overrideCover": override_cover,
+                    "overrideDetails": override_details,
+                },
+            ) as response:
+                if response.status == 200:
+                    return await response.json()  # type: ignore[no-any-return]
+                if response.status == 403:
+                    raise AudiobookshelfError(
+                        "Admin privileges required for metadata matching"
+                    )
+                text = await response.text()
+                raise AudiobookshelfError(f"Match failed ({response.status}): {text}")
+
+        except aiohttp.ClientError as e:
+            raise AudiobookshelfError(f"HTTP error during metadata match: {e}") from e
+
+    async def scan_library_item(self, library_item_id: str) -> dict[str, Any]:
+        """
+        Rescan library item files to update metadata.
+
+        Rescans the audiobook files on disk to detect duration, chapters, etc.
+
+        Requires admin privileges.
+        Does NOT work for single-file audiobooks.
+
+        Args:
+            library_item_id: ABS library item ID
+
+        Returns:
+            {"result": "UPDATED"} (or NOTHING, ADDED, REMOVED, UPTODATE)
+
+        Raises:
+            AudiobookshelfError: If request fails or not supported
+            AuthenticationError: If not authenticated
+        """
+        if not self._token:
+            raise AuthenticationError("Not authenticated")
+
+        session = await self._get_http_session()
+        headers = {"Authorization": f"Bearer {self._token}"}
+
+        try:
+            async with session.post(
+                f"{self.base_url}/api/items/{library_item_id}/scan",
+                headers=headers,
+            ) as response:
+                if response.status == 200:
+                    return await response.json()  # type: ignore[no-any-return]
+                if response.status == 403:
+                    raise AudiobookshelfError("Admin privileges required for scanning")
+                if response.status == 500:
+                    raise AudiobookshelfError("Cannot scan single-file library items")
+                text = await response.text()
+                raise AudiobookshelfError(f"Scan failed ({response.status}): {text}")
+
+        except aiohttp.ClientError as e:
+            raise AudiobookshelfError(f"HTTP error during library scan: {e}") from e
 
     @property
     def is_connected(self) -> bool:

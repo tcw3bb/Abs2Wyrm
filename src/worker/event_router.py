@@ -11,6 +11,7 @@ from typing import Any
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.audiobookshelf.client import AudiobookshelfClient
 from src.bookwyrm.client import BookWyrmClient
 from src.database.models import User
 from src.matching import BookMatcher
@@ -49,6 +50,7 @@ class EventRouter:
         bookwyrm_client: BookWyrmClient,
         book_matcher: BookMatcher,
         pause_detector: PauseDetector,
+        audiobookshelf_client: AudiobookshelfClient | None = None,
     ):
         """
         Initialize event router.
@@ -57,10 +59,12 @@ class EventRouter:
             bookwyrm_client: BookWyrm API client.
             book_matcher: Book matching service.
             pause_detector: Pause detection service.
+            audiobookshelf_client: Optional Audiobookshelf API client (required for auto-book creation).
         """
         self.bookwyrm_client = bookwyrm_client
         self.book_matcher = book_matcher
         self.pause_detector = pause_detector
+        self.audiobookshelf_client = audiobookshelf_client
 
     async def validate_and_route(
         self,
@@ -98,11 +102,19 @@ class EventRouter:
             }
 
             # 3. Create ProgressSyncer instance with user's auto_add threshold
+            # Note: audiobookshelf_client is required for auto-book creation feature
+            if not self.audiobookshelf_client:
+                logger.warning(
+                    "EventRouter initialized without AudiobookshelfClient - "
+                    "automatic book creation will not be available"
+                )
+
             syncer = ProgressSyncer(
                 bookwyrm_client=self.bookwyrm_client,
                 book_matcher=self.book_matcher,
                 pause_detector=self.pause_detector,
                 db_session=db_session,
+                audiobookshelf_client=self.audiobookshelf_client,  # type: ignore
                 auto_add_threshold=0.90,  # Could be user-configurable
             )
 

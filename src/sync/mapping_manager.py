@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.audiobookshelf.client import AudiobookshelfClient
 from src.bookwyrm.client import BookWyrmClient
 from src.config import get_settings
 from src.constants import (
@@ -42,6 +43,7 @@ class MappingManager:
         bookwyrm_client: BookWyrmClient,
         book_matcher: BookMatcher,
         db_session: AsyncSession,
+        audiobookshelf_client: AudiobookshelfClient,
         auto_add_threshold: float = CONFIDENCE_AUTO_ADD_THRESHOLD,
     ):
         """
@@ -51,11 +53,13 @@ class MappingManager:
             bookwyrm_client: BookWyrm API client.
             book_matcher: Book matching service.
             db_session: Database session.
+            audiobookshelf_client: Audiobookshelf API client.
             auto_add_threshold: Minimum confidence for auto-add (default CONFIDENCE_AUTO_ADD_THRESHOLD).
         """
         self.bookwyrm_client = bookwyrm_client
         self.book_matcher = book_matcher
         self.db_session = db_session
+        self.audiobookshelf_client = audiobookshelf_client
         self.auto_add_threshold = auto_add_threshold
 
         # Database lock for concurrent operations
@@ -182,16 +186,152 @@ class MappingManager:
 
         if not match_result.success:
             settings = get_settings()
-            create_book_url = f"https://{settings.bookwyrm_domain}/create-book"
             title = abs_book.get("title", "Unknown")
             author = abs_book.get("author", "Unknown")
             isbn = abs_book.get("isbn", "N/A")
             asin = abs_book.get("asin", "N/A")
 
             logger.warning(
-                f"❌ No match found for '{title}' by {author} "
+                f"❌ No primary match found for '{title}' by {author} "
                 f"(ISBN: {isbn}, ASIN: {asin})"
             )
+
+            # Try automatic book creation if enabled
+            if (
+                settings.enable_book_create
+                and settings.book_create_approval_mode == "none"
+            ):
+                logger.info(f"Attempting automatic book creation for '{title}'...")
+
+                try:
+                    # Secondary fuzzy match check at 0.6 threshold to prevent duplicates
+                    secondary_match = await self.book_matcher.match_book(
+                        abs_book, min_confidence=0.6
+                    )
+                    if secondary_match.success:
+                        logger.warning(
+                            f"⚠️ Potential duplicate detected (confidence: {secondary_match.confidence.score:.3f}): "
+                            f"'{title}' matches existing BookWyrm book {secondary_match.book_id}. "
+                            f"Skipping automatic creation to prevent duplicates."
+                        )
+                        return None
+
+                    # Validate required fields
+                    if not title or title.strip() == "Unknown" or not title.strip():
+                        logger.error("Cannot create book: missing title")
+                        return None
+
+                    if not author or author.strip() == "Unknown" or not author.strip():
+                        logger.error(f"Cannot create book '{title}': missing author")
+                        return None
+
+                    # Get library metadata for additional fields including duration
+                    library_item_id = abs_book.get("id")
+                    if not library_item_id:
+                        logger.error(
+                            f"Cannot create book '{title}': missing library item ID"
+                        )
+                        return None
+
+                    try:
+                        metadata = (
+                            await self.audiobookshelf_client.get_library_metadata(
+                                str(library_item_id)
+                            )
+                        )
+                    except Exception as e:
+                        logger.error(f"Failed to fetch metadata for '{title}': {e}")
+                        return None
+
+                    # Validate duration (if available)
+                    if metadata.duration is not None and metadata.duration <= 0:
+                        logger.error(
+                            f"Cannot create book '{title}': invalid duration {metadata.duration}. "
+                            f"Run validation script to fix: python scripts/validate_abs_metadata.py"
+                        )
+                        return None
+
+                    # Download cover image
+                    cover_bytes = None
+                    cover_filename = None
+                    cover_content_type = None
+
+                    try:
+                        cover_result = await self.audiobookshelf_client.get_cover_image(
+                            str(library_item_id)
+                        )
+                        if cover_result:
+                            cover_bytes, cover_content_type, cover_filename = (
+                                cover_result
+                            )
+                            logger.debug(
+                                f"Downloaded cover image for '{title}' ({len(cover_bytes)} bytes)"
+                            )
+                    except Exception as e:
+                        logger.warning(
+                            f"Failed to download cover for '{title}': {e}, will use URL fallback"
+                        )
+
+                    # Create book in BookWyrm
+                    logger.info(f"Creating book in BookWyrm: '{title}' by {author}")
+
+                    bw_book_id = await self.bookwyrm_client.create_book_from_metadata(
+                        title=title.strip(),
+                        author=author.strip(),
+                        isbn=isbn if isbn != "N/A" else None,
+                        asin=asin if asin != "N/A" else None,
+                        cover_image_bytes=cover_bytes,
+                        cover_image_filename=cover_filename,
+                        cover_image_content_type=cover_content_type,
+                        cover_url=(
+                            abs_book.get("cover_url") if not cover_bytes else None
+                        ),
+                        description=metadata.description,
+                        subtitle=metadata.subtitle,
+                        publishers=metadata.publisher,
+                        published_date=metadata.published_year,
+                        physical_format="AudioBook",
+                    )
+
+                    logger.info(
+                        f"✅ Successfully created book in BookWyrm: {bw_book_id}"
+                    )
+
+                    # Create mapping with perfect confidence (it's a manual creation)
+                    mapping = await self._create_mapping(
+                        user_id=user_id,
+                        abs_book_id=str(library_item_id),
+                        bookwyrm_book_id=bw_book_id,
+                        confidence_score=1.0,
+                        is_manual=False,  # Auto-created, not manually mapped
+                    )
+
+                    # Add book to BookWyrm "reading" shelf
+                    try:
+                        await self.bookwyrm_client.add_to_shelf(
+                            book_id=bw_book_id,
+                            shelf_name="reading",
+                            start_date=start_date,
+                        )
+                        logger.info(
+                            f"Added book {bw_book_id} to 'reading' shelf"
+                            + (f" with start date {start_date}" if start_date else "")
+                        )
+                    except Exception as e:
+                        logger.warning(
+                            f"Failed to add book {bw_book_id} to shelf (may already exist): {e}"
+                        )
+
+                    return mapping
+
+                except Exception as e:
+                    logger.error(
+                        f"Failed to auto-create book '{title}': {e}", exc_info=True
+                    )
+                    # Fall through to manual creation workflow
+
+            # Manual creation workflow (ntfy approval or disabled)
+            create_book_url = f"https://{settings.bookwyrm_domain}/create-book"
             logger.warning(
                 "💡 Tip: This book may not exist in BookWyrm's database. "
                 f"Try manually adding it at {create_book_url} "

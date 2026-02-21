@@ -11,6 +11,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.audiobookshelf.client import AudiobookshelfClient
 from src.bookwyrm.client import BookWyrmClient
 from src.constants import (
     CONFIDENCE_AUTO_ADD_THRESHOLD,
@@ -50,6 +51,7 @@ class ProgressSyncer:
         book_matcher: BookMatcher,
         pause_detector: PauseDetector,
         db_session: AsyncSession,
+        audiobookshelf_client: AudiobookshelfClient,
         auto_add_threshold: float = CONFIDENCE_AUTO_ADD_THRESHOLD,
         circuit_breaker_threshold: int = DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
         circuit_breaker_timeout: float = DEFAULT_CIRCUIT_BREAKER_TIMEOUT,
@@ -62,6 +64,7 @@ class ProgressSyncer:
             book_matcher: Book matching service.
             pause_detector: Pause detection service.
             db_session: Database session.
+            audiobookshelf_client: Audiobookshelf API client.
             auto_add_threshold: Minimum confidence for auto-add (default CONFIDENCE_AUTO_ADD_THRESHOLD).
             circuit_breaker_threshold: Failures before opening circuit (default DEFAULT_CIRCUIT_BREAKER_THRESHOLD).
             circuit_breaker_timeout: Seconds before attempting reset (default DEFAULT_CIRCUIT_BREAKER_TIMEOUT).
@@ -85,6 +88,7 @@ class ProgressSyncer:
             bookwyrm_client=bookwyrm_client,
             book_matcher=book_matcher,
             db_session=db_session,
+            audiobookshelf_client=audiobookshelf_client,
             auto_add_threshold=auto_add_threshold,
         )
         self.sync_state_manager = SyncStateManager(db_session=db_session)

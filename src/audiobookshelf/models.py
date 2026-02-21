@@ -129,6 +129,26 @@ class LibraryMetadata(BaseModel):
         default=None,
         description="Cover image URL or path",
     )
+    duration: float | None = Field(
+        default=None,
+        description="Total duration in seconds",
+    )
+    description: str | None = Field(
+        default=None,
+        description="Book description/summary",
+    )
+    subtitle: str | None = Field(
+        default=None,
+        description="Book subtitle",
+    )
+    publisher: str | None = Field(
+        default=None,
+        description="Publisher name",
+    )
+    published_year: str | None = Field(
+        default=None,
+        description="Publication year",
+    )
 
     @field_validator("title", "author")
     @classmethod
@@ -159,5 +179,6 @@ class LibraryMetadata(BaseModel):
             f"author={self.author!r}, "
             f"isbn={self.isbn!r}, "
             f"asin={self.asin!r}, "
+            f"duration={self.duration}s, "
             f"cover_url={self.cover_url!r})"
         )

@@ -239,16 +239,19 @@ class SyncWorker:
                 "author": "Unknown",
             }
 
-    async def _create_sync_components(self, user: User) -> dict[str, Any]:
+    async def _create_sync_components(
+        self, user: User, abs_client: AudiobookshelfClient
+    ) -> dict[str, Any]:
         """
-        Create BookWyrm client, BookMatcher, and PauseDetector for a user.
+        Create BookWyrm client, BookMatcher, PauseDetector, and pass ABS client for a user.
         Reuses cached PauseDetector to maintain session state across syncs.
 
         Args:
             user: User model instance.
+            abs_client: Audiobookshelf client instance.
 
         Returns:
-            Dictionary with bookwyrm_client, book_matcher, and pause_detector.
+            Dictionary with bookwyrm_client, book_matcher, pause_detector, and abs_client.
         """
         # Create BookWyrm client for this user using class method
         bookwyrm_client = BookWyrmClient.from_user(
@@ -277,6 +280,7 @@ class SyncWorker:
             "bookwyrm_client": bookwyrm_client,
             "book_matcher": book_matcher,
             "pause_detector": pause_detector,
+            "abs_client": abs_client,
         }
 
     async def _execute_sync(
@@ -307,6 +311,7 @@ class SyncWorker:
             book_matcher=components["book_matcher"],
             pause_detector=components["pause_detector"],
             db_session=session,
+            audiobookshelf_client=components["abs_client"],
             auto_add_threshold=0.90,
         )
 
@@ -367,7 +372,7 @@ class SyncWorker:
                 )
 
                 # Create sync components
-                components = await self._create_sync_components(user)
+                components = await self._create_sync_components(user, abs_client)
 
                 # Execute sync
                 await self._execute_sync(
