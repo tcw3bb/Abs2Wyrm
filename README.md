@@ -398,30 +398,33 @@ Before syncing books, it's recommended to validate your Audiobookshelf library m
 **Run from outside Docker (recommended):**
 
 ```bash
+# Show help and all available options
+./scripts/validate_abs_metadata.sh --help
+
 # Validate and auto-fix all issues (recommended)
 ./scripts/validate_abs_metadata.sh
 
 # Validate only, don't auto-fix
 ./scripts/validate_abs_metadata.sh --no-auto-fix
 
-# Show all issues including INFO level
-./scripts/validate_abs_metadata.sh --show-all
-
 # Validate specific user
 ./scripts/validate_abs_metadata.sh --user-id=1
+
+# Validate specific library
+./scripts/validate_abs_metadata.sh --library-id=abc123
 ```
 
 **Run directly with docker exec:**
 
 ```bash
+# Show help
+docker exec -it audiobook-sync python /app/scripts/validate_abs_metadata.py --help
+
 # One-line validation with auto-fix
 docker exec -it audiobook-sync python /app/scripts/validate_abs_metadata.py
 
 # Validate only, no auto-fix
 docker exec -it audiobook-sync python /app/scripts/validate_abs_metadata.py --no-auto-fix
-
-# Show all issues including INFO level
-docker exec -it audiobook-sync python /app/scripts/validate_abs_metadata.py --show-all
 
 # Or enter container shell first
 docker exec -it audiobook-sync bash
@@ -474,13 +477,16 @@ Use the bulk sync script to backfill finished books from Audiobookshelf to BookW
 **Run from outside Docker (recommended):**
 
 ```bash
+# Show help and all available options
+./scripts/sync_finished_books.sh --help
+
 # Sync books finished in last year (default)
 ./scripts/sync_finished_books.sh
 
 # Sync books finished in last month
 ./scripts/sync_finished_books.sh --period=month
 
-# Sync ALL finished books ever (use with caution on large libraries)
+# Sync ALL finished books ever (skips already-synced books automatically)
 ./scripts/sync_finished_books.sh --period=all
 
 # Preview what would happen (dry-run, no changes)
@@ -496,13 +502,16 @@ Use the bulk sync script to backfill finished books from Audiobookshelf to BookW
 **Run directly with docker exec:**
 
 ```bash
+# Show help
+docker exec -it audiobook-sync python /app/scripts/sync_finished_books.py --help
+
 # One-line sync with default period (year)
 docker exec -it audiobook-sync python /app/scripts/sync_finished_books.py
 
 # Sync last month
 docker exec -it audiobook-sync python /app/scripts/sync_finished_books.py --period=month
 
-# Sync all books (use with caution)
+# Sync all books (skips already-synced books automatically)
 docker exec -it audiobook-sync python /app/scripts/sync_finished_books.py --period=all
 
 # Preview mode (dry-run)
