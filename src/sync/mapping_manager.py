@@ -290,7 +290,7 @@ class MappingManager:
                         subtitle=metadata.subtitle,
                         publishers=metadata.publisher,
                         published_date=metadata.published_year,
-                        physical_format="AudioBook",
+                        physical_format="AudiobookFormat",
                     )
 
                     logger.info(

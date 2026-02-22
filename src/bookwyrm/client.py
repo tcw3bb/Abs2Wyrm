@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import urljoin, urlparse
 
 import aiohttp
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 from src.bookwyrm.exceptions import RateLimitError, SessionExpiredError
 from src.bookwyrm.models import BookWyrmBook
@@ -526,15 +526,37 @@ class BookWyrmClient:
             await self.session.refresh_if_needed()
 
             create_url = f"{self.session.base_url}/create-book/"
-            # Don't send Referer/Origin - they cause 403 with Anubis cookies
-            headers: dict[str, str] = {}
+            # Django CSRF requires Referer header for HTTPS sites
+            # (contrary to earlier assumption, Anubis doesn't block Referer)
+            post_headers = {
+                "Referer": create_url,
+            }
 
-            # Use CSRF from session cookies (set during login)
-            csrf_token = self.session.get_csrf_token()
+            # Load create page to ensure fresh CSRF and form context
+            logger.info(f"GET {create_url} to fetch CSRF token")
+            logger.info(
+                f"Session cookies: {[c.key for c in self.session._session.cookie_jar] if self.session._session and self.session._session.cookie_jar else 'none'}"
+            )
+            async with self.session._session.get(create_url) as get_response:  # type: ignore[union-attr]
+                logger.info(f"GET response status: {get_response.status}")
+                create_html = await get_response.text()
+                logger.info(f"GET response length: {len(create_html)} bytes")
+                if get_response.status == 403:
+                    logger.error(
+                        f"GET /create-book/ returned 403! First 500 chars of response: {create_html[:500]}"
+                    )
+                await self._handle_response_errors(get_response)
+
+            # Extract CSRF from page or use session cookie
+            csrf_token = self.session.get_csrf_token() or self._extract_csrf_from_html(
+                create_html
+            )
             if csrf_token is None:
                 raise SessionExpiredError("No CSRF token available for create-book")
 
-            logger.debug(f"Using CSRF token from session cookies: {csrf_token[:20]}...")
+            logger.info(
+                f"Using CSRF token: {csrf_token[:20]}... (length={len(csrf_token)})"
+            )
 
             post_data: dict[str, str] = {
                 "csrfmiddlewaretoken": csrf_token,
@@ -622,7 +644,7 @@ class BookWyrmClient:
             async with self.session._session.post(  # type: ignore[union-attr]
                 create_url,
                 data=request_data,
-                headers=headers,
+                headers=post_headers,
                 allow_redirects=False,
             ) as post_response:
                 # Check if we got a redirect (book created immediately without confirm)
@@ -648,6 +670,15 @@ class BookWyrmClient:
                     logger.debug(
                         "⚠ Response contains 'Add Book' - likely initial form, not confirm"
                     )
+                    # Check for form validation errors that might explain why we didn't get confirm page
+                    form_errors = self._extract_form_errors(confirm_html)
+                    if form_errors:
+                        logger.error(
+                            f"Form validation errors on first POST: {form_errors}"
+                        )
+                        raise ValueError(
+                            f"Book creation form validation failed: {'; '.join(form_errors)}"
+                        )
 
                 # Check if book was created directly (no confirm flow)
                 created_id = self._extract_book_id_from_html(confirm_html)
@@ -755,10 +786,15 @@ class BookWyrmClient:
 
             logger.debug(f"Confirm POST data keys: {list(confirm_data.keys())}")
 
+            # Update Referer for confirm POST
+            confirm_headers = {
+                "Referer": confirm_url,
+            }
+
             async with self.session._session.post(  # type: ignore[union-attr]
                 confirm_url,
                 data=confirm_data,
-                headers=headers,
+                headers=confirm_headers,
                 allow_redirects=False,
             ) as confirm_response:
                 logger.debug(f"Confirm POST response status: {confirm_response.status}")
@@ -891,9 +927,20 @@ class BookWyrmClient:
         soup = BeautifulSoup(html, "lxml")
         errors: list[str] = []
 
+        # Helper to check if an element is hidden
+        def is_hidden(elem: Tag | None) -> bool:
+            if elem is None:
+                return False
+            classes = elem.get("class", [])
+            if isinstance(classes, list):
+                return "is-hidden" in classes or "hidden" in classes
+            return "is-hidden" in str(classes) or "hidden" in str(classes)
+
         # Look for common Django error patterns
         # 1. Field-specific errors (usually in <ul class="errorlist">)
         for error_list in soup.find_all("ul", class_="errorlist"):
+            if is_hidden(error_list):
+                continue
             for li in error_list.find_all("li"):
                 error_text = li.get_text(strip=True)
                 if error_text:
@@ -901,14 +948,20 @@ class BookWyrmClient:
 
         # 2. Non-field errors (usually in .errorlist.nonfield)
         for error_div in soup.find_all("div", class_="errorlist"):
+            if is_hidden(error_div):
+                continue
             error_text = error_div.get_text(strip=True)
             if error_text:
                 errors.append(error_text)
 
-        # 3. Generic error messages in .messages or .alert
+        # 3. Generic error messages in .messages or .alert (skip hidden placeholders)
         for message in soup.find_all(
             ["div", "p"], class_=re.compile(r"(error|alert|message)")
         ):
+            if not isinstance(message, Tag):
+                continue
+            if is_hidden(message):
+                continue
             error_text = message.get_text(strip=True)
             if error_text and "error" in error_text.lower():
                 errors.append(error_text)

@@ -258,7 +258,9 @@ async def sync_book(
             return True, "Would sync (dry-run)"
 
         # Create mapping manager and progress syncer
-        mapping_manager = MappingManager(bookwyrm_client, book_matcher, session)
+        mapping_manager = MappingManager(
+            bookwyrm_client, book_matcher, session, audiobookshelf_client=abs_client
+        )
         pause_detector = PauseDetector(
             inactivity_threshold=0,  # Bypass pause detection for manual sync
             progress_delta_threshold=0.0,
@@ -269,6 +271,7 @@ async def sync_book(
             book_matcher=book_matcher,
             pause_detector=pause_detector,
             db_session=session,
+            audiobookshelf_client=abs_client,
             auto_add_threshold=0.90,
         )
 

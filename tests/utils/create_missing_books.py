@@ -33,7 +33,7 @@ MISSING_BOOKS = [
         ),
         "series": "Defiance of the Fall",
         "series_number": "15",
-        "physical_format": "AudioBook",
+        "physical_format": "AudiobookFormat",
         "languages": "English",
     },
     {
@@ -49,7 +49,7 @@ MISSING_BOOKS = [
         ),
         "series": "The Path of Ascension",
         "series_number": "7",
-        "physical_format": "AudioBook",
+        "physical_format": "AudiobookFormat",
         "languages": "English",
     },
     {
