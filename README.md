@@ -395,7 +395,7 @@ Before syncing books, it's recommended to validate your Audiobookshelf library m
 2. **ABS Rescan** - Re-scans audiobook files if admin user (doesn't work for single-file audiobooks)
 3. **External ISBN Lookup** - Queries OpenLibrary and Google Books APIs for missing data
 
-**Run from outside Docker:**
+**Run from outside Docker (recommended):**
 
 ```bash
 # Validate and auto-fix all issues (recommended)
@@ -411,17 +411,21 @@ Before syncing books, it's recommended to validate your Audiobookshelf library m
 ./scripts/validate_abs_metadata.sh --user-id=1
 ```
 
-**Run from inside Docker:**
+**Run directly with docker exec:**
 
 ```bash
-# Enter the container
+# One-line validation with auto-fix
+docker exec -it audiobook-sync python /app/scripts/validate_abs_metadata.py
+
+# Validate only, no auto-fix
+docker exec -it audiobook-sync python /app/scripts/validate_abs_metadata.py --no-auto-fix
+
+# Show all issues including INFO level
+docker exec -it audiobook-sync python /app/scripts/validate_abs_metadata.py --show-all
+
+# Or enter container shell first
 docker exec -it audiobook-sync bash
-
-# Run validation
 python /app/scripts/validate_abs_metadata.py
-
-# Or with options
-python /app/scripts/validate_abs_metadata.py --no-auto-fix
 ```
 
 **Output example:**
@@ -467,7 +471,7 @@ Use the bulk sync script to backfill finished books from Audiobookshelf to BookW
 - Preserves finish dates from Audiobookshelf
 - Shows detailed progress and summary
 
-**Run from outside Docker:**
+**Run from outside Docker (recommended):**
 
 ```bash
 # Sync books finished in last year (default)
@@ -489,17 +493,27 @@ Use the bulk sync script to backfill finished books from Audiobookshelf to BookW
 ./scripts/sync_finished_books.sh --user-id=1
 ```
 
-**Run from inside Docker:**
+**Run directly with docker exec:**
 
 ```bash
-# Enter the container
+# One-line sync with default period (year)
+docker exec -it audiobook-sync python /app/scripts/sync_finished_books.py
+
+# Sync last month
+docker exec -it audiobook-sync python /app/scripts/sync_finished_books.py --period=month
+
+# Sync all books (use with caution)
+docker exec -it audiobook-sync python /app/scripts/sync_finished_books.py --period=all
+
+# Preview mode (dry-run)
+docker exec -it audiobook-sync python /app/scripts/sync_finished_books.py --dry-run
+
+# Force sync without confirmation
+docker exec -it audiobook-sync python /app/scripts/sync_finished_books.py --force
+
+# Or enter container shell first
 docker exec -it audiobook-sync bash
-
-# Run sync script
-python /app/scripts/sync_finished_books.py
-
-# Or with options
-python /app/scripts/sync_finished_books.py --period=month --dry-run
+python /app/scripts/sync_finished_books.py --period=year --force
 ```
 
 **Output example:**
@@ -576,6 +590,120 @@ BOOK_CREATE_APPROVAL_MODE=none
 
 # 4. Check logs if any issues
 docker logs audiobook-sync | tail -100
+```
+
+---
+
+## 🐳 Docker Operations
+
+### Container Management
+
+```bash
+# Start service
+docker-compose up -d
+
+# Check if container is running
+docker ps | grep audiobook-sync
+
+# View logs (real-time)
+docker-compose logs -f audiobook-sync
+
+# View recent logs (last 100 lines)
+docker logs audiobook-sync --tail 100
+
+# Restart service
+docker-compose restart audiobook-sync
+
+# Stop service
+docker-compose down
+
+# Rebuild and restart
+docker-compose up -d --build
+```
+
+### Running Scripts Inside Docker
+
+All management scripts can be run directly using `docker exec`:
+
+```bash
+# Validate Audiobookshelf metadata
+docker exec -it audiobook-sync python /app/scripts/validate_abs_metadata.py
+
+# Sync finished books (last year)
+docker exec -it audiobook-sync python /app/scripts/sync_finished_books.py
+
+# Enter container shell for manual operations
+docker exec -it audiobook-sync bash
+
+# Inside container, you have access to:
+# - /app/scripts/ - All management scripts
+# - /data/ - Database and persistent data
+# - All Python dependencies pre-installed
+```
+
+### Accessing the Database
+
+```bash
+# Enter container
+docker exec -it audiobook-sync bash
+
+# Open SQLite database
+sqlite3 /data/sync.db
+
+# Example queries:
+# List all users
+SELECT id, username, bookwyrm_username FROM users;
+
+# List all book mappings
+SELECT u.username, b.abs_library_item_id, b.bookwyrm_book_id
+FROM book_mappings b
+JOIN users u ON b.user_id = u.id;
+
+# List sync state
+SELECT u.username, s.abs_library_item_id, s.last_progress, s.status
+FROM sync_state s
+JOIN users u ON s.user_id = u.id;
+```
+
+### Environment Variables
+
+All scripts run inside Docker inherit environment variables from `.env` file via `docker-compose.yml`. Key variables:
+
+```bash
+# Required for scripts to work:
+DATABASE_URL=sqlite+aiosqlite:///data/sync.db
+ENCRYPTION_KEY=your_key_here
+BOOKWYRM_DOMAIN=bookwyrm.social
+ABS_URL=https://audiobook.webbs.page
+
+# Required for book creation:
+ENABLE_BOOK_CREATE=true
+BOOK_CREATE_APPROVAL_MODE=none
+
+# Optional but recommended:
+BOOKWYRM_DAILY_LIMIT=20
+SYNC_TIMEZONE=America/New_York
+```
+
+If running scripts directly (not via shell wrapper), these are already set in the container environment.
+
+### Logs and Debugging
+
+```bash
+# View all logs
+docker logs audiobook-sync
+
+# Search logs for errors
+docker logs audiobook-sync | grep -i error
+
+# Search logs for specific book
+docker logs audiobook-sync | grep "Book Title"
+
+# Follow logs in real-time
+docker logs audiobook-sync -f
+
+# Export logs to file
+docker logs audiobook-sync > sync.log 2>&1
 ```
 
 ---
