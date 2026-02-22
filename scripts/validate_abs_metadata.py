@@ -24,7 +24,6 @@ Exit codes:
 
 import asyncio
 import logging
-import os
 import sys
 from dataclasses import dataclass
 from enum import Enum
@@ -33,9 +32,14 @@ from pathlib import Path
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+from sqlalchemy import select
+
 from src.audiobookshelf.client import AudiobookshelfClient
 from src.audiobookshelf.exceptions import AudiobookshelfError
 from src.audiobookshelf.models import LibraryMetadata
+from src.config import get_settings
+from src.database.models import User
+from src.database.session import get_db_context
 from src.utils.isbn_lookup import lookup_isbn_with_fallback
 
 # Setup logging
@@ -105,24 +109,37 @@ class ABSMetadataValidator:
         """
         logger.info("🔍 Scanning Audiobookshelf library for metadata issues...")
 
-        # Fetch all library items
+        # Fetch all library items via /api/me endpoint (which returns media progress)
+        # Then fetch full metadata for each item
         try:
-            library_items = await self.abs_client.get_library_items(self.library_id)
-            logger.info(f"Found {len(library_items)} library items to validate")
+            session = await self.abs_client._get_http_session()
+            headers = {"Authorization": f"Bearer {self.abs_client._token}"}
+
+            # Get user's media progress (includes all library items with progress)
+            async with session.get(
+                f"{self.abs_client.base_url}/api/me", headers=headers
+            ) as resp:
+                resp.raise_for_status()
+                data = await resp.json()
+                media_progress = data.get("mediaProgress", [])
+
+            # Extract library item IDs
+            library_item_ids = [item["libraryItemId"] for item in media_progress]
+            logger.info(f"Found {len(library_item_ids)} library items to validate")
+
+            # Fetch and validate each item
+            for item_id in library_item_ids:
+                try:
+                    metadata = await self.abs_client.get_library_metadata(item_id)
+                    # Note: We can't pass raw_data here since we don't have it
+                    # But the metadata object should have everything we need
+                    await self._validate_item(metadata, {})
+                except Exception as e:
+                    logger.error(f"Failed to validate item {item_id}: {e}")
+
         except Exception as e:
             logger.error(f"Failed to fetch library items: {e}")
             return False
-
-        # Validate each item
-        for item_data in library_items:
-            try:
-                # Parse metadata
-                metadata = self.abs_client._parse_library_metadata(item_data)
-                await self._validate_item(metadata, item_data)
-            except Exception as e:
-                logger.error(
-                    f"Failed to validate item {item_data.get('id', 'unknown')}: {e}"
-                )
 
         # Report results
         self._print_summary()
@@ -432,6 +449,11 @@ async def main() -> int:
         help="Disable automatic fixes (only report issues)",
     )
     parser.add_argument(
+        "--user-id",
+        type=int,
+        help="User ID to validate (default: first user)",
+    )
+    parser.add_argument(
         "--library-id",
         type=str,
         help="Optional library ID to validate (validates all libraries if not specified)",
@@ -439,46 +461,58 @@ async def main() -> int:
 
     args = parser.parse_args()
 
-    # Load environment variables
-    abs_url = os.getenv("AUDIOBOOKSHELF_URL")
-    abs_api_key = os.getenv("AUDIOBOOKSHELF_API_KEY")
+    # Load settings
+    settings = get_settings()
 
-    if not abs_url or not abs_api_key:
-        logger.error(
-            "Missing required environment variables: AUDIOBOOKSHELF_URL, AUDIOBOOKSHELF_API_KEY"
-        )
-        return 1
+    # Get user from database
+    async with get_db_context() as session:
+        if args.user_id:
+            user_id = args.user_id
+            user = await session.get(User, user_id)
+            if not user:
+                logger.error(f"❌ User {user_id} not found")
+                return 1
+        else:
+            # Get first user
+            stmt = select(User).limit(1)
+            result = await session.execute(stmt)
+            user = result.scalar_one_or_none()
+            if not user:
+                logger.error("❌ No users found in database")
+                return 1
+            user_id = user.id
 
-    # Create ABS client
-    abs_client = AudiobookshelfClient(
-        base_url=abs_url,
-        api_key=abs_api_key,
-    )
+        logger.info(f"User: {user.username} (ID: {user_id})")
+        logger.info("")
 
-    try:
-        # Authenticate
-        await abs_client._login()
-        logger.info("✅ Successfully authenticated with Audiobookshelf")
+        # Create ABS client with user's credentials
+        abs_client = AudiobookshelfClient.from_user(user, settings.abs_url)
 
-        # Create validator
-        validator = ABSMetadataValidator(
-            abs_client=abs_client,
-            auto_fix=not args.no_auto_fix,
-            library_id=args.library_id,
-        )
+        try:
+            # Connect and authenticate
+            await abs_client.connect()
+            logger.info("✅ Successfully authenticated with Audiobookshelf")
+            logger.info("")
 
-        # Run validation
-        success = await validator.validate_all()
+            # Create validator
+            validator = ABSMetadataValidator(
+                abs_client=abs_client,
+                auto_fix=not args.no_auto_fix,
+                library_id=args.library_id,
+            )
 
-        return 0 if success else 1
+            # Run validation
+            success = await validator.validate_all()
 
-    except Exception as e:
-        logger.error(f"Validation failed: {e}", exc_info=True)
-        return 1
-    finally:
-        # Close HTTP session
-        if abs_client._http_session:
-            await abs_client._http_session.close()
+            return 0 if success else 1
+
+        except Exception as e:
+            logger.error(f"Validation failed: {e}", exc_info=True)
+            return 1
+        finally:
+            # Close HTTP session
+            if abs_client._http_session:
+                await abs_client._http_session.close()
 
 
 if __name__ == "__main__":
