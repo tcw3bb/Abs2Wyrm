@@ -46,7 +46,9 @@ class SearchMixin:
 
         Args:
             title: Book title to search.
-            author: Optional author name to refine search.
+            author: Optional author name (not used in query - BookWyrm search
+                   doesn't handle combined title+author queries well).
+                   Author matching is done by the fuzzy matcher instead.
 
         Returns:
             List of matching BookWyrmBook objects.
@@ -55,9 +57,11 @@ class SearchMixin:
             SessionExpiredError: If session expires during request.
             RateLimitError: If rate limit exceeded.
         """
+        # NOTE: Only search by title. BookWyrm's search engine returns empty
+        # results when combining title + author (e.g., "Leviathan Wakes James S. A. Corey"
+        # returns [], but "Leviathan Wakes" returns multiple results).
+        # Author matching is handled by the fuzzy matcher in book_matcher.py.
         query = title
-        if author:
-            query = f"{title} {author}"
 
         logger.info(f"Searching BookWyrm for: {query}")
 

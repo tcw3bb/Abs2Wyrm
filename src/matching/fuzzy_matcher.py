@@ -52,12 +52,12 @@ class FuzzyMatcher:
             None if no candidates.
         """
         try:
-            # Search BookWyrm by title and author
-            search_query = f"{title} {author}"
+            # Search BookWyrm by title only - author is used for ranking/matching
+            # NOTE: BookWyrm's search doesn't handle combined title+author queries well
             results = await self.client.search_book(title, author=author)
 
             if not results:
-                logger.debug(f"No search results for: {search_query}")
+                logger.debug(f"No search results for: {title}")
                 return None
 
             logger.debug(f"Found {len(results)} candidates for fuzzy matching")
