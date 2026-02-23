@@ -1,11 +1,23 @@
 """Pytest configuration and shared fixtures."""
 
+import os
 from collections.abc import AsyncGenerator, Generator
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from src.database.models import Base
+
+
+def pytest_configure(config):
+    """Configure pytest environment.
+
+    This runs before any test collection or imports happen, allowing us to set
+    environment variables that affect module-level code (like rate limiter setup).
+    """
+    # Set TESTING=true to disable rate limiting in slowapi
+    # This must happen before any src modules are imported
+    os.environ["TESTING"] = "true"
 
 
 def pytest_addoption(parser):
@@ -43,6 +55,7 @@ def reset_env(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
     # Set safe defaults for values loaded from .env during tests.
     # This prevents host-specific paths (e.g., /data/sync.db) from breaking
     # settings validation in local test runs.
+    monkeypatch.setenv("TESTING", "true")  # Disable rate limiting during tests
     monkeypatch.setenv("DATABASE_URL", "sqlite+aiosqlite:///data/test.db")
     monkeypatch.setenv("DEV_MODE", "false")
     monkeypatch.setenv("DRY_RUN", "false")

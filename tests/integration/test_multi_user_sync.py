@@ -385,11 +385,16 @@ class TestMultiUserEndToEnd:
 
         mock_book_matcher.find_or_match_book = AsyncMock(side_effect=mock_find_or_match)
 
+        # Create mock audiobookshelf client
+        mock_abs_client = MagicMock()
+        mock_abs_client.get_library_item = AsyncMock(return_value=None)
+
         # Create progress syncer with required dependencies
         pause_detector = PauseDetector()
         syncer1 = ProgressSyncer(
             bookwyrm_client=mock_bookwyrm_client,
             book_matcher=mock_book_matcher,
+            audiobookshelf_client=mock_abs_client,
             pause_detector=pause_detector,
             db_session=db_session,
         )

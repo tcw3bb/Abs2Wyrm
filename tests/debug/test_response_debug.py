@@ -5,6 +5,8 @@ import asyncio
 import logging
 import sys
 
+import pytest
+
 sys.path.insert(0, "/home/twebb/code/Abs2Wyrm")
 
 from src.bookwyrm.session import BookWyrmSession
@@ -12,6 +14,7 @@ from src.bookwyrm.session import BookWyrmSession
 logging.basicConfig(level=logging.INFO, format="%(message)s")
 
 
+@pytest.mark.manual
 async def test():
     session = BookWyrmSession(
         base_url="http://127.0.0.1:8081", username="absadmin", password="TestPass123"

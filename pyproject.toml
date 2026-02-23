@@ -117,6 +117,7 @@ markers = [
     "unit: Unit tests",
     "integration: Integration tests",
     "e2e: End-to-end tests",
+    "manual: Manual/debug tests requiring external services (use --manual to run)",
 ]
 
 [tool.coverage.run]

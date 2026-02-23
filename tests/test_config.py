@@ -21,6 +21,10 @@ class TestSettings:
         monkeypatch.setenv(
             "ENCRYPTION_KEY", "VTdip83Lp49sEOf2msBWkCsA8a6WQ0mLceqimkbr_vE="
         )
+        # Explicitly set values to test (pydantic-settings reads .env file directly,
+        # so we must set env vars to override any values in .env)
+        monkeypatch.setenv("PAUSE_DETECTION_MINUTES", "2")
+        monkeypatch.setenv("AUTO_ADD_BOOKS", "true")
 
         # Reset settings to force reload
         reset_settings()

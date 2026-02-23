@@ -286,13 +286,20 @@ async def test_update_manual_mapping_mid_progress(
     )
 
     # Create syncer with local pause detector
+    from unittest.mock import AsyncMock
+
     from tests.e2e.conftest import mock_book_matcher
+
+    mock_abs_client = AsyncMock()
+    mock_abs_client.get_library_items = AsyncMock(return_value=[])
+    mock_abs_client.get_book_metadata = AsyncMock(return_value={})
 
     syncer = ProgressSyncer(
         bookwyrm_client=mock_bookwyrm_client,
         book_matcher=mock_book_matcher,
         pause_detector=pause_detector,
         db_session=test_db_session,
+        audiobookshelf_client=mock_abs_client,
         auto_add_threshold=0.90,
     )
 

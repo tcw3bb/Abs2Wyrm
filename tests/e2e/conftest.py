@@ -256,8 +256,22 @@ async def sync_worker_fixture(
 
 
 @pytest.fixture
+def mock_audiobookshelf_client():
+    """Create mock Audiobookshelf client for E2E tests."""
+    mock = AsyncMock()
+    mock.get_library_items = AsyncMock(return_value=[])
+    mock.get_book_metadata = AsyncMock(return_value={})
+    mock.get_user_progress = AsyncMock(return_value=[])
+    return mock
+
+
+@pytest.fixture
 async def progress_syncer_fixture(
-    test_db_session, mock_bookwyrm_client, mock_book_matcher, pause_detector
+    test_db_session,
+    mock_bookwyrm_client,
+    mock_book_matcher,
+    pause_detector,
+    mock_audiobookshelf_client,
 ):
     """Create ProgressSyncer for E2E tests."""
     from src.sync.progress_syncer import ProgressSyncer
@@ -267,6 +281,7 @@ async def progress_syncer_fixture(
         book_matcher=mock_book_matcher,
         pause_detector=pause_detector,
         db_session=test_db_session,
+        audiobookshelf_client=mock_audiobookshelf_client,
         auto_add_threshold=0.90,
     )
 

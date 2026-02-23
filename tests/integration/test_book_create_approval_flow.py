@@ -71,9 +71,13 @@ async def test_unmatched_to_pending_to_approved_execution(
     matcher = MagicMock()
     matcher.match_book = AsyncMock(return_value=SimpleNamespace(success=False))
 
+    mock_abs_client = MagicMock()
+    mock_abs_client.get_library_item = AsyncMock(return_value=None)
+
     manager = MappingManager(
         bookwyrm_client=MagicMock(),
         book_matcher=matcher,
+        audiobookshelf_client=mock_abs_client,
         db_session=db_session,
     )
 
