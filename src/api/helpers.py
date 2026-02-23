@@ -143,7 +143,7 @@ async def get_user_or_404(session: AsyncSession, user_id: int) -> User:
             detail=f"User with ID {user_id} not found",
         )
 
-    return cast(User, user)
+    return user
 
 
 def check_user_authorization(

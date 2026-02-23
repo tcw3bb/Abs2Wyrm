@@ -140,11 +140,11 @@ class TestAudiobookshelfClientConnection:
             password="testpass",
         )
 
-        # Mock the Socket.IO client
+        # Mock the Socket.IO client via WebSocketManager
         mock_sio = AsyncMock()
         mock_sio.connected = True
         mock_sio.disconnect = AsyncMock()
-        client._sio = mock_sio
+        client._ws_manager._sio = mock_sio
 
         # Mock HTTP session
         mock_session = AsyncMock()
@@ -153,7 +153,7 @@ class TestAudiobookshelfClientConnection:
         client._http_session = mock_session
 
         client._token = "test-token"
-        client._reconnect_attempts = 5
+        client._ws_manager._reconnect_attempts = 5
 
         # Act
         await client.disconnect()
@@ -162,7 +162,7 @@ class TestAudiobookshelfClientConnection:
         mock_sio.disconnect.assert_called_once()
         mock_session.close.assert_called_once()
         assert client._token is None
-        assert client._reconnect_attempts == 0
+        assert client._ws_manager._reconnect_attempts == 0
 
 
 class TestAudiobookshelfClientProgressEvents:
@@ -185,7 +185,7 @@ class TestAudiobookshelfClientProgressEvents:
 
         client.on_progress_update(progress_callback)
 
-        # Act
+        # Act - call the WebSocketManager's internal method
         test_data = {
             "libraryItemId": "book-123",
             "progress": 0.5,
@@ -193,7 +193,7 @@ class TestAudiobookshelfClientProgressEvents:
             "duration": 3600.0,
             "isFinished": False,
         }
-        await client._on_progress_update(test_data)
+        await client._ws_manager._on_progress_update(test_data)
 
         # Assert
         assert len(received_events) == 1
@@ -225,7 +225,7 @@ class TestAudiobookshelfClientProgressEvents:
         client.on_progress_update(callback1)
         client.on_progress_update(callback2)
 
-        # Act
+        # Act - call the WebSocketManager's internal method
         test_data = {
             "libraryItemId": "book-456",
             "progress": 0.25,
@@ -233,7 +233,7 @@ class TestAudiobookshelfClientProgressEvents:
             "duration": 3600.0,
             "isFinished": False,
         }
-        await client._on_progress_update(test_data)
+        await client._ws_manager._on_progress_update(test_data)
 
         # Assert
         assert len(callback1_called) == 1
@@ -262,7 +262,7 @@ class TestAudiobookshelfClientProgressEvents:
         client.on_progress_update(failing_callback)
         client.on_progress_update(successful_callback)
 
-        # Act
+        # Act - call the WebSocketManager's internal method
         test_data = {
             "libraryItemId": "book-789",
             "progress": 0.75,
@@ -270,7 +270,7 @@ class TestAudiobookshelfClientProgressEvents:
             "duration": 3600.0,
             "isFinished": False,
         }
-        await client._on_progress_update(test_data)
+        await client._ws_manager._on_progress_update(test_data)
 
         # Assert - successful callback should still be called
         assert len(successful_callback_called) == 1
@@ -288,29 +288,30 @@ class TestAudiobookshelfClientReconnection:
             username="testuser",
             password="testpass",
         )
-        client._reconnect_attempts = 0
-        client._base_delay = 1.0
-        client._backoff_exponent = 2.0
+        ws_mgr = client._ws_manager
+        ws_mgr._reconnect_attempts = 0
+        ws_mgr._base_delay = 1.0
+        ws_mgr._backoff_exponent = 2.0
 
         # Act & Assert
         # First attempt: 1.0 * 2^0 = 1.0
-        client._reconnect_attempts = 1
-        delay1 = client._base_delay * (
-            client._backoff_exponent ** (client._reconnect_attempts - 1)
+        ws_mgr._reconnect_attempts = 1
+        delay1 = ws_mgr._base_delay * (
+            ws_mgr._backoff_exponent ** (ws_mgr._reconnect_attempts - 1)
         )
         assert delay1 == 1.0
 
         # Second attempt: 1.0 * 2^1 = 2.0
-        client._reconnect_attempts = 2
-        delay2 = client._base_delay * (
-            client._backoff_exponent ** (client._reconnect_attempts - 1)
+        ws_mgr._reconnect_attempts = 2
+        delay2 = ws_mgr._base_delay * (
+            ws_mgr._backoff_exponent ** (ws_mgr._reconnect_attempts - 1)
         )
         assert delay2 == 2.0
 
         # Third attempt: 1.0 * 2^2 = 4.0
-        client._reconnect_attempts = 3
-        delay3 = client._base_delay * (
-            client._backoff_exponent ** (client._reconnect_attempts - 1)
+        ws_mgr._reconnect_attempts = 3
+        delay3 = ws_mgr._base_delay * (
+            ws_mgr._backoff_exponent ** (ws_mgr._reconnect_attempts - 1)
         )
         assert delay3 == 4.0
 
@@ -330,11 +331,11 @@ class TestAudiobookshelfClientReconnection:
             client, "connect", side_effect=WebSocketError("Connection failed")
         ):
             # Act
-            client._reconnect_attempts = 3
-            await client._handle_reconnect()
+            client._ws_manager._reconnect_attempts = 3
+            await client._ws_manager._handle_reconnect()
 
             # Assert - should not attempt reconnection
-            assert client._reconnect_attempts == 3
+            assert client._ws_manager._reconnect_attempts == 3
 
     @pytest.mark.asyncio
     async def test_should_reset_reconnect_counter_on_successful_connection(
@@ -347,13 +348,13 @@ class TestAudiobookshelfClientReconnection:
             username="testuser",
             password="testpass",
         )
-        client._reconnect_attempts = 5
+        client._ws_manager._reconnect_attempts = 5
 
         # Act
-        await client._on_connect()
+        await client._ws_manager._on_connect()
 
         # Assert
-        assert client._reconnect_attempts == 0
+        assert client._ws_manager._reconnect_attempts == 0
 
 
 class TestAudiobookshelfClientAPIRequests:
@@ -589,10 +590,10 @@ class TestAudiobookshelfClientErrorHandling:
             password="testpass",
         )
 
-        # Mock Socket.IO to raise an error on disconnect
+        # Mock Socket.IO via WebSocketManager to raise an error on disconnect
         mock_sio = AsyncMock()
         mock_sio.disconnect = AsyncMock(side_effect=Exception("Test error"))
-        client._sio = mock_sio
+        client._ws_manager._sio = mock_sio
 
         # Mock HTTP session (won't be used but needed for cleanup)
         mock_session = AsyncMock()
@@ -607,7 +608,7 @@ class TestAudiobookshelfClientErrorHandling:
 
         # Assert
         assert client._token is None
-        assert client._reconnect_attempts == 0
+        assert client._ws_manager._reconnect_attempts == 0
 
 
 class TestAudiobookshelfClientConfiguration:
@@ -627,9 +628,10 @@ class TestAudiobookshelfClientConfiguration:
         assert client.username == "user"
         assert client.password == "pass"
         assert client.max_reconnect_attempts == 10
-        assert client._base_delay == 1.0
-        assert client._backoff_exponent == 2.0
-        assert client._reconnect_attempts == 0
+        # Access internal state via WebSocketManager
+        assert client._ws_manager._base_delay == 1.0
+        assert client._ws_manager._backoff_exponent == 2.0
+        assert client._ws_manager._reconnect_attempts == 0
         assert not client.is_connected
 
     def test_should_strip_trailing_slash_from_base_url(self) -> None:

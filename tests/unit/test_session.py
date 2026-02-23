@@ -54,12 +54,12 @@ async def test_init_db():
 
     os.environ["DATABASE_PATH"] = db_path
 
-    from src.database.session import get_db, init_db
+    from src.database.session import get_db_context, init_db
 
     await init_db()
 
     # Verify we can create a session
-    async with get_db() as session:
+    async with get_db_context() as session:
         assert isinstance(session, AsyncSession)
 
     # Cleanup

@@ -288,7 +288,7 @@ class TestBookWyrmClientCreateBook:
 
         with aioresponses() as mock_aiohttp:
             mock_aiohttp.get(
-                "https://bookwyrm.example.com/create-book",
+                "https://bookwyrm.example.com/create-book/",
                 status=200,
                 body=(
                     '<form><input name="csrfmiddlewaretoken" '
@@ -296,7 +296,7 @@ class TestBookWyrmClientCreateBook:
                 ),
             )
             mock_aiohttp.post(
-                "https://bookwyrm.example.com/create-book",
+                "https://bookwyrm.example.com/create-book/",
                 status=302,
                 headers={"HX-Redirect": "/book/987"},
             )
@@ -324,20 +324,37 @@ class TestBookWyrmClientCreateBook:
         await session.initialize()
         client = BookWyrmClient(session)
 
+        # Confirm form HTML returned after first POST (has form action for confirm step)
+        confirm_form_html = (
+            '<html><form data-book="true" action="/create-book/confirm">'
+            '<input name="csrfmiddlewaretoken" value="csrf-confirm">'
+            '<input name="parent_work" value="0">'
+            "</form></html>"
+        )
+
         with aioresponses() as mock_aiohttp:
+            # GET /create-book/ - initial page with CSRF
             mock_aiohttp.get(
-                "https://bookwyrm.example.com/create-book",
+                "https://bookwyrm.example.com/create-book/",
                 status=200,
                 body=(
                     '<form><input name="csrfmiddlewaretoken" '
                     'value="csrf-create"></form>'
                 ),
             )
+            # First POST to /create-book/ - returns confirm form
             mock_aiohttp.post(
-                "https://bookwyrm.example.com/create-book",
+                "https://bookwyrm.example.com/create-book/",
                 status=200,
-                body="<html>saved</html>",
+                body=confirm_form_html,
             )
+            # Confirm POST - returns success without book ID
+            mock_aiohttp.post(
+                "https://bookwyrm.example.com/create-book/confirm",
+                status=200,
+                body="<html>Book saved successfully</html>",
+            )
+            # ISBN lookup fallback
             mock_aiohttp.get(
                 "https://bookwyrm.example.com/isbn/9781234567890.json",
                 status=200,

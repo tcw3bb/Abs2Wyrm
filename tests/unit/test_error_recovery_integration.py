@@ -55,6 +55,13 @@ class TestErrorRecoveryIntegration:
         return client
 
     @pytest.fixture
+    def mock_audiobookshelf_client(self):
+        """Create mock Audiobookshelf client."""
+        client = MagicMock()
+        client.get_library_items = AsyncMock(return_value=[])
+        return client
+
+    @pytest.fixture
     def mock_book_matcher(self):
         """Create mock BookMatcher."""
         matcher = MagicMock()
@@ -70,11 +77,17 @@ class TestErrorRecoveryIntegration:
 
     @pytest.fixture
     def syncer(
-        self, mock_bookwyrm_client, mock_book_matcher, mock_pause_detector, db_session
+        self,
+        mock_bookwyrm_client,
+        mock_audiobookshelf_client,
+        mock_book_matcher,
+        mock_pause_detector,
+        db_session,
     ):
         """Create ProgressSyncer with error recovery enabled."""
         return ProgressSyncer(
             bookwyrm_client=mock_bookwyrm_client,
+            audiobookshelf_client=mock_audiobookshelf_client,
             book_matcher=mock_book_matcher,
             pause_detector=mock_pause_detector,
             db_session=db_session,

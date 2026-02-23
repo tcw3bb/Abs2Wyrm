@@ -162,7 +162,7 @@ async def _get_request_or_404(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Book create request not found",
         )
-    return cast(BookCreateRequest, request_obj)
+    return request_obj
 
 
 @user_router.post(

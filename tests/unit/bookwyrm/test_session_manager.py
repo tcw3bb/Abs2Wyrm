@@ -167,7 +167,7 @@ class TestLogin:
             patch.object(
                 type(session_manager._session.cookie_jar),
                 "__iter__",
-                return_value=iter([mock_csrf_cookie, mock_session_cookie]),
+                side_effect=lambda: iter([mock_csrf_cookie, mock_session_cookie]),
             ),
         ):
             await session_manager.login()
@@ -221,6 +221,7 @@ class TestLogin:
 
         mock_post_response = MagicMock()
         mock_post_response.status = 401  # Unauthorized
+        mock_post_response.text = AsyncMock(return_value="Login failed")
         mock_post_response.__aenter__ = AsyncMock(return_value=mock_post_response)
         mock_post_response.__aexit__ = AsyncMock(return_value=None)
 

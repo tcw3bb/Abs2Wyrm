@@ -36,6 +36,9 @@ repos:
           - pydantic==2.5.2
           - types-aiofiles==23.2.0.0
           - types-beautifulsoup4==4.12.0.7
+          - sqlalchemy[mypy]==2.0.36
+          - cryptography==45.0.3
+        args: ["--ignore-missing-imports"]
         files: ^src/
 
   # Bandit - Security vulnerability scanner

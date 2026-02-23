@@ -8,6 +8,22 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from src.database.models import Base
 
 
+def pytest_addoption(parser):
+    """Add custom command line options for pytest."""
+    parser.addoption(
+        "--manual",
+        action="store_true",
+        default=False,
+        help="Run manual/debug tests that require external services",
+    )
+    parser.addoption(
+        "--e2e",
+        action="store_true",
+        default=False,
+        help="Run end-to-end tests",
+    )
+
+
 @pytest.fixture(autouse=True)
 def reset_env(monkeypatch: pytest.MonkeyPatch) -> Generator[None, None, None]:
     """Reset environment variables for each test."""

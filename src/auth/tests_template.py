@@ -9,6 +9,7 @@ Usage:
 
 import asyncio
 from typing import Any
+from unittest.mock import MagicMock
 
 import bcrypt
 import pytest
@@ -64,8 +65,11 @@ async def test_verify_api_key_success(
     db_session: Any, test_user: Any, test_api_key: Any
 ) -> None:
     """Test successful API key verification."""
-    # Mock FastAPI dependencies
-    auth = await verify_api_key(x_api_key=test_api_key["raw_key"], session=db_session)
+    # Mock FastAPI request
+    mock_request = MagicMock()
+    auth = await verify_api_key(
+        request=mock_request, x_api_key=test_api_key["raw_key"], session=db_session
+    )
 
     assert auth["user_id"] == test_user.id
     assert "books:read" in auth["scopes"]
@@ -75,8 +79,11 @@ async def test_verify_api_key_success(
 @pytest.mark.asyncio
 async def test_verify_api_key_invalid(db_session: Any) -> None:
     """Test API key verification with invalid key."""
+    mock_request = MagicMock()
     with pytest.raises(HTTPException) as exc_info:
-        await verify_api_key(x_api_key="invalid_key_12345", session=db_session)
+        await verify_api_key(
+            request=mock_request, x_api_key="invalid_key_12345", session=db_session
+        )
 
     assert exc_info.value.status_code == 401
     assert "Invalid API key" in exc_info.value.detail
@@ -95,8 +102,11 @@ async def test_verify_api_key_expired(db_session: Any, test_user: Any) -> None:
     )
 
     # Verify fails
+    mock_request = MagicMock()
     with pytest.raises(HTTPException) as exc_info:
-        await verify_api_key(x_api_key=raw_key, session=db_session)
+        await verify_api_key(
+            request=mock_request, x_api_key=raw_key, session=db_session
+        )
 
     assert exc_info.value.status_code == 401
     assert "expired" in exc_info.value.detail.lower()
@@ -185,8 +195,11 @@ async def test_revoke_api_key(db_session: Any, test_user: Any) -> None:
     assert api_key.is_active is False
 
     # Verify can't authenticate
+    mock_request = MagicMock()
     with pytest.raises(HTTPException):
-        await verify_api_key(x_api_key=raw_key, session=db_session)
+        await verify_api_key(
+            request=mock_request, x_api_key=raw_key, session=db_session
+        )
 
 
 @pytest.mark.asyncio
@@ -265,12 +278,17 @@ async def test_rotate_api_key(db_session: Any, test_user: Any) -> None:
     new_key = await rotate_api_key(db_session, old_api_key.id, days_valid=365)
 
     # Verify new key works
-    auth = await verify_api_key(x_api_key=new_key, session=db_session)
+    mock_request = MagicMock()
+    auth = await verify_api_key(
+        request=mock_request, x_api_key=new_key, session=db_session
+    )
     assert auth["user_id"] == test_user.id
 
     # Verify old key doesn't work
     with pytest.raises(HTTPException):
-        await verify_api_key(x_api_key=old_key, session=db_session)
+        await verify_api_key(
+            request=mock_request, x_api_key=old_key, session=db_session
+        )
 
 
 @pytest.mark.asyncio
@@ -289,7 +307,10 @@ async def test_api_key_last_used_update(
     await asyncio.sleep(0.1)
 
     # Authenticate
-    await verify_api_key(x_api_key=test_api_key["raw_key"], session=db_session)
+    mock_request = MagicMock()
+    await verify_api_key(
+        request=mock_request, x_api_key=test_api_key["raw_key"], session=db_session
+    )
 
     # Verify last_used_at updated
     await db_session.refresh(api_key)

@@ -8,7 +8,6 @@ Supports key rotation by attempting decryption with multiple keys.
 import functools
 import logging
 import os
-from typing import cast
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -56,7 +55,7 @@ def encrypt_password(plaintext: str) -> bytes:
     try:
         key = _get_encryption_key()
         fernet = Fernet(key)
-        return cast(bytes, fernet.encrypt(plaintext.encode()))
+        return fernet.encrypt(plaintext.encode())
     except Exception as e:
         logger.error(f"Password encryption failed: {e}")
         raise EncryptionError(f"Failed to encrypt password: {e}") from e
@@ -79,7 +78,7 @@ def decrypt_password(encrypted: bytes) -> str:
         key = _get_encryption_key()
         fernet = Fernet(key)
         decrypted = fernet.decrypt(encrypted)
-        return cast(str, decrypted.decode())
+        return decrypted.decode()
     except InvalidToken as e:
         logger.error("Invalid encryption token during password decryption")
         raise EncryptionError("Invalid encryption token") from e
@@ -104,7 +103,7 @@ def encrypt_session(session_data: str) -> bytes:
     try:
         key = _get_encryption_key()
         fernet = Fernet(key)
-        return cast(bytes, fernet.encrypt(session_data.encode()))
+        return fernet.encrypt(session_data.encode())
     except Exception as e:
         logger.error(f"Session encryption failed: {e}")
         raise EncryptionError(f"Failed to encrypt session: {e}") from e
@@ -130,7 +129,7 @@ def decrypt_session(encrypted: bytes | None) -> str | None:
         key = _get_encryption_key()
         fernet = Fernet(key)
         decrypted = fernet.decrypt(encrypted)
-        return cast(str, decrypted.decode())
+        return decrypted.decode()
     except InvalidToken as e:
         logger.error("Invalid encryption token during session decryption")
         raise EncryptionError("Invalid encryption token") from e
@@ -181,7 +180,7 @@ def decrypt_data_with_rotation(encrypted_data: bytes, keys: list[bytes]) -> str:
                     "consider re-encrypting with current key"
                 )
 
-            return cast(str, plaintext)
+            return plaintext
         except InvalidToken:
             # This key didn't work, try next one
             last_error = InvalidToken("Invalid token for this key")

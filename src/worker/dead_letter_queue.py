@@ -198,7 +198,7 @@ class DeadLetterQueue:
         """
         stmt = select(FailedSync).where(FailedSync.id == failed_sync_id)
         result = await self.db_session.execute(stmt)
-        return cast(FailedSync | None, result.scalar_one_or_none())
+        return result.scalar_one_or_none()
 
     async def get_all_failed_syncs(
         self,
@@ -279,4 +279,4 @@ class DeadLetterQueue:
             f"Counted {count} failed syncs " f"(user_id={user_id}, resolved={resolved})"
         )
 
-        return cast(int, count)
+        return count

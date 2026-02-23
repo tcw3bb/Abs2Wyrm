@@ -166,7 +166,7 @@ class MappingManager:
 
         if mapping:
             logger.debug(f"Found existing mapping for {abs_book_id}")
-            return cast(BookMapping, mapping)
+            return mapping
 
         # 2. Check user's auto_add_books preference
         stmt_user = select(User).where(User.id == user_id)
@@ -464,7 +464,7 @@ class MappingManager:
                         f"Mapping already exists (concurrent creation): {abs_book_id} -> "
                         f"{existing_mapping.bookwyrm_book_id}"
                     )
-                    return cast(BookMapping, existing_mapping)
+                    return existing_mapping
                 raise  # Re-raise if we can't find the mapping
 
             except Exception as e:

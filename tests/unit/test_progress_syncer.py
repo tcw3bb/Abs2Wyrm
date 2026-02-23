@@ -29,6 +29,14 @@ def mock_bookwyrm_client():
 
 
 @pytest.fixture
+def mock_audiobookshelf_client():
+    """Create a mock Audiobookshelf client."""
+    client = MagicMock()
+    client.get_library_item = AsyncMock(return_value=None)
+    return client
+
+
+@pytest.fixture
 def mock_book_matcher():
     """Create a mock BookMatcher."""
     matcher = MagicMock()
@@ -59,7 +67,11 @@ def mock_db_session():
 
 @pytest.fixture
 def syncer(
-    mock_bookwyrm_client, mock_book_matcher, mock_pause_detector, mock_db_session
+    mock_bookwyrm_client,
+    mock_book_matcher,
+    mock_pause_detector,
+    mock_db_session,
+    mock_audiobookshelf_client,
 ):
     """Create ProgressSyncer instance with mocks."""
     syncer = ProgressSyncer(
@@ -67,6 +79,7 @@ def syncer(
         book_matcher=mock_book_matcher,
         pause_detector=mock_pause_detector,
         db_session=mock_db_session,
+        audiobookshelf_client=mock_audiobookshelf_client,
         auto_add_threshold=0.90,
     )
 
@@ -173,6 +186,7 @@ class TestProgressSyncerInit:
         mock_book_matcher,
         mock_pause_detector,
         mock_db_session,
+        mock_audiobookshelf_client,
     ):
         """Test initialization with default parameters."""
         syncer = ProgressSyncer(
@@ -180,6 +194,7 @@ class TestProgressSyncerInit:
             book_matcher=mock_book_matcher,
             pause_detector=mock_pause_detector,
             db_session=mock_db_session,
+            audiobookshelf_client=mock_audiobookshelf_client,
         )
 
         assert syncer.mapping_manager.bookwyrm_client == mock_bookwyrm_client
@@ -195,6 +210,7 @@ class TestProgressSyncerInit:
         mock_book_matcher,
         mock_pause_detector,
         mock_db_session,
+        mock_audiobookshelf_client,
     ):
         """Test initialization with custom auto-add threshold."""
         syncer = ProgressSyncer(
@@ -202,6 +218,7 @@ class TestProgressSyncerInit:
             book_matcher=mock_book_matcher,
             pause_detector=mock_pause_detector,
             db_session=mock_db_session,
+            audiobookshelf_client=mock_audiobookshelf_client,
             auto_add_threshold=0.95,
         )
 
@@ -853,6 +870,7 @@ class TestCustomThreshold:
         mock_book_matcher,
         mock_pause_detector,
         mock_db_session,
+        mock_audiobookshelf_client,
         sample_abs_book,
         medium_confidence_match_result,
     ):
@@ -863,6 +881,7 @@ class TestCustomThreshold:
             book_matcher=mock_book_matcher,
             pause_detector=mock_pause_detector,
             db_session=mock_db_session,
+            audiobookshelf_client=mock_audiobookshelf_client,
             auto_add_threshold=0.95,  # Higher than medium match (0.85)
         )
 

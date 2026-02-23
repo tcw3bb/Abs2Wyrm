@@ -1,16 +1,19 @@
 #!/usr/bin/env python3
 """
 Test Playwright Anubis bypass against POC BookWyrm.
+
+Run with: pytest tests/manual/test_playwright_poc.py -v --manual
 """
 
 import asyncio
 import sys
-from pathlib import Path
 
-# Add src to path
-sys.path.insert(0, str(Path(__file__).parent / "src"))
+import pytest
 
-from bookwyrm.anubis_playwright import bypass_anubis_with_playwright
+# Skip if playwright not installed (prevents import errors during collection)
+pytest.importorskip("playwright")
+
+from src.bookwyrm.anubis_playwright import bypass_anubis_with_playwright
 
 
 async def test_playwright_bypass():

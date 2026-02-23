@@ -12,6 +12,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
+from src.audiobookshelf.callbacks import invoke_callbacks
 from src.audiobookshelf.client import AudiobookshelfClient
 from src.audiobookshelf.models import ProgressUpdate
 
@@ -280,29 +281,25 @@ class ProgressPoller:
 
             # Create ProgressUpdate model and trigger callbacks
             try:
-                progress_update = ProgressUpdate(
-                    library_item_id=library_item_id,
-                    progress=progress,
-                    current_time=current_time,
-                    duration=duration,
-                    is_finished=is_finished,
-                    timestamp=datetime.fromtimestamp(last_update / 1000.0),
-                    started_at=started_at,
-                    finished_at=finished_at,
+                progress_update = ProgressUpdate.model_validate(
+                    {
+                        "libraryItemId": library_item_id,
+                        "progress": progress,
+                        "currentTime": current_time,
+                        "duration": duration,
+                        "isFinished": is_finished,
+                        "timestamp": datetime.fromtimestamp(last_update / 1000.0),
+                        "startedAt": started_at,
+                        "finishedAt": finished_at,
+                    }
                 )
 
                 # Call all registered callbacks
-                for callback in self._progress_callbacks:
-                    try:
-                        if asyncio.iscoroutinefunction(callback):
-                            await callback(progress_update)
-                        else:
-                            callback(progress_update)
-                    except Exception as e:
-                        logger.error(
-                            f"Error in progress callback {callback.__name__}: {e}",
-                            exc_info=True,
-                        )
+                await invoke_callbacks(
+                    self._progress_callbacks,
+                    progress_update,
+                    context="progress callback",
+                )
 
             except Exception as e:
                 logger.error(
