@@ -11,7 +11,9 @@ Environment setup and configuration management.
 ABS_URL=http://audiobookshelf:8080
 
 # BookWyrm
-BOOKWYRM_DOMAIN=bookwyrm.example.com
+# Production: bookwyrm.social (public instance, Anubis-protected)
+# Self-hosted: your-domain.com (may or may not have Anubis)
+BOOKWYRM_DOMAIN=bookwyrm.social
 
 # Encryption (generate with Fernet.generate_key())
 ENCRYPTION_KEY=<base64-encoded-key>

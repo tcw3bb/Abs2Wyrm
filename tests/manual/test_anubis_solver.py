@@ -23,16 +23,26 @@ from src.bookwyrm.session import BookWyrmSession
 
 async def test_anubis_solver():
     """Test Anubis solver with bookwyrm.social."""
+    import os
 
     print("=" * 70)
     print("Anubis Solver Test - BookWyrm.social")
     print("=" * 70)
     print()
 
-    # Your BookWyrm credentials
-    domain = "bookwyrm.social"
-    username = "Parzival"
-    password = "QMC5D2X7NSyp"
+    # Get credentials from environment
+    domain = os.getenv("BOOKWYRM_DOMAIN", "bookwyrm.social")
+    username = os.getenv("BOOKWYRM_USERNAME")
+    password = os.getenv("BOOKWYRM_PASSWORD")
+
+    if not username or not password:
+        print(
+            "ERROR: Set BOOKWYRM_USERNAME and BOOKWYRM_PASSWORD environment variables"
+        )
+        print("Example:")
+        print("  export BOOKWYRM_USERNAME=your_username")
+        print("  export BOOKWYRM_PASSWORD=your_password")
+        return False
 
     print(f"Testing login to: {domain}")
     print(f"Username: {username}")
