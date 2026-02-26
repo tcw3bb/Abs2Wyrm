@@ -117,6 +117,10 @@
           "name": "Qwen 2.5 Coder 14B",
           "tools": true
         },
+        "qwen3-next-80b-a3b-instruct": {
+          "name": "Qwen3 Next 80B A3B Instruct",
+          "tools": true
+        },
         "gemma-3-12b-it": {
           "name": "Gemma 3 12B",
           "tools": true
