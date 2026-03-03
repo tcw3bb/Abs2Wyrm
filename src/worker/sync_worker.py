@@ -313,6 +313,7 @@ class SyncWorker:
             db_session=session,
             audiobookshelf_client=components["abs_client"],
             auto_add_threshold=0.90,
+            dry_run=self.settings.dry_run,
         )
 
         success = await syncer.sync_progress(

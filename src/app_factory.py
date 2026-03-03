@@ -17,13 +17,6 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from slowapi.errors import RateLimitExceeded
 
-from .api import (
-    book_create_router,
-    book_utils_router,
-    health_router,
-    mappings_router,
-    users_router,
-)
 from .config import Settings, get_settings
 from .lifecycle import lifespan
 from .middleware import SecurityHeadersMiddleware
@@ -280,8 +273,18 @@ def _register_routers(app: FastAPI) -> None:
     Args:
         app: FastAPI application instance.
     """
+    from src.api import (
+        book_create_router,
+        book_utils_router,
+        dashboard_router,
+        health_router,
+        mappings_router,
+        users_router,
+    )
+
     app.include_router(health_router)
     app.include_router(mappings_router)
     app.include_router(users_router)
     app.include_router(book_utils_router)
     app.include_router(book_create_router)
+    app.include_router(dashboard_router)

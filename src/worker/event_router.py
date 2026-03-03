@@ -51,6 +51,7 @@ class EventRouter:
         book_matcher: BookMatcher,
         pause_detector: PauseDetector,
         audiobookshelf_client: AudiobookshelfClient | None = None,
+        dry_run: bool = False,
     ):
         """
         Initialize event router.
@@ -60,11 +61,13 @@ class EventRouter:
             book_matcher: Book matching service.
             pause_detector: Pause detection service.
             audiobookshelf_client: Optional Audiobookshelf API client (required for auto-book creation).
+            dry_run: Whether to run in dry-run mode (logs actions without making changes).
         """
         self.bookwyrm_client = bookwyrm_client
         self.book_matcher = book_matcher
         self.pause_detector = pause_detector
         self.audiobookshelf_client = audiobookshelf_client
+        self.dry_run = dry_run
 
     async def validate_and_route(
         self,
@@ -116,6 +119,7 @@ class EventRouter:
                 db_session=db_session,
                 audiobookshelf_client=self.audiobookshelf_client,  # type: ignore
                 auto_add_threshold=0.90,  # Could be user-configurable
+                dry_run=self.dry_run,
             )
 
             # 4. Call sync_progress with event data

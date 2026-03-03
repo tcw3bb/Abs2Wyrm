@@ -277,6 +277,12 @@ class Settings(BaseSettings):
         description="Metrics endpoint path",
     )
 
+    # Dry-Run Mode
+    dry_run: bool = Field(
+        default=False,
+        description="Enable dry-run mode - logs actions without making changes to BookWyrm",
+    )
+
     # Logging Configuration
     log_level: str = Field(
         default="INFO",
@@ -329,11 +335,6 @@ class Settings(BaseSettings):
     dev_mode: bool = Field(
         default=False,
         description="Enable development mode with hot reload",
-    )
-
-    dry_run: bool = Field(
-        default=False,
-        description="Dry run mode - don't actually sync to BookWyrm",
     )
 
     # CORS Configuration

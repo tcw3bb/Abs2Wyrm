@@ -55,6 +55,7 @@ class ProgressSyncer:
         auto_add_threshold: float = CONFIDENCE_AUTO_ADD_THRESHOLD,
         circuit_breaker_threshold: int = DEFAULT_CIRCUIT_BREAKER_THRESHOLD,
         circuit_breaker_timeout: float = DEFAULT_CIRCUIT_BREAKER_TIMEOUT,
+        dry_run: bool = False,
     ):
         """
         Initialize progress syncer.
@@ -68,6 +69,7 @@ class ProgressSyncer:
             auto_add_threshold: Minimum confidence for auto-add (default CONFIDENCE_AUTO_ADD_THRESHOLD).
             circuit_breaker_threshold: Failures before opening circuit (default DEFAULT_CIRCUIT_BREAKER_THRESHOLD).
             circuit_breaker_timeout: Seconds before attempting reset (default DEFAULT_CIRCUIT_BREAKER_TIMEOUT).
+            dry_run: If True, logs actions without making actual changes to BookWyrm.
         """
         self.pause_detector = pause_detector
         self.db_session = db_session
@@ -82,6 +84,9 @@ class ProgressSyncer:
         self.circuit_breakers: dict[int, CircuitBreaker] = {}
         self.circuit_breaker_threshold = circuit_breaker_threshold
         self.circuit_breaker_timeout = circuit_breaker_timeout
+
+        # Dry-run mode
+        self.dry_run = dry_run
 
         # Delegate managers
         self.mapping_manager = MappingManager(
@@ -167,6 +172,19 @@ class ProgressSyncer:
         """
         start_time = time.time()
         try:
+            # Dry-run mode: log what would be synced but don't actually sync
+            if self.dry_run:
+                abs_book_id = abs_book.get("id")
+                progress_fraction = self.progress_converter.time_to_percentage(
+                    current_time, duration
+                )
+                progress_percent = progress_fraction * 100.0
+                logger.info(
+                    f"[DRY-RUN] Would sync progress for user {user_id}, book {abs_book_id}: "
+                    f"{progress_percent:.1f}% (finished: {is_finished})"
+                )
+                return True
+
             abs_book_id = abs_book.get("id")
             if not abs_book_id:
                 logger.error("Book ID missing from abs_book")
