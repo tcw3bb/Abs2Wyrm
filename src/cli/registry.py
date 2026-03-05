@@ -81,7 +81,7 @@ class CommandRegistry:
         parser = ArgumentParser(
             prog=f"{self._prog} {name}",
             description=description or help_text,
-            add_help=False,
+            add_help=True,
         )
         self._parsers[name] = parser
         return parser
@@ -106,12 +106,18 @@ class CommandRegistry:
             return parser
 
         for name, subparser in self._parsers.items():
-            subparsers.add_parser(
+            help_text = subparser.description or ""
+            sp = subparsers.add_parser(
                 name,
-                help=subparser.description or "",
-                parents=[subparser],
+                help=help_text,
                 aliases=self._aliases.get(name, []),
             )
+            # Copy all actions from the registered parser to the new subparser
+            for action in subparser._actions:
+                sp._actions.append(action)
+                # Update the option_strings to work with the new parser
+                for option_string in action.option_strings:
+                    sp._option_string_actions[option_string] = action
 
         return parser
 

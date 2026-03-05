@@ -16,7 +16,12 @@ from sqlalchemy import select
 from src.audiobookshelf.client import AudiobookshelfClient
 from src.bookwyrm.client import BookWyrmClient
 from src.cli.context import CLIContext, create_cli_context
-from src.cli.registry import add_dry_run_option, add_verbose_option, cli_command
+from src.cli.registry import (
+    add_dry_run_option,
+    add_verbose_option,
+    cli_command,
+    create_parser,
+)
 from src.cli.report_models import (
     BookImportResult,
     BookImportStatus,
@@ -35,45 +40,46 @@ from src.sync.progress_syncer import ProgressSyncer
 logger = logging.getLogger(__name__)
 
 
+# Create parser at module level for registration
+_import_parser = create_parser(
+    "import-all-books",
+    "Import all finished books from Audiobookshelf to BookWyrm",
+    aliases=["import", "sync"],
+)
+add_verbose_option(_import_parser)
+add_dry_run_option(_import_parser)
+
+_import_parser.add_argument(
+    "--user-id",
+    type=int,
+    help="Specific user ID to import for (default: first user)",
+)
+_import_parser.add_argument(
+    "--period",
+    choices=["year", "month", "all"],
+    default="year",
+    help="Time period for filtering finished books (default: year)",
+)
+_import_parser.add_argument(
+    "--force",
+    action="store_true",
+    help="Force re-import of already mapped books",
+)
+_import_parser.add_argument(
+    "--backfill-progress",
+    action="store_true",
+    help="Backfill progress for books that are already mapped",
+)
+
+
 def create_import_parser() -> ArgumentParser:
     """Create argument parser for import-all-books command."""
-    parser = ArgumentParser(
-        prog="abs2wyrm import-all-books",
-        description="Import all finished books from Audiobookshelf to BookWyrm",
-        add_help=True,
-    )
-    add_verbose_option(parser)
-    add_dry_run_option(parser)
-
-    parser.add_argument(
-        "--user-id",
-        type=int,
-        help="Specific user ID to import for (default: first user)",
-    )
-    parser.add_argument(
-        "--period",
-        choices=["year", "month", "all"],
-        default="year",
-        help="Time period for filtering finished books (default: year)",
-    )
-    parser.add_argument(
-        "--force",
-        action="store_true",
-        help="Force re-import of already mapped books",
-    )
-    parser.add_argument(
-        "--backfill-progress",
-        action="store_true",
-        help="Backfill progress for books that are already mapped",
-    )
-
-    return parser
+    return _import_parser
 
 
 def _parse_args(args: list[str] | None = None) -> Namespace:
     """Parse command-line arguments for import-all-books."""
-    parser = create_import_parser()
-    return parser.parse_args(args)
+    return _import_parser.parse_args(args)
 
 
 def filter_by_period(

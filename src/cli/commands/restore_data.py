@@ -9,7 +9,7 @@ import logging
 import os
 import shutil
 import sys
-from argparse import ArgumentParser, Namespace
+from argparse import Namespace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -22,6 +22,7 @@ from src.cli.io_utils import (
 from src.cli.registry import (
     add_verbose_option,
     cli_command,
+    create_parser,
 )
 
 logger = logging.getLogger(__name__)
@@ -231,55 +232,61 @@ def _list_backups(backup_dir: Path) -> list[dict[str, Any]]:
     return backups
 
 
+# Create parser at module level for registration
+_restore_parser = create_parser(
+    "restore",
+    "Restore database from backup",
+    aliases=["rest"],
+)
+add_verbose_option(_restore_parser)
+
+_restore_parser.add_argument(
+    "backup_file",
+    nargs="?",
+    type=str,
+    help="Path to backup file to restore",
+)
+_restore_parser.add_argument(
+    "--backup-dir",
+    type=str,
+    default=DEFAULT_BACKUP_DIR,
+    help=f"Backup directory to search for backups (default: {DEFAULT_BACKUP_DIR})",
+)
+_restore_parser.add_argument(
+    "--list",
+    action="store_true",
+    help="List available backups",
+)
+_restore_parser.add_argument(
+    "--safety-backup",
+    action="store_true",
+    default=True,
+    help="Create safety backup before restore (default: True)",
+)
+_restore_parser.add_argument(
+    "--no-safety-backup",
+    action="store_true",
+    help="Skip safety backup creation",
+)
+_restore_parser.add_argument(
+    "--force",
+    action="store_true",
+    help="Force restore without confirmation (DANGEROUS)",
+)
+_restore_parser.add_argument(
+    "--verify-only",
+    action="store_true",
+    help="Only verify backup integrity without restoring",
+)
+
+
 def _parse_args(args: list[str] | None = None) -> Namespace:
     """Parse command-line arguments."""
-    parser = ArgumentParser(prog="restore")
-    add_verbose_option(parser)
-
-    parser.add_argument(
-        "backup_file",
-        nargs="?",
-        type=str,
-        help="Path to backup file to restore",
-    )
-    parser.add_argument(
-        "--backup-dir",
-        type=str,
-        default=DEFAULT_BACKUP_DIR,
-        help=f"Backup directory to search for backups (default: {DEFAULT_BACKUP_DIR})",
-    )
-    parser.add_argument(
-        "--list",
-        action="store_true",
-        help="List available backups",
-    )
-    parser.add_argument(
-        "--safety-backup",
-        action="store_true",
-        default=True,
-        help="Create safety backup before restore (default: True)",
-    )
-    parser.add_argument(
-        "--no-safety-backup",
-        action="store_true",
-        help="Skip safety backup creation",
-    )
-    parser.add_argument(
-        "--force",
-        action="store_true",
-        help="Force restore without confirmation (DANGEROUS)",
-    )
-    parser.add_argument(
-        "--verify-only",
-        action="store_true",
-        help="Only verify backup integrity without restoring",
-    )
-
     if args is None:
-        return parser.parse_args()
+        return _restore_parser.parse_args()
     if len(args) == 0:
-        return parser.parse_args(sys.argv[1:])
-    return parser.parse_args(args)
+        return _restore_parser.parse_args(sys.argv[1:])
+    return _restore_parser.parse_args(args)
 
 
 def _print_backup_list(backups: list[dict[str, Any]]) -> None:
@@ -376,9 +383,7 @@ def restore_data_cmd(args: Namespace) -> int:
         print("\nThis will REPLACE your current database!")
 
         if not safety_backup:
-            print(
-                "\n⚠️  SAFETY BACKUP IS DISABLED - you will not be able to undo this!"
-            )
+            print("\n⚠️  SAFETY BACKUP IS DISABLED - you will not be able to undo this!")
 
         print("\nTo confirm, type: yes")
         response = input("> ")

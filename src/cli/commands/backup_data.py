@@ -11,7 +11,7 @@ import shutil
 import signal
 import sys
 import time
-from argparse import ArgumentParser, Namespace
+from argparse import Namespace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -26,6 +26,7 @@ from src.cli.registry import (
     add_output_option,
     add_verbose_option,
     cli_command,
+    create_parser,
 )
 
 logger = logging.getLogger(__name__)
@@ -229,35 +230,41 @@ def _run_scheduled_backup(
     logger.info("Scheduled backup loop ended")
 
 
+# Create parser at module level for registration
+_backup_parser = create_parser(
+    "backup",
+    "Create database backup",
+    aliases=["bak"],
+)
+add_verbose_option(_backup_parser)
+add_output_option(_backup_parser, default=DEFAULT_BACKUP_DIR)
+add_dry_run_option(_backup_parser)
+
+_backup_parser.add_argument(
+    "--retention-days",
+    type=int,
+    default=DEFAULT_RETENTION_DAYS,
+    help=f"Number of days to retain backups (default: {DEFAULT_RETENTION_DAYS})",
+)
+_backup_parser.add_argument(
+    "--schedule",
+    choices=["hourly", "daily", "weekly"],
+    help="Run in scheduled mode (forever loop)",
+)
+_backup_parser.add_argument(
+    "--no-cleanup",
+    action="store_true",
+    help="Skip retention cleanup after backup",
+)
+
+
 def _parse_args(args: list[str] | None = None) -> Namespace:
     """Parse command-line arguments."""
-    parser = ArgumentParser(prog="backup")
-    add_verbose_option(parser)
-    add_output_option(parser, default=DEFAULT_BACKUP_DIR)
-    add_dry_run_option(parser)
-
-    parser.add_argument(
-        "--retention-days",
-        type=int,
-        default=DEFAULT_RETENTION_DAYS,
-        help=f"Number of days to retain backups (default: {DEFAULT_RETENTION_DAYS})",
-    )
-    parser.add_argument(
-        "--schedule",
-        choices=["hourly", "daily", "weekly"],
-        help="Run in scheduled mode (forever loop)",
-    )
-    parser.add_argument(
-        "--no-cleanup",
-        action="store_true",
-        help="Skip retention cleanup after backup",
-    )
-
     if args is None:
-        return parser.parse_args()
+        return _backup_parser.parse_args()
     if len(args) == 0:
-        return parser.parse_args(sys.argv[1:])
-    return parser.parse_args(args)
+        return _backup_parser.parse_args(sys.argv[1:])
+    return _backup_parser.parse_args(args)
 
 
 @cli_command("backup", "Create database backup", aliases=["bak"])

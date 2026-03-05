@@ -356,9 +356,7 @@ async def _execute_approved_request(
         )
         return
 
-    today_start = datetime.now(UTC).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
+    today_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     executed_today = await service.count_executed_since(
         user_id=cast(int, request_obj.user_id),
         since=today_start,

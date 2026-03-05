@@ -326,6 +326,31 @@ async def _export_stats(output_path: str) -> dict[str, Any]:
     return {"type": "stats", "format": "json", "count": 1}
 
 
+# Create parser at module level for registration
+_export_parser = create_parser(
+    "export",
+    "Export mappings, sync history, and stats",
+    aliases=["dump", "exp", "export-data"],
+)
+add_verbose_option(_export_parser)
+add_output_option(_export_parser, default="export.json")
+
+_export_parser.add_argument(
+    "--type",
+    type=str,
+    default="mappings",
+    choices=["mappings", "sync-history", "stats", "all"],
+    help="Type of data to export (default: mappings)",
+)
+_export_parser.add_argument(
+    "--format",
+    type=str,
+    default="json",
+    choices=["json", "csv"],
+    help="Export format (default: json). Note: CSV only for mappings and sync-history.",
+)
+
+
 @cli_command(
     "export",
     "Export mappings, sync history, and stats",
@@ -346,29 +371,6 @@ def export_data_cmd(args: Namespace) -> int:
         abs2wyrm export --type stats --output data/stats.json
         abs2wyrm export --type all --output data/
     """
-    parser = create_parser(
-        "export",
-        "Export mappings, sync history, and stats",
-        aliases=["dump", "exp", "export-data"],
-    )
-    add_verbose_option(parser)
-    add_output_option(parser, default="export.json")
-
-    parser.add_argument(
-        "--type",
-        type=str,
-        default="mappings",
-        choices=["mappings", "sync-history", "stats", "all"],
-        help="Type of data to export (default: mappings)",
-    )
-    parser.add_argument(
-        "--format",
-        type=str,
-        default="json",
-        choices=["json", "csv"],
-        help="Export format (default: json). Note: CSV only for mappings and sync-history.",
-    )
-
     verbose = getattr(args, "verbose", False)
     if verbose:
         logging.getLogger().setLevel(logging.DEBUG)

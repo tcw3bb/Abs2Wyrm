@@ -143,9 +143,7 @@ class SyncStateManager:
 
                     if sync_state:
                         cast(Any, sync_state).last_progress = progress
-                        cast(Any, sync_state).last_sync_time = datetime.now(
-                            UTC
-                        )
+                        cast(Any, sync_state).last_sync_time = datetime.now(UTC)
                         sync_count = cast(int, sync_state.sync_count)
                         cast(Any, sync_state).sync_count = sync_count + 1
                         await self.db_session.commit()
