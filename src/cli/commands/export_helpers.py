@@ -109,17 +109,39 @@ async def maybe_await(value: Any) -> Any:
     return value
 
 
-async def fetch_all_mappings(session: AsyncSession) -> list[dict[str, Any]]:
-    """Fetch and sanitize all mappings ordered by newest first."""
-    stmt = select(BookMapping).order_by(BookMapping.created_at.desc())
+async def fetch_all_mappings(
+    session: AsyncSession, batch_size: int = 10000
+) -> list[dict[str, Any]]:
+    """
+    Fetch and sanitize all mappings ordered by newest first.
+
+    Args:
+        session: Database session
+        batch_size: Maximum number of records to fetch (default: 10000)
+
+    Returns:
+        List of sanitized mapping dictionaries
+    """
+    stmt = select(BookMapping).order_by(BookMapping.created_at.desc()).limit(batch_size)
     result = await maybe_await(session.execute(stmt))
     mappings = result.scalars().all()
     return [sanitize_mapping_for_export(mapping) for mapping in mappings]
 
 
-async def fetch_all_sync_logs(session: AsyncSession) -> list[dict[str, Any]]:
-    """Fetch and sanitize all sync logs ordered by newest first."""
-    stmt = select(SyncLog).order_by(SyncLog.created_at.desc())
+async def fetch_all_sync_logs(
+    session: AsyncSession, batch_size: int = 10000
+) -> list[dict[str, Any]]:
+    """
+    Fetch and sanitize all sync logs ordered by newest first.
+
+    Args:
+        session: Database session
+        batch_size: Maximum number of records to fetch (default: 10000)
+
+    Returns:
+        List of sanitized sync log dictionaries
+    """
+    stmt = select(SyncLog).order_by(SyncLog.created_at.desc()).limit(batch_size)
     result = await maybe_await(session.execute(stmt))
     logs = result.scalars().all()
     return [sanitize_sync_log_for_export(log) for log in logs]

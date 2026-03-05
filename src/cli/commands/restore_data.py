@@ -403,7 +403,12 @@ def main() -> int:
 async def restore_backup(
     backup_path: str, skip_confirm: bool = False
 ) -> dict[str, Any]:
-    """Restore backup for programmatic/integration usage."""
+    """
+    Restore backup for programmatic/integration usage.
+
+    Note: This function does not validate backup_path for directory traversal.
+    Callers must ensure backup_path comes from a trusted source.
+    """
     db_path = _get_database_path()
     success = _restore_database(Path(backup_path), db_path, force=skip_confirm)
     return {"success": success, "path": str(db_path)}

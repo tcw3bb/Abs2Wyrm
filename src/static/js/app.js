@@ -10,6 +10,13 @@ class MappingManager {
         await this.loadUsers();
     }
 
+    escapeHtml(text) {
+        if (text === null || text === undefined) return '';
+        const div = document.createElement('div');
+        div.textContent = String(text);
+        return div.innerHTML;
+    }
+
     async loadUsers() {
         try {
             const response = await fetch('/api/users');
@@ -26,10 +33,18 @@ class MappingManager {
 
         container.innerHTML = users.map(user => `
             <button class="user-btn ${this.currentUserId === user.id ? 'active' : ''}"
-                    onclick="manager.selectUser(${user.id})">
-                <span class="user-id">#${user.id}</span> ${user.username}
+                    data-user-id="${this.escapeHtml(user.id)}">
+                <span class="user-id">#${this.escapeHtml(user.id)}</span> ${this.escapeHtml(user.username)}
             </button>
         `).join('');
+
+        // Add event listeners instead of inline onclick
+        container.querySelectorAll('.user-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const userId = parseInt(btn.dataset.userId);
+                this.selectUser(userId);
+            });
+        });
 
         if (users.length > 0 && !this.currentUserId) {
             this.selectUser(users[0].id);
@@ -88,18 +103,26 @@ class MappingManager {
                 <tbody>
                     ${this.mappings.map(mapping => `
                         <tr>
-                            <td><code>${mapping.abs_library_item_id}</code></td>
-                            <td>${mapping.bookwyrm_book_id}</td>
+                            <td><code>${this.escapeHtml(mapping.abs_library_item_id)}</code></td>
+                            <td>${this.escapeHtml(mapping.bookwyrm_book_id)}</td>
                             <td>${this.renderConfidence(mapping.confidence_score)}</td>
                             <td>${mapping.is_manual ? '<span class="badge badge-info">Manual</span>' : '<span class="badge badge-success">Auto</span>'}</td>
                             <td>
-                                <button class="btn btn-danger" onclick="manager.deleteMapping(${mapping.id})">Delete</button>
+                                <button class="btn btn-danger delete-mapping-btn" data-mapping-id="${this.escapeHtml(mapping.id)}">Delete</button>
                             </td>
                         </tr>
                     `).join('')}
                 </tbody>
             </table>
         `;
+
+        // Add event listeners for delete buttons
+        container.querySelectorAll('.delete-mapping-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const mappingId = parseInt(btn.dataset.mappingId);
+                this.deleteMapping(mappingId);
+            });
+        });
     }
 
     renderConfidence(score) {
@@ -152,12 +175,14 @@ class MappingManager {
                 <tbody>
                     ${this.unmatchedBooks.map(book => `
                         <tr>
-                            <td>${book.title}</td>
-                            <td>${book.author || 'Unknown'}</td>
-                            <td>${book.isbn || 'N/A'}</td>
+                            <td>${this.escapeHtml(book.title)}</td>
+                            <td>${this.escapeHtml(book.author || 'Unknown')}</td>
+                            <td>${this.escapeHtml(book.isbn || 'N/A')}</td>
                             <td>
-                                <button class="btn btn-primary"
-                                        onclick="manager.searchBookwyrm('${book.title}', '${book.author || ''}', '${book.isbn || ''}')">
+                                <button class="btn btn-primary search-bw-btn"
+                                        data-title="${this.escapeHtml(book.title)}"
+                                        data-author="${this.escapeHtml(book.author || '')}"
+                                        data-isbn="${this.escapeHtml(book.isbn || '')}">
                                     Search
                                 </button>
                             </td>
@@ -166,6 +191,16 @@ class MappingManager {
                 </tbody>
             </table>
         `;
+
+        // Add event listeners for search buttons
+        container.querySelectorAll('.search-bw-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const title = btn.dataset.title;
+                const author = btn.dataset.author;
+                const isbn = btn.dataset.isbn;
+                this.searchBookwyrm(title, author, isbn);
+            });
+        });
     }
 
     async loadStats() {
@@ -185,7 +220,8 @@ class MappingManager {
         const modal = document.getElementById('search-modal');
         const resultsContainer = document.getElementById('search-results');
 
-        document.getElementById('search-title').textContent = title;
+        const searchTitleElement = document.getElementById('search-title');
+        searchTitleElement.textContent = title;
         document.getElementById('selected-abs-id').value = '';
         resultsContainer.innerHTML = '<div class="loading"><div class="spinner"></div>Searching BookWyrm...</div>';
 
@@ -205,7 +241,7 @@ class MappingManager {
         } catch (error) {
             resultsContainer.innerHTML = `
                 <div class="alert alert-error">
-                    Search failed: ${error.message}
+                    Search failed: ${this.escapeHtml(error.message)}
                 </div>
             `;
         }
@@ -226,14 +262,22 @@ class MappingManager {
         }
 
         container.innerHTML = results.map(result => `
-            <div class="search-result-item" onclick="manager.selectSearchResult(this, '${result.id}')">
+            <div class="search-result-item" data-book-id="${this.escapeHtml(result.id)}">
                 <div>
-                    <strong>${result.title}</strong><br>
-                    <small>${result.author}${result.year ? ` (${result.year})` : ''}</small>
+                    <strong>${this.escapeHtml(result.title)}</strong><br>
+                    <small>${this.escapeHtml(result.author)}${result.year ? ` (${this.escapeHtml(result.year)})` : ''}</small>
                 </div>
-                <span class="badge badge-success">${(result.confidence * 100).toFixed(0)}%</span>
+                <span class="badge badge-success">${this.escapeHtml((result.confidence * 100).toFixed(0))}%</span>
             </div>
         `).join('');
+
+        // Add event listeners for search result items
+        container.querySelectorAll('.search-result-item').forEach(item => {
+            item.addEventListener('click', () => {
+                const bookId = item.dataset.bookId;
+                this.selectSearchResult(item, bookId);
+            });
+        });
     }
 
     selectSearchResult(element, bookId) {

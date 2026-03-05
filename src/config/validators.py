@@ -53,6 +53,14 @@ def validate_encryption_key(v: str, info: Any) -> str:
     key_file = info.data.get("encryption_key_file") or os.getenv("ENCRYPTION_KEY_FILE")
     if key_file:
         try:
+            # Validate path for directory traversal
+            if "\x00" in key_file:
+                raise ValueError("Encryption key file path contains null byte")
+            if ".." in key_file:
+                raise ValueError(
+                    "Encryption key file path contains directory traversal sequence (..)"
+                )
+
             key_path = Path(key_file)
             if not key_path.exists():
                 raise ValueError(f"Encryption key file not found: {key_file}")
@@ -69,8 +77,7 @@ def validate_encryption_key(v: str, info: Any) -> str:
     # Validate key is not placeholder
     if not v or v == "your-fernet-encryption-key-here":
         raise ValueError(
-            "ENCRYPTION_KEY must be set. Generate with: "
-            "python scripts/generate_key.py"
+            "ENCRYPTION_KEY must be set. Generate with: python scripts/generate_key.py"
         )
 
     # Validate key format
@@ -115,8 +122,7 @@ def validate_cors_origins(v: str) -> str:
         # Validate origin format
         if not origin.startswith(("http://", "https://")):
             raise ValueError(
-                f"Invalid CORS origin '{origin}': "
-                "must start with http:// or https://"
+                f"Invalid CORS origin '{origin}': must start with http:// or https://"
             )
 
     return v

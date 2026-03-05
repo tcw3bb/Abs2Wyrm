@@ -1,0 +1,223 @@
+name: Security Scanning
+
+on:
+  pull_request:
+    branches: [main, master, develop]
+  push:
+    branches: [main, master, develop]
+  schedule:
+    # Run security scan daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+jobs:
+  gitleaks:
+    name: Secret Scanning (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Full history for comprehensive scan
+
+      - name: Run Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_SUMMARY: true
+
+  semgrep:
+    name: SAST Code Scanning (Semgrep)
+    runs-on: ubuntu-latest
+    container:
+      image: returntocorp/semgrep
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep
+        run: |
+          semgrep scan \
+            --config auto \
+            --config p/security-audit \
+            --config p/secrets \
+            --config p/owasp-top-ten \
+            --config p/python \
+            --config p/javascript \
+            --config p/docker \
+            --severity ERROR \
+            --severity WARNING \
+            --json \
+            --output semgrep-results.json
+        continue-on-error: true
+
+      - name: Check for high severity findings
+        run: |
+          # Parse JSON and fail if any ERROR severity findings
+          if [ -f semgrep-results.json ]; then
+            ERROR_COUNT=$(jq '[.results[] | select(.extra.severity == "ERROR")] | length' semgrep-results.json)
+            WARNING_COUNT=$(jq '[.results[] | select(.extra.severity == "WARNING")] | length' semgrep-results.json)
+
+            echo "::notice::Semgrep found $ERROR_COUNT errors and $WARNING_COUNT warnings"
+
+            if [ "$ERROR_COUNT" -gt 0 ]; then
+              echo "::error::Semgrep found $ERROR_COUNT high-severity security issues"
+              jq -r '.results[] | select(.extra.severity == "ERROR") | "::error file=\(.path),line=\(.start.line)::\(.check_id): \(.extra.message)"' semgrep-results.json
+              exit 1
+            fi
+
+            if [ "$WARNING_COUNT" -gt 0 ]; then
+              echo "::warning::Semgrep found $WARNING_COUNT medium-severity findings (not blocking)"
+              jq -r '.results[] | select(.extra.severity == "WARNING") | "::warning file=\(.path),line=\(.start.line)::\(.check_id): \(.extra.message)"' semgrep-results.json
+            fi
+          fi
+
+      - name: Upload Semgrep results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: semgrep-results
+          path: semgrep-results.json
+
+  trivy:
+    name: Dependency & Container Scanning (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Trivy filesystem scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'sarif'
+          output: 'trivy-fs-results.sarif'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '0'  # Don't fail on findings, just report
+
+      - name: Run Trivy config scan
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'config'
+          scan-ref: '.'
+          format: 'sarif'
+          output: 'trivy-config-results.sarif'
+          severity: 'CRITICAL,HIGH'
+          exit-code: '0'
+
+      - name: Check Trivy results
+        run: |
+          # Count findings in SARIF files
+          if [ -f trivy-fs-results.sarif ]; then
+            FS_COUNT=$(jq '[.runs[].results[]] | length' trivy-fs-results.sarif)
+            echo "::notice::Trivy filesystem scan found $FS_COUNT issues"
+
+            if [ "$FS_COUNT" -gt 0 ]; then
+              echo "::warning::Trivy found $FS_COUNT dependency/filesystem vulnerabilities"
+            fi
+          fi
+
+          if [ -f trivy-config-results.sarif ]; then
+            CONFIG_COUNT=$(jq '[.runs[].results[]] | length' trivy-config-results.sarif)
+            echo "::notice::Trivy config scan found $CONFIG_COUNT issues"
+
+            if [ "$CONFIG_COUNT" -gt 0 ]; then
+              echo "::warning::Trivy found $CONFIG_COUNT configuration issues"
+            fi
+          fi
+
+      - name: Upload Trivy results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: trivy-results
+          path: |
+            trivy-fs-results.sarif
+            trivy-config-results.sarif
+
+  python-bandit:
+    name: Python Security (Bandit)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Bandit
+        run: pip install bandit[toml]
+
+      - name: Run Bandit
+        run: |
+          bandit -r src/ \
+            -f json \
+            -o bandit-results.json \
+            -ll \
+            --exclude src/database/migrations/ \
+            || true
+
+      - name: Check Bandit results
+        run: |
+          if [ -f bandit-results.json ]; then
+            HIGH_COUNT=$(jq '[.results[] | select(.issue_severity == "HIGH")] | length' bandit-results.json)
+            MEDIUM_COUNT=$(jq '[.results[] | select(.issue_severity == "MEDIUM")] | length' bandit-results.json)
+
+            echo "::notice::Bandit found $HIGH_COUNT high and $MEDIUM_COUNT medium severity issues"
+
+            if [ "$HIGH_COUNT" -gt 0 ]; then
+              echo "::error::Bandit found $HIGH_COUNT high-severity Python security issues"
+              jq -r '.results[] | select(.issue_severity == "HIGH") | "::error file=\(.filename),line=\(.line_number)::\(.test_id): \(.issue_text)"' bandit-results.json
+              exit 1
+            fi
+
+            if [ "$MEDIUM_COUNT" -gt 0 ]; then
+              echo "::warning::Bandit found $MEDIUM_COUNT medium-severity findings (not blocking)"
+            fi
+          fi
+
+      - name: Upload Bandit results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bandit-results
+          path: bandit-results.json
+
+  summary:
+    name: Security Scan Summary
+    runs-on: ubuntu-latest
+    needs: [gitleaks, semgrep, trivy, python-bandit]
+    if: always()
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+
+      - name: Generate summary
+        run: |
+          echo "## Security Scan Results" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          echo "### Status by Tool" >> $GITHUB_STEP_SUMMARY
+          echo "| Tool | Status | Purpose |" >> $GITHUB_STEP_SUMMARY
+          echo "|------|--------|---------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Gitleaks | ${{ needs.gitleaks.result }} | Secret scanning |" >> $GITHUB_STEP_SUMMARY
+          echo "| Semgrep | ${{ needs.semgrep.result }} | SAST code analysis |" >> $GITHUB_STEP_SUMMARY
+          echo "| Trivy | ${{ needs.trivy.result }} | Dependency/container scanning |" >> $GITHUB_STEP_SUMMARY
+          echo "| Bandit | ${{ needs.python-bandit.result }} | Python-specific security |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+
+          if [ "${{ needs.gitleaks.result }}" != "success" ] || \
+             [ "${{ needs.semgrep.result }}" != "success" ] || \
+             [ "${{ needs.python-bandit.result }}" != "success" ]; then
+            echo "⚠️ **Security issues detected** - Review findings above" >> $GITHUB_STEP_SUMMARY
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "Blocking issues:" >> $GITHUB_STEP_SUMMARY
+            [ "${{ needs.gitleaks.result }}" != "success" ] && echo "- 🔴 Gitleaks found secrets" >> $GITHUB_STEP_SUMMARY
+            [ "${{ needs.semgrep.result }}" != "success" ] && echo "- 🔴 Semgrep found high-severity code issues" >> $GITHUB_STEP_SUMMARY
+            [ "${{ needs.python-bandit.result }}" != "success" ] && echo "- 🔴 Bandit found high-severity Python issues" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "✅ **All security scans passed**" >> $GITHUB_STEP_SUMMARY
+          fi

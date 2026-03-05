@@ -339,7 +339,12 @@ def cleanup_old_backups(backup_dir: str, retention_days: int) -> int:
 
 
 async def create_backup(output_path: str, include_logs: bool = True) -> dict[str, Any]:
-    """Create a database backup for programmatic/integration usage."""
+    """
+    Create a database backup for programmatic/integration usage.
+
+    Note: This function does not validate output_path for directory traversal.
+    Callers must ensure output_path comes from a trusted source.
+    """
     _ = include_logs
     target = Path(output_path)
     backup_dir = target.parent if target.parent != Path("") else Path(".")

@@ -144,6 +144,9 @@ def resolve_backup_file(backup_file_arg: str, backup_dir: Path) -> Path | None:
     try:
         return validate_output_path(backup_file_arg, must_exist=True, must_be_file=True)
     except PathValidationError:
+        # Validate filename doesn't contain traversal sequences before joining
+        if ".." in backup_file_arg or "/" in backup_file_arg or "\\" in backup_file_arg:
+            return None
         backup_search = backup_dir / backup_file_arg
         if backup_search.exists():
             return backup_search

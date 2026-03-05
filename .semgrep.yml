@@ -1,0 +1,50 @@
+# Semgrep Configuration for Abs2Wyrm
+# https://semgrep.dev/docs/writing-rules/rule-syntax/
+
+rules:
+  # Python: Detect hardcoded secrets (but allow test files)
+  - id: python-hardcoded-secrets
+    pattern-either:
+      - pattern: PASSWORD = "..."
+      - pattern: API_KEY = "..."
+      - pattern: SECRET = "..."
+      - pattern: TOKEN = "..."
+    paths:
+      exclude:
+        - "tests/**"
+        - "**/test_*.py"
+        - "**/*_test.py"
+    severity: ERROR
+    languages: [python]
+    message: "Hardcoded secret detected - use environment variables"
+    metadata:
+      category: security
+      cwe: "CWE-798: Use of Hard-coded Credentials"
+
+  # Python: Ensure SQLAlchemy queries are safe
+  - id: python-sql-injection-check
+    pattern-either:
+      - pattern: session.execute($QUERY)
+      - pattern: connection.execute($QUERY)
+    paths:
+      include:
+        - "src/**/*.py"
+      exclude:
+        - "src/database/migrations/*.py"
+    severity: WARNING
+    languages: [python]
+    message: "Ensure query uses SQLAlchemy ORM or parameterized statements"
+    metadata:
+      category: security
+      cwe: "CWE-89: SQL Injection"
+
+  # JavaScript: Flag innerHTML without escaping
+  - id: javascript-unsafe-innerhtml
+    pattern-not-regex: "escapeHtml"
+    pattern: $ELEMENT.innerHTML = ...
+    severity: WARNING
+    languages: [javascript, typescript]
+    message: "Potential XSS - ensure user input is escaped before innerHTML assignment"
+    metadata:
+      category: security
+      cwe: "CWE-79: Cross-site Scripting"

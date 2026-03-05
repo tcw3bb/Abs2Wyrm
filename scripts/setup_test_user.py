@@ -38,7 +38,7 @@ async def setup_test_user():
 
         if existing_user:
             print("   - User 'twebb' already exists, updating credentials...")
-            existing_user.abs_api_key = os.getenv("ABS_API_KEY", "")
+            existing_user.abs_api_key = encrypt_password(os.getenv("ABS_API_KEY", ""))
             existing_user.bookwyrm_username = os.getenv("BOOKWYRM_USER", "")
             existing_user.bookwyrm_password = encrypt_password(
                 os.getenv("BOOKWYRM_PASS", "")
@@ -49,7 +49,7 @@ async def setup_test_user():
             print("   - Creating new user 'twebb'...")
             user = User(
                 username="twebb",
-                abs_api_key=os.getenv("ABS_API_KEY", ""),
+                abs_api_key=encrypt_password(os.getenv("ABS_API_KEY", "")),
                 bookwyrm_username=os.getenv("BOOKWYRM_USER", ""),
                 bookwyrm_password=encrypt_password(os.getenv("BOOKWYRM_PASS", "")),
                 is_active=True,

@@ -1,0 +1,51 @@
+# Gitleaks Configuration for Abs2Wyrm
+# https://github.com/gitleaks/gitleaks
+
+title = "Gitleaks config for Abs2Wyrm"
+
+[extend]
+# Use the default Gitleaks rules as a base
+useDefault = true
+
+[allowlist]
+description = "Allowlist for expected test/development files"
+
+# Ignore test environment files (expected to have test credentials)
+paths = [
+  '''.env.test$''',
+  '''.env.development$''',
+  '''.env.example$''',
+  '''tests/.*\.sh$''',
+  '''scripts/test.*\.sh$''',
+  '''tests/fixtures/.*''',
+  '''tests/utils/.*_test\.py$''',
+  '''.claude/settings\.local\.json$''',
+]
+
+# Ignore specific strings that are false positives
+regexes = [
+  # Example encryption keys in documentation
+  '''your-fernet-encryption-key-here''',
+  '''ENCRYPTION_KEY=your-key-here''',
+  '''your-key-here''',
+
+  # Test/example API keys
+  '''test-api-key-123''',
+  '''example-token''',
+
+  # Docker image digests (not secrets)
+  '''sha256:[a-f0-9]{64}''',
+]
+
+# Ignore git commits before a certain date (if you want to only scan new commits)
+# commits = ["commit-hash-before-which-to-ignore"]
+
+# Stopwords - strings that if found in the match will cause it to be ignored
+stopwords = [
+  "example",
+  "sample",
+  "test",
+  "fake",
+  "dummy",
+  "placeholder",
+]

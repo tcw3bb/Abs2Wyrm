@@ -103,7 +103,7 @@ class HealthChecker:
             logger.debug(f"{name} health check failed: {e}")
             return {
                 "status": HealthStatus.DEGRADED,
-                "message": f"{name} unreachable: {str(e)}",
+                "message": f"{name} check failed",
             }
 
     async def check_websocket_connections(
@@ -145,7 +145,7 @@ class HealthChecker:
             logger.error(f"WebSocket health check failed: {e}")
             return {
                 "status": HealthStatus.UNHEALTHY,
-                "message": f"Error checking connections: {str(e)}",
+                "message": "Error checking connections",
             }
 
     async def perform_full_check(
