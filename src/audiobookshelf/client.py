@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any, cast
 import aiohttp
 
 from src.audiobookshelf.auth import get_or_create_http_session, login
+from src.audiobookshelf.exceptions import AudiobookshelfError, AuthenticationError
 from src.audiobookshelf.library_api import LibraryAPI
 from src.audiobookshelf.models import LibraryMetadata, ProgressUpdate
 from src.audiobookshelf.websocket import WebSocketManager
@@ -229,6 +230,37 @@ class AudiobookshelfClient:
         return self._ws_manager.is_connected
 
     # REST API delegation methods
+
+    async def get_current_user_media_progress(self) -> list[dict[str, Any]]:
+        """Get current authenticated user's media progress entries."""
+        if not self._token:
+            self._token = await self._login()
+
+        session = await self._get_http_session()
+        headers = {"Authorization": f"Bearer {self._token}"}
+
+        try:
+            async with session.get(
+                f"{self.base_url}/api/me", headers=headers
+            ) as response:
+                if response.status == 401:
+                    raise AuthenticationError("Token expired or invalid")
+                if response.status != 200:
+                    raise AudiobookshelfError(
+                        f"Failed to get current user data: {response.status}"
+                    )
+                data = await response.json()
+        except aiohttp.ClientError as e:
+            raise AudiobookshelfError(
+                f"HTTP error getting current user media progress: {e}"
+            ) from e
+
+        media_progress = data.get("mediaProgress", [])
+        if not isinstance(media_progress, list):
+            logger.warning("Audiobookshelf /api/me returned non-list mediaProgress")
+            return []
+
+        return cast(list[dict[str, Any]], media_progress)
 
     async def get_library_metadata(self, library_item_id: str) -> LibraryMetadata:
         """

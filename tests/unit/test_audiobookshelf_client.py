@@ -361,6 +361,78 @@ class TestAudiobookshelfClientAPIRequests:
     """Tests for REST API requests."""
 
     @pytest.mark.asyncio
+    async def test_should_get_current_user_media_progress_successfully(self) -> None:
+        """Test get_current_user_media_progress() returns media progress list."""
+        client = AudiobookshelfClient(
+            base_url="http://localhost:8080",
+            username="testuser",
+            password="testpass",
+        )
+        client._token = "test-token-123"
+
+        mock_response = AsyncMock()
+        mock_response.status = 200
+        mock_response.json = AsyncMock(
+            return_value={
+                "mediaProgress": [
+                    {"libraryItemId": "item-123", "isFinished": True},
+                ]
+            }
+        )
+
+        mock_context_manager = AsyncMock()
+        mock_context_manager.__aenter__.return_value = mock_response
+        mock_context_manager.__aexit__.return_value = None
+
+        mock_session = MagicMock()
+        mock_session.get.return_value = mock_context_manager
+        mock_session.closed = False
+        mock_session.close = AsyncMock()
+        client._http_session = mock_session
+
+        result = await client.get_current_user_media_progress()
+
+        assert result == [{"libraryItemId": "item-123", "isFinished": True}]
+        mock_session.get.assert_called_once_with(
+            "http://localhost:8080/api/me",
+            headers={"Authorization": "Bearer test-token-123"},
+        )
+
+    @pytest.mark.asyncio
+    async def test_should_authenticate_before_getting_media_progress(self) -> None:
+        """Test get_current_user_media_progress() authenticates when needed."""
+        client = AudiobookshelfClient(
+            base_url="http://localhost:8080",
+            username="testuser",
+            password="testpass",
+        )
+
+        mock_response = AsyncMock()
+        mock_response.status = 200
+        mock_response.json = AsyncMock(return_value={"mediaProgress": []})
+
+        mock_context_manager = AsyncMock()
+        mock_context_manager.__aenter__.return_value = mock_response
+        mock_context_manager.__aexit__.return_value = None
+
+        mock_session = MagicMock()
+        mock_session.get.return_value = mock_context_manager
+        mock_session.closed = False
+        mock_session.close = AsyncMock()
+        client._http_session = mock_session
+
+        with patch.object(
+            client, "_login", AsyncMock(return_value="new-token")
+        ) as mock_login:
+            await client.get_current_user_media_progress()
+
+        mock_login.assert_awaited_once()
+        mock_session.get.assert_called_once_with(
+            "http://localhost:8080/api/me",
+            headers={"Authorization": "Bearer new-token"},
+        )
+
+    @pytest.mark.asyncio
     async def test_should_get_library_metadata_successfully(self) -> None:
         """Test get_library_metadata() returns correct data."""
         # Arrange

@@ -10,15 +10,18 @@ import os
 import shutil
 import sys
 from argparse import Namespace
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from src.cli.io_utils import (
-    PathValidationError,
-    ensure_directory,
-    validate_output_path,
+from src.cli.commands.backup_restore_common import (
+    get_sqlite_database_path,
+    list_backups,
+    print_backup_list,
+    resolve_backup_directory,
+    resolve_backup_file,
+    verify_sqlite_integrity,
 )
+from src.cli.io_utils import PathValidationError
 from src.cli.registry import (
     add_verbose_option,
     cli_command,
@@ -34,11 +37,9 @@ SAFETY_BACKUP_PREFIX = "pre_restore_backup_"
 
 def _get_database_path() -> Path:
     """Get the current database file path from environment or default."""
-    db_url = os.getenv("DATABASE_URL") or "sqlite+aiosqlite:///data/sync.db"
-    if "sqlite" in db_url.lower():
-        path_part = db_url.split("///")[-1]
-        return Path(path_part)
-    raise ValueError("Non-SQLite databases are not supported for restore")
+    return get_sqlite_database_path(
+        "Non-SQLite databases are not supported for restore"
+    )
 
 
 def _verify_sqlite_integrity(db_path: Path) -> bool:
@@ -51,29 +52,12 @@ def _verify_sqlite_integrity(db_path: Path) -> bool:
     Returns:
         True if integrity check passes, False otherwise.
     """
-    try:
-        import sqlite3
-
-        conn = sqlite3.connect(str(db_path))
-        cursor = conn.cursor()
-        cursor.execute("PRAGMA integrity_check")
-        result = cursor.fetchone()
-        cursor.execute("PRAGMA quick_check")
-        quick_result = cursor.fetchone()
-        conn.close()
-
-        if result and result[0] == "ok" and quick_result and quick_result[0] == "ok":
-            logger.debug(f"Database integrity check passed: {db_path.name}")
-            return True
-
-        logger.error(
-            f"Database integrity check failed: {db_path.name} - "
-            f"integrity_check: {result}, quick_check: {quick_result}"
-        )
-        return False
-    except Exception as e:
-        logger.error(f"Failed to verify database integrity: {e}")
-        return False
+    result = verify_sqlite_integrity(db_path, include_quick_check=True)
+    if result:
+        logger.debug("Database integrity check passed: %s", db_path.name)
+        return True
+    logger.error("Database integrity check failed: %s", db_path.name)
+    return False
 
 
 def _verify_backup_integrity(backup_path: Path) -> bool:
@@ -209,27 +193,7 @@ def _list_backups(backup_dir: Path) -> list[dict[str, Any]]:
     Returns:
         List of backup file info dictionaries.
     """
-    if not backup_dir.exists():
-        logger.warning(f"Backup directory does not exist: {backup_dir}")
-        return []
-
-    backups = []
-    for backup_file in sorted(backup_dir.glob("abs2wyrm_backup_*.db")):
-        try:
-            stat = backup_file.stat()
-            mtime = datetime.fromtimestamp(stat.st_mtime)
-            backups.append(
-                {
-                    "name": backup_file.name,
-                    "path": str(backup_file),
-                    "size": stat.st_size,
-                    "mtime": mtime.isoformat(),
-                }
-            )
-        except OSError as e:
-            logger.warning(f"Could not read backup file {backup_file}: {e}")
-
-    return backups
+    return list_backups(backup_dir)
 
 
 # Create parser at module level for registration
@@ -291,19 +255,85 @@ def _parse_args(args: list[str] | None = None) -> Namespace:
 
 def _print_backup_list(backups: list[dict[str, Any]]) -> None:
     """Print formatted list of backups."""
-    if not backups:
-        print("No backups found")
-        return
+    print_backup_list(backups)
 
-    print("\nAvailable backups:")
-    print("-" * 80)
-    for i, backup in enumerate(backups, 1):
-        size = int(backup.get("size", 0))
-        size_kb = size / float(1024)
-        print(
-            f"{i}. {backup['name']}\n"
-            f"   Size: {size_kb:.1f} KB | Modified: {backup['mtime']}\n"
-        )
+
+def _parse_restore_options(
+    args: Namespace,
+) -> tuple[bool, str | None, str, bool, bool, bool, bool]:
+    """Extract normalized command options from Namespace."""
+    safety_backup = getattr(args, "safety_backup", True) and not getattr(
+        args, "no_safety_backup", False
+    )
+    return (
+        getattr(args, "verbose", False),
+        getattr(args, "backup_file", None),
+        getattr(args, "backup_dir", DEFAULT_BACKUP_DIR),
+        getattr(args, "list", False),
+        safety_backup,
+        getattr(args, "force", False),
+        getattr(args, "verify_only", False),
+    )
+
+
+def _resolve_restore_backup_dir(backup_dir_arg: str) -> Path | None:
+    """Resolve restore backup directory path."""
+    try:
+        return resolve_backup_directory(backup_dir_arg, strict_existing_dir=False)
+    except PathValidationError as exc:
+        logger.error("Invalid backup directory: %s", exc)
+        return None
+
+
+def _resolve_restore_target_file(backup_file_arg: str, backup_dir: Path) -> Path | None:
+    """Resolve backup file argument for restore operations."""
+    backup_path = resolve_backup_file(backup_file_arg, backup_dir)
+    if backup_path and backup_path.exists():
+        return backup_path
+    return None
+
+
+def _verify_only_mode(backup_path: Path) -> int:
+    """Run verify-only output flow."""
+    logger.info("Running integrity verification only...")
+    if _verify_backup_integrity(backup_path):
+        print(f"\n✓ Backup integrity verified: {backup_path.name}")
+        return 0
+    print(f"\n✗ Backup integrity check FAILED: {backup_path.name}")
+    return 1
+
+
+def _confirm_destructive_restore(safety_backup: bool, backup_path: Path) -> bool:
+    """Display destructive operation warning and request confirmation."""
+    print("\n" + "!" * 60)
+    print("WARNING: This is a DESTRUCTIVE operation")
+    print("!" * 60)
+    print("\nYou are about to restore the database from:")
+    print(f"  {backup_path.name}")
+    print("\nThis will REPLACE your current database!")
+
+    if not safety_backup:
+        print("\n⚠️  SAFETY BACKUP IS DISABLED - you will not be able to undo this!")
+
+    print("\nTo confirm, type: yes")
+    response = input("> ")
+    if response.lower() == "yes":
+        return True
+    print("\nRestore cancelled.")
+    return False
+
+
+def _run_restore_operation(backup_path: Path, force: bool) -> int:
+    """Execute restore operation and print result."""
+    db_path = _get_database_path()
+    logger.info("Restoring to: %s", db_path)
+
+    success = _restore_database(backup_path, db_path, force=force)
+    if success:
+        print("\n✓ Restore completed successfully")
+        return 0
+    print("\n✗ Restore failed - see logs for details")
+    return 1
 
 
 @cli_command("restore", "Restore database from backup", aliases=["rest"])
@@ -314,28 +344,24 @@ def restore_data_cmd(args: Namespace) -> int:
     Provides integrity verification, safety backup creation,
     and explicit confirmation for destructive operations.
     """
-    verbose = getattr(args, "verbose", False)
-    backup_file_arg = getattr(args, "backup_file", None)
-    backup_dir_arg = getattr(args, "backup_dir", DEFAULT_BACKUP_DIR)
-    list_backups = getattr(args, "list", False)
-    safety_backup = getattr(args, "safety_backup", True) and not getattr(
-        args, "no_safety_backup", False
-    )
-    force = getattr(args, "force", False)
-    verify_only = getattr(args, "verify_only", False)
+    (
+        verbose,
+        backup_file_arg,
+        backup_dir_arg,
+        list_requested,
+        safety_backup,
+        force,
+        verify_only,
+    ) = _parse_restore_options(args)
 
     if verbose:
         logging.getLogger().setLevel(logging.DEBUG)
 
-    try:
-        backup_dir = validate_output_path(backup_dir_arg)
-        if not backup_dir.exists():
-            backup_dir = ensure_directory(str(backup_dir))
-    except PathValidationError as e:
-        logger.error(f"Invalid backup directory: {e}")
+    backup_dir = _resolve_restore_backup_dir(backup_dir_arg)
+    if backup_dir is None:
         return 1
 
-    if list_backups:
+    if list_requested:
         backups = _list_backups(backup_dir)
         _print_backup_list(backups)
         return 0
@@ -345,18 +371,8 @@ def restore_data_cmd(args: Namespace) -> int:
         logger.error("Usage: restore <backup_file> [--force]")
         return 1
 
-    try:
-        backup_path = validate_output_path(
-            backup_file_arg, must_exist=True, must_be_file=True
-        )
-    except PathValidationError:
-        backup_search = backup_dir / backup_file_arg
-        if backup_search.exists():
-            backup_path = backup_search
-        else:
-            backup_path = None
-
-    if not backup_path or not backup_path.exists():
+    backup_path = _resolve_restore_target_file(backup_file_arg, backup_dir)
+    if backup_path is None:
         logger.error(f"Backup file not found: {backup_file_arg}")
         logger.info(f"Searched in: {backup_dir}")
         return 1
@@ -364,44 +380,18 @@ def restore_data_cmd(args: Namespace) -> int:
     logger.info(f"Backup file: {backup_path}")
 
     if verify_only:
-        logger.info("Running integrity verification only...")
-        if _verify_backup_integrity(backup_path):
-            print(f"\n✓ Backup integrity verified: {backup_path.name}")
-            return 0
-        print(f"\n✗ Backup integrity check FAILED: {backup_path.name}")
-        return 1
+        return _verify_only_mode(backup_path)
 
     if not safety_backup:
         logger.warning("Safety backup is DISABLED")
 
+    run_force = force
     if not force:
-        print("\n" + "!" * 60)
-        print("WARNING: This is a DESTRUCTIVE operation")
-        print("!" * 60)
-        print("\nYou are about to restore the database from:")
-        print(f"  {backup_path.name}")
-        print("\nThis will REPLACE your current database!")
-
-        if not safety_backup:
-            print("\n⚠️  SAFETY BACKUP IS DISABLED - you will not be able to undo this!")
-
-        print("\nTo confirm, type: yes")
-        response = input("> ")
-
-        if response.lower() != "yes":
-            print("\nRestore cancelled.")
+        if not _confirm_destructive_restore(safety_backup, backup_path):
             return 1
-
-    db_path = _get_database_path()
-    logger.info(f"Restoring to: {db_path}")
-
-    success = _restore_database(backup_path, db_path, force=force)
-
-    if success:
-        print("\n✓ Restore completed successfully")
-        return 0
-    print("\n✗ Restore failed - see logs for details")
-    return 1
+        # Confirmation already happened; skip inner duplicate prompt.
+        run_force = True
+    return _run_restore_operation(backup_path, run_force)
 
 
 def main() -> int:

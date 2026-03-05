@@ -5,9 +5,6 @@ Provides export functionality for mappings, sync history, and aggregate stats.
 """
 
 import asyncio
-import csv
-import inspect
-import io
 import json
 import logging
 from argparse import Namespace
@@ -15,7 +12,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.cli import (
@@ -26,7 +22,14 @@ from src.cli import (
     cli_command,
     create_parser,
 )
-from src.database.models import BookMapping, SyncLog, User
+from src.cli.commands.export_helpers import (
+    fetch_aggregate_stats,
+    fetch_all_mappings,
+    fetch_all_sync_logs,
+    mappings_to_csv,
+    maybe_await,
+    sync_logs_to_csv,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -44,183 +47,6 @@ def _get_db_session() -> AsyncSession:
     from src.database.session import AsyncSessionLocal
 
     return AsyncSessionLocal()
-
-
-async def _maybe_await(value: Any) -> Any:
-    """Await value when needed."""
-    if inspect.isawaitable(value):
-        return await value
-    return value
-
-
-def _serialize_datetime(dt: Any) -> str | None:
-    """Serialize datetime to ISO format."""
-    if dt is None:
-        return None
-    if hasattr(dt, "isoformat"):
-        return dt.isoformat()
-    return str(dt)
-
-
-def _to_serializable(value: Any) -> Any:
-    """Convert values to JSON-serializable primitives."""
-    if value is None or isinstance(value, (str, int, float, bool)):
-        return value
-    if isinstance(value, datetime):
-        return value.isoformat()
-    return str(value)
-
-
-def _sanitize_mapping_for_export(mapping: BookMapping) -> dict[str, Any]:
-    """
-    Sanitize book mapping for export, removing sensitive data.
-
-    Args:
-        mapping: BookMapping instance.
-
-    Returns:
-        Dictionary safe for export (no credentials/secrets).
-    """
-    return {
-        "id": _to_serializable(mapping.id),
-        "user_id": _to_serializable(mapping.user_id),
-        "abs_library_item_id": _to_serializable(mapping.abs_library_item_id),
-        "bookwyrm_book_id": _to_serializable(mapping.bookwyrm_book_id),
-        "confidence_score": _to_serializable(mapping.confidence_score),
-        "is_manual": _to_serializable(mapping.is_manual),
-        "created_at": _serialize_datetime(mapping.created_at),
-    }
-
-
-def _sanitize_sync_log_for_export(log: SyncLog) -> dict[str, Any]:
-    """
-    Sanitize sync log for export, removing sensitive data.
-
-    Args:
-        log: SyncLog instance.
-
-    Returns:
-        Dictionary safe for export (no credentials/secrets).
-    """
-    return {
-        "id": _to_serializable(log.id),
-        "user_id": _to_serializable(log.user_id),
-        "abs_library_item_id": _to_serializable(log.abs_library_item_id),
-        "bookwyrm_book_id": _to_serializable(log.bookwyrm_book_id),
-        "action": _to_serializable(log.action),
-        "progress": _to_serializable(log.progress),
-        "success": _to_serializable(log.success),
-        "error_message": _to_serializable(log.error_message),
-        "created_at": _serialize_datetime(log.created_at),
-    }
-
-
-async def _fetch_all_mappings(session: AsyncSession) -> list[dict[str, Any]]:
-    """Fetch all book mappings from database."""
-    stmt = select(BookMapping).order_by(BookMapping.created_at.desc())
-    result = await _maybe_await(session.execute(stmt))
-    mappings = result.scalars().all()
-    return [_sanitize_mapping_for_export(m) for m in mappings]
-
-
-async def _fetch_all_sync_logs(session: AsyncSession) -> list[dict[str, Any]]:
-    """Fetch all sync logs from database."""
-    stmt = select(SyncLog).order_by(SyncLog.created_at.desc())
-    result = await _maybe_await(session.execute(stmt))
-    logs = result.scalars().all()
-    return [_sanitize_sync_log_for_export(l) for l in logs]
-
-
-async def _fetch_aggregate_stats(session: AsyncSession) -> dict[str, Any]:
-    """Fetch aggregate statistics from database."""
-    from sqlalchemy import func
-
-    user_count = await _maybe_await(session.scalar(select(func.count(User.id))))
-    mapping_count = await _maybe_await(
-        session.scalar(select(func.count(BookMapping.id)))
-    )
-    manual_mapping_count = await _maybe_await(
-        session.scalar(
-            select(func.count(BookMapping.id)).where(BookMapping.is_manual.is_(True))
-        )
-    )
-    auto_mapping_count = await _maybe_await(
-        session.scalar(
-            select(func.count(BookMapping.id)).where(BookMapping.is_manual.is_(False))
-        )
-    )
-
-    sync_log_count = await _maybe_await(session.scalar(select(func.count(SyncLog.id))))
-    successful_syncs = await _maybe_await(
-        session.scalar(select(func.count(SyncLog.id)).where(SyncLog.success.is_(True)))
-    )
-    failed_syncs = await _maybe_await(
-        session.scalar(select(func.count(SyncLog.id)).where(SyncLog.success.is_(False)))
-    )
-
-    return {
-        "generated_at": _serialize_datetime(datetime.now(UTC)),
-        "users": {"total": user_count or 0},
-        "mappings": {
-            "total": mapping_count or 0,
-            "manual": manual_mapping_count or 0,
-            "automatic": auto_mapping_count or 0,
-        },
-        "sync_history": {
-            "total_operations": sync_log_count or 0,
-            "successful": successful_syncs or 0,
-            "failed": failed_syncs or 0,
-            "success_rate": (
-                round((successful_syncs or 0) / (sync_log_count or 1) * 100, 2)
-                if sync_log_count
-                else 0.0
-            ),
-        },
-    }
-
-
-def _mappings_to_csv(mappings: list[dict[str, Any]]) -> str:
-    """Convert mappings to CSV format."""
-    if not mappings:
-        return ""
-
-    output = io.StringIO()
-    fieldnames = [
-        "id",
-        "user_id",
-        "abs_library_item_id",
-        "bookwyrm_book_id",
-        "confidence_score",
-        "is_manual",
-        "created_at",
-    ]
-    writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction="ignore")
-    writer.writeheader()
-    writer.writerows(mappings)
-    return output.getvalue()
-
-
-def _sync_logs_to_csv(logs: list[dict[str, Any]]) -> str:
-    """Convert sync logs to CSV format."""
-    if not logs:
-        return ""
-
-    output = io.StringIO()
-    fieldnames = [
-        "id",
-        "user_id",
-        "abs_library_item_id",
-        "bookwyrm_book_id",
-        "action",
-        "progress",
-        "success",
-        "error_message",
-        "created_at",
-    ]
-    writer = csv.DictWriter(output, fieldnames=fieldnames, extrasaction="ignore")
-    writer.writeheader()
-    writer.writerows(logs)
-    return output.getvalue()
 
 
 def _validate_export_type(export_type: str) -> None:
@@ -261,17 +87,15 @@ def _validate_output_for_type(
             )
 
 
-async def _export_mappings(
-    output_path: str, export_format: str, include_header: bool = True
-) -> dict[str, Any]:
+async def _export_mappings(output_path: str, export_format: str) -> dict[str, Any]:
     """Export book mappings to file."""
     session = _get_db_session()
     try:
-        mappings = await _fetch_all_mappings(session)
+        mappings = await fetch_all_mappings(session)
     finally:
         close_fn = getattr(session, "close", None)
         if close_fn is not None:
-            await _maybe_await(close_fn())
+            await maybe_await(close_fn())
 
     if export_format == "json":
         data = {
@@ -281,7 +105,7 @@ async def _export_mappings(
         }
         atomic_write_json(data, output_path)
     elif export_format == "csv":
-        csv_content = _mappings_to_csv(mappings)
+        csv_content = mappings_to_csv(mappings)
         atomic_write(csv_content, output_path)
 
     return {"type": "mappings", "format": export_format, "count": len(mappings)}
@@ -291,11 +115,11 @@ async def _export_sync_history(output_path: str, export_format: str) -> dict[str
     """Export sync history to file."""
     session = _get_db_session()
     try:
-        logs = await _fetch_all_sync_logs(session)
+        logs = await fetch_all_sync_logs(session)
     finally:
         close_fn = getattr(session, "close", None)
         if close_fn is not None:
-            await _maybe_await(close_fn())
+            await maybe_await(close_fn())
 
     if export_format == "json":
         data = {
@@ -305,7 +129,7 @@ async def _export_sync_history(output_path: str, export_format: str) -> dict[str
         }
         atomic_write_json(data, output_path)
     elif export_format == "csv":
-        csv_content = _sync_logs_to_csv(logs)
+        csv_content = sync_logs_to_csv(logs)
         atomic_write(csv_content, output_path)
 
     return {"type": "sync_history", "format": export_format, "count": len(logs)}
@@ -315,11 +139,11 @@ async def _export_stats(output_path: str) -> dict[str, Any]:
     """Export aggregate statistics to JSON file."""
     session = _get_db_session()
     try:
-        stats = await _fetch_aggregate_stats(session)
+        stats = await fetch_aggregate_stats(session)
     finally:
         close_fn = getattr(session, "close", None)
         if close_fn is not None:
-            await _maybe_await(close_fn())
+            await maybe_await(close_fn())
 
     atomic_write_json(stats, output_path)
 

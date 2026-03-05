@@ -6,7 +6,6 @@ retention cleanup, and optional scheduled execution modes.
 """
 
 import logging
-import os
 import shutil
 import signal
 import sys
@@ -16,10 +15,20 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from src.cli.commands.backup_restore_common import (
+    cleanup_old_backups as common_cleanup_old_backups,
+)
+from src.cli.commands.backup_restore_common import (
+    get_backup_age_days as common_get_backup_age_days,
+)
+from src.cli.commands.backup_restore_common import (
+    get_sqlite_database_path,
+    resolve_backup_directory,
+    verify_sqlite_integrity,
+)
 from src.cli.io_utils import (
     PathValidationError,
     ensure_directory,
-    validate_output_path,
 )
 from src.cli.registry import (
     add_dry_run_option,
@@ -44,11 +53,7 @@ _schedule_intervals: dict[str, int] = {
 
 def _get_database_path() -> Path:
     """Get the current database file path from environment or default."""
-    db_url = os.getenv("DATABASE_URL") or "sqlite+aiosqlite:///data/sync.db"
-    if "sqlite" in db_url.lower():
-        path_part = db_url.split("///")[-1]
-        return Path(path_part)
-    raise ValueError("Non-SQLite databases are not supported for backup")
+    return get_sqlite_database_path("Non-SQLite databases are not supported for backup")
 
 
 def _generate_backup_filename() -> str:
@@ -58,12 +63,7 @@ def _generate_backup_filename() -> str:
 
 def _get_backup_age_days(backup_path: Path) -> int:
     """Get the age of a backup file in days."""
-    try:
-        stat = backup_path.stat()
-        mtime = datetime.fromtimestamp(stat.st_mtime)
-        return (datetime.now() - mtime).days
-    except (OSError, ValueError):
-        return 0
+    return common_get_backup_age_days(backup_path)
 
 
 def _cleanup_old_backups(backup_dir: Path, retention_days: int) -> int:
@@ -77,21 +77,7 @@ def _cleanup_old_backups(backup_dir: Path, retention_days: int) -> int:
     Returns:
         Number of backups removed.
     """
-    if not backup_dir.exists():
-        return 0
-
-    removed_count = 0
-    for backup_file in backup_dir.glob("abs2wyrm_backup_*.db"):
-        age = _get_backup_age_days(backup_file)
-        if age > retention_days:
-            try:
-                backup_file.unlink()
-                removed_count += 1
-                logger.info(f"Removed old backup: {backup_file.name} (age: {age} days)")
-            except OSError as e:
-                logger.warning(f"Failed to remove old backup {backup_file}: {e}")
-
-    return removed_count
+    return common_cleanup_old_backups(backup_dir, retention_days)
 
 
 def _verify_sqlite_backup(backup_path: Path) -> bool:
@@ -104,24 +90,12 @@ def _verify_sqlite_backup(backup_path: Path) -> bool:
     Returns:
         True if integrity check passes, False otherwise.
     """
-    try:
-        import sqlite3
-
-        conn = sqlite3.connect(str(backup_path))
-        cursor = conn.cursor()
-        cursor.execute("PRAGMA integrity_check")
-        result = cursor.fetchone()
-        conn.close()
-
-        if result and result[0] == "ok":
-            logger.debug(f"Backup integrity check passed: {backup_path.name}")
-            return True
-
-        logger.error(f"Backup integrity check failed: {backup_path.name} - {result}")
-        return False
-    except Exception as e:
-        logger.error(f"Failed to verify backup integrity: {e}")
-        return False
+    result = verify_sqlite_integrity(backup_path)
+    if result:
+        logger.debug("Backup integrity check passed: %s", backup_path.name)
+        return True
+    logger.error("Backup integrity check failed: %s", backup_path.name)
+    return False
 
 
 def _create_backup(backup_dir: Path, dry_run: bool = False) -> Path | None:
@@ -203,7 +177,7 @@ def _run_scheduled_backup(
 
     shutdown_requested = False
 
-    def signal_handler(signum: int, frame: Any) -> None:
+    def signal_handler(_signum: int, _frame: Any) -> None:
         nonlocal shutdown_requested
         logger.info("Shutdown signal received, finishing current backup...")
         shutdown_requested = True
@@ -267,6 +241,56 @@ def _parse_args(args: list[str] | None = None) -> Namespace:
     return _backup_parser.parse_args(args)
 
 
+def _parse_backup_options(
+    args: Namespace,
+) -> tuple[bool, bool, str, int, str | None, bool]:
+    """Extract normalized command options from Namespace."""
+    return (
+        getattr(args, "verbose", False),
+        getattr(args, "dry_run", False),
+        getattr(args, "output", DEFAULT_BACKUP_DIR),
+        getattr(args, "retention_days", DEFAULT_RETENTION_DAYS),
+        getattr(args, "schedule", None),
+        getattr(args, "no_cleanup", False),
+    )
+
+
+def _validate_retention_days(retention_days: int) -> bool:
+    """Validate retention value."""
+    if retention_days < 1:
+        logger.error("Retention days must be at least 1")
+        return False
+    return True
+
+
+def _resolve_backup_directory(output_dir: str) -> Path | None:
+    """Resolve backup output directory path."""
+    try:
+        return resolve_backup_directory(output_dir, strict_existing_dir=True)
+    except PathValidationError as exc:
+        logger.error("Invalid backup directory: %s", exc)
+        return None
+
+
+def _run_single_backup(
+    backup_dir: Path,
+    dry_run: bool,
+    retention_days: int,
+    no_cleanup: bool,
+) -> int:
+    """Run a single backup cycle and cleanup."""
+    backup_path = _create_backup(backup_dir, dry_run)
+    if backup_path is None and not dry_run:
+        logger.error("Backup failed")
+        return 1
+
+    if not no_cleanup:
+        removed = _cleanup_old_backups(backup_dir, retention_days)
+        if removed > 0:
+            logger.info("Cleaned up %s old backup(s)", removed)
+    return 0
+
+
 @cli_command("backup", "Create database backup", aliases=["bak"])
 def backup_data_cmd(args: Namespace) -> int:
     """
@@ -274,29 +298,19 @@ def backup_data_cmd(args: Namespace) -> int:
 
     Supports timestamped filenames, retention cleanup, and scheduled execution.
     """
-    verbose = getattr(args, "verbose", False)
-    dry_run = getattr(args, "dry_run", False)
-    output_dir = getattr(args, "output", DEFAULT_BACKUP_DIR)
-    retention_days = getattr(args, "retention_days", DEFAULT_RETENTION_DAYS)
-    schedule = getattr(args, "schedule", None)
-    no_cleanup = getattr(args, "no_cleanup", False)
+    verbose, dry_run, output_dir, retention_days, schedule, no_cleanup = (
+        _parse_backup_options(args)
+    )
 
     if verbose:
         logging.getLogger().setLevel(logging.DEBUG)
 
-    if retention_days < 1:
-        logger.error("Retention days must be at least 1")
+    if not _validate_retention_days(retention_days):
         return 1
 
-    try:
-        backup_dir = validate_output_path(output_dir, must_be_dir=True)
-    except PathValidationError:
-        try:
-            backup_dir = validate_output_path(output_dir)
-            backup_dir = ensure_directory(str(backup_dir))
-        except PathValidationError as e:
-            logger.error(f"Invalid backup directory: {e}")
-            return 1
+    backup_dir = _resolve_backup_directory(output_dir)
+    if backup_dir is None:
+        return 1
 
     logger.info(f"Backup directory: {backup_dir}")
     logger.info(f"Retention: {retention_days} days")
@@ -310,19 +324,7 @@ def backup_data_cmd(args: Namespace) -> int:
             verbose=verbose,
         )
         return 0
-
-    backup_path = _create_backup(backup_dir, dry_run)
-
-    if backup_path is None and not dry_run:
-        logger.error("Backup failed")
-        return 1
-
-    if not no_cleanup:
-        removed = _cleanup_old_backups(backup_dir, retention_days)
-        if removed > 0:
-            logger.info(f"Cleaned up {removed} old backup(s)")
-
-    return 0
+    return _run_single_backup(backup_dir, dry_run, retention_days, no_cleanup)
 
 
 def main() -> int:

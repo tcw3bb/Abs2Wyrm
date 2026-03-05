@@ -81,10 +81,20 @@ class CommandRegistry:
         parser = ArgumentParser(
             prog=f"{self._prog} {name}",
             description=description or help_text,
-            add_help=True,
+            add_help=False,
         )
         self._parsers[name] = parser
+        if aliases is not None:
+            self._aliases[name] = aliases
+        elif name not in self._aliases:
+            self._aliases[name] = []
         return parser
+
+    def _canonical_command_names(self) -> list[str]:
+        """Return canonical command names in deterministic order."""
+        if self._aliases:
+            return sorted(self._aliases)
+        return sorted(self._commands)
 
     def get_parser(self) -> ArgumentParser:
         """
@@ -100,24 +110,26 @@ class CommandRegistry:
         )
         subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
-        if not self._parsers:
-            for name in sorted(self._commands):
-                subparsers.add_parser(name, help=f"Run {name}")
-            return parser
+        for name in self._canonical_command_names():
+            command_aliases = self._aliases.get(name, [])
+            subparser = self._parsers.get(name)
+            if subparser is None:
+                subparsers.add_parser(
+                    name,
+                    help=f"Run {name}",
+                    aliases=command_aliases,
+                )
+                continue
 
-        for name, subparser in self._parsers.items():
             help_text = subparser.description or ""
-            sp = subparsers.add_parser(
+            subparsers.add_parser(
                 name,
                 help=help_text,
-                aliases=self._aliases.get(name, []),
+                description=subparser.description,
+                aliases=command_aliases,
+                parents=[subparser],
+                add_help=True,
             )
-            # Copy all actions from the registered parser to the new subparser
-            for action in subparser._actions:
-                sp._actions.append(action)
-                # Update the option_strings to work with the new parser
-                for option_string in action.option_strings:
-                    sp._option_string_actions[option_string] = action
 
         return parser
 

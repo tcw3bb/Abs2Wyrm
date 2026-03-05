@@ -5,6 +5,9 @@ Tests command registration, argument parsing, and execution.
 """
 
 from datetime import UTC, datetime
+from unittest.mock import AsyncMock
+
+import pytest
 
 from src.cli.report_models import (
     BookImportResult,
@@ -324,3 +327,22 @@ class TestImportCommandRegistration:
         assert args.dry_run is False
         assert args.backfill_progress is False
         assert args.user_id is None
+
+
+class TestFetchAbsProgress:
+    """Tests for ABS progress retrieval helper."""
+
+    @pytest.mark.asyncio
+    async def test_fetch_abs_progress_uses_public_client_api(self):
+        """Test fetch_abs_progress delegates to public ABS client method."""
+        from src.cli.commands.import_all_books import fetch_abs_progress
+
+        mock_client = AsyncMock()
+        mock_client.get_current_user_media_progress.return_value = [
+            {"libraryItemId": "item-1", "isFinished": True}
+        ]
+
+        result = await fetch_abs_progress(mock_client)
+
+        assert result == [{"libraryItemId": "item-1", "isFinished": True}]
+        mock_client.get_current_user_media_progress.assert_awaited_once()

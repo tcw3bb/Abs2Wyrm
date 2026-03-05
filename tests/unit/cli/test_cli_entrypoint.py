@@ -264,6 +264,17 @@ class TestCLIEntrypoint:
             finally:
                 os.unlink(f.name)
 
+    def test_cli_parser_parses_alias_options(self):
+        """Test parser keeps alias and option compatibility."""
+        from src.cli import get_registry
+
+        parser = get_registry().get_parser()
+        parsed = parser.parse_args(["dump", "--type", "stats", "--format", "json"])
+
+        assert parsed.type == "stats"
+        assert parsed.format == "json"
+        assert parsed.output == "export.json"
+
 
 class TestContextError:
     """Tests for context error classes."""

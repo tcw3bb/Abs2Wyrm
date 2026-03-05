@@ -8,6 +8,7 @@ import logging
 import os
 import shutil
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -56,10 +57,7 @@ def validate_output_path(
     except Exception as e:
         raise PathValidationError(f"Invalid path: {e}") from e
 
-    if path_obj.is_absolute():
-        normalized = path_obj.absolute()
-    else:
-        normalized = path_obj.resolve()
+    normalized = path_obj.absolute() if path_obj.is_absolute() else path_obj.resolve()
 
     if must_exist and not normalized.exists():
         raise PathValidationError(f"Path does not exist: {path}")
@@ -67,7 +65,7 @@ def validate_output_path(
     normalized_str = str(normalized)
 
     if allowed_base_dirs is None:
-        allowed_base_dirs = ["/data", "./data", ".", "/tmp", tempfile.gettempdir()]
+        allowed_base_dirs = ["/data", "./data", ".", tempfile.gettempdir()]
 
     is_allowed = False
     for base_dir in allowed_base_dirs:
@@ -149,10 +147,8 @@ def atomic_write(
             os.replace(temp_path, str(validated_path))
             logger.debug(f"Atomically wrote to {path}")
         except Exception:
-            try:
+            with suppress(OSError):
                 os.unlink(temp_path)
-            except OSError:
-                pass
             raise
     except Exception as e:
         raise OSError(f"Failed to write to {path}: {e}") from e

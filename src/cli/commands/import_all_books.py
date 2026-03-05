@@ -124,15 +124,7 @@ async def get_existing_mappings(
 
 async def fetch_abs_progress(abs_client: AudiobookshelfClient) -> list[dict[str, Any]]:
     """Fetch ALL progress data from Audiobookshelf (unfiltered)."""
-    await abs_client.connect()
-    session = await abs_client._get_http_session()
-
-    headers = {"Authorization": f"Bearer {abs_client._token}"}
-
-    async with session.get(f"{abs_client.base_url}/api/me", headers=headers) as resp:
-        resp.raise_for_status()
-        data = await resp.json()
-        return data.get("mediaProgress", [])
+    return await abs_client.get_current_user_media_progress()
 
 
 async def analyze_books(
@@ -287,6 +279,103 @@ async def sync_single_book(
         settings.book_create_max_per_day = original_max_per_day
 
 
+async def resolve_import_user(session: Any, user_id: int | None) -> tuple[User, int]:
+    """Resolve the import target user from CLI user_id."""
+    if user_id is None:
+        stmt = select(User).limit(1)
+        result = await session.execute(stmt)
+        user = result.scalar_one_or_none()
+        if not user:
+            raise RuntimeError("No users found in database")
+        return user, cast(int, user.id)
+
+    user = await session.get(User, user_id)
+    if not user:
+        raise RuntimeError(f"User {user_id} not found")
+    return user, user_id
+
+
+async def load_finished_books(
+    abs_client: AudiobookshelfClient,
+    period: str,
+) -> list[dict[str, Any]]:
+    """Load and sort finished books for the selected period."""
+    all_progress = await fetch_abs_progress(abs_client)
+    finished_books = filter_by_period(all_progress, period)
+    finished_books.sort(key=lambda item: item.get("finishedAt") or 0)
+    return finished_books
+
+
+def update_report_analysis(
+    report: ImportAllBooksReport, analysis: dict[str, Any]
+) -> None:
+    """Copy analysis counts onto report."""
+    report.total_found = analysis["total"]
+    report.already_mapped = analysis["already_mapped"]
+    report.needs_sync = analysis["needs_sync"]
+
+
+async def process_books_to_sync(
+    books_to_sync: list[dict[str, Any]],
+    context: CLIContext,
+    user_id: int,
+    abs_client: AudiobookshelfClient,
+    bookwyrm_client: BookWyrmClient,
+    book_matcher: BookMatcher,
+    session: Any,
+    settings: Settings,
+    report: ImportAllBooksReport,
+) -> None:
+    """Process and sync all books in the import list."""
+    total_books = len(books_to_sync)
+    for index, progress_item in enumerate(books_to_sync, 1):
+        lib_id = progress_item["libraryItemId"]
+
+        try:
+            metadata = await abs_client.get_library_metadata(lib_id)
+            title = metadata.title
+        except Exception:
+            title = lib_id[:8]
+
+        if context.verbose:
+            logger.info(f"[{index}/{total_books}] Processing: {title}")
+
+        result = await sync_single_book(
+            user_id=user_id,
+            progress_item=progress_item,
+            abs_client=abs_client,
+            bookwyrm_client=bookwyrm_client,
+            book_matcher=book_matcher,
+            session=session,
+            dry_run=context.dry_run,
+            settings=settings,
+        )
+        report.add_book(result)
+
+
+def log_import_report(report: ImportAllBooksReport, dry_run: bool) -> None:
+    """Log import command report in backward-compatible format."""
+    if dry_run:
+        logger.info("[DRY RUN MODE - No changes were made]")
+
+    logger.info("")
+    logger.info(f"Period: {report.period.value}")
+    logger.info(f"Total Found: {report.total_found}")
+    logger.info(f"Already Mapped: {report.already_mapped}")
+    logger.info(f"Needs Sync: {report.needs_sync}")
+    logger.info("")
+    logger.info("Results:")
+    logger.info(f"  Synced: {report.synced_count}")
+    logger.info(f"  Skipped: {report.skipped_count}")
+    logger.info(f"  Failed: {report.failed_count}")
+
+    if report.errors:
+        logger.info("")
+        logger.info("Errors:")
+        for err in report.errors:
+            logger.info(f"  - {err}")
+
+
 async def run_import(
     context: CLIContext,
     user_id: int | None,
@@ -310,18 +399,7 @@ async def run_import(
     )
 
     async with get_db_context() as session:
-        if user_id is None:
-            stmt = select(User).limit(1)
-            result = await session.execute(stmt)
-            user = result.scalar_one_or_none()
-            if not user:
-                raise RuntimeError("No users found in database")
-            resolved_user_id: int = cast(int, user.id)
-        else:
-            user = await session.get(User, user_id)
-            if not user:
-                raise RuntimeError(f"User {user_id} not found")
-            resolved_user_id = user_id
+        user, resolved_user_id = await resolve_import_user(session, user_id)
 
         if context.verbose:
             logger.info(f"User: {user.username} (ID: {resolved_user_id})")
@@ -331,57 +409,36 @@ async def run_import(
         await bookwyrm_client.session.initialize()
 
         try:
-            all_progress = await fetch_abs_progress(abs_client)
-            finished_books = filter_by_period(all_progress, period)
+            finished_books = await load_finished_books(abs_client, period)
 
             if not finished_books:
                 report.completed_at = datetime.now(UTC)
                 return report
 
-            finished_books.sort(key=lambda x: x.get("finishedAt") or 0)
-
             analysis = await analyze_books(
                 session, resolved_user_id, finished_books, force, backfill_progress
             )
-
-            report.total_found = analysis["total"]
-            report.already_mapped = analysis["already_mapped"]
-            report.needs_sync = analysis["needs_sync"]
+            update_report_analysis(report, analysis)
 
             if analysis["needs_sync"] == 0:
                 report.completed_at = datetime.now(UTC)
                 return report
 
             book_matcher = BookMatcher(bookwyrm_client)
-
-            for i, progress_item in enumerate(analysis["books_to_sync"], 1):
-                lib_id = progress_item["libraryItemId"]
-
-                try:
-                    metadata = await abs_client.get_library_metadata(lib_id)
-                    title = metadata.title
-                    author = metadata.author or "Unknown"
-                except Exception:
-                    title = lib_id[:8]
-                    author = "Unknown"
-
-                if context.verbose:
-                    logger.info(f"[{i}/{analysis['needs_sync']}] Processing: {title}")
-
-                result = await sync_single_book(
-                    user_id=resolved_user_id,
-                    progress_item=progress_item,
-                    abs_client=abs_client,
-                    bookwyrm_client=bookwyrm_client,
-                    book_matcher=book_matcher,
-                    session=session,
-                    dry_run=context.dry_run,
-                    settings=settings,
-                )
-
-                report.add_book(result)
+            await process_books_to_sync(
+                books_to_sync=analysis["books_to_sync"],
+                context=context,
+                user_id=resolved_user_id,
+                abs_client=abs_client,
+                bookwyrm_client=bookwyrm_client,
+                book_matcher=book_matcher,
+                session=session,
+                settings=settings,
+                report=report,
+            )
 
         finally:
+            await abs_client.disconnect()
             await bookwyrm_client.session.close()
 
     report.completed_at = datetime.now(UTC)
@@ -418,25 +475,7 @@ def import_all_books_cmd(args: Namespace) -> int:
                     backfill_progress=getattr(args, "backfill_progress", False),
                 )
 
-                if dry_run:
-                    logger.info("[DRY RUN MODE - No changes were made]")
-
-                logger.info("")
-                logger.info(f"Period: {report.period.value}")
-                logger.info(f"Total Found: {report.total_found}")
-                logger.info(f"Already Mapped: {report.already_mapped}")
-                logger.info(f"Needs Sync: {report.needs_sync}")
-                logger.info("")
-                logger.info("Results:")
-                logger.info(f"  Synced: {report.synced_count}")
-                logger.info(f"  Skipped: {report.skipped_count}")
-                logger.info(f"  Failed: {report.failed_count}")
-
-                if report.errors:
-                    logger.info("")
-                    logger.info("Errors:")
-                    for err in report.errors:
-                        logger.info(f"  - {err}")
+                log_import_report(report, dry_run)
 
                 return 0 if report.failed_count == 0 else 1
 

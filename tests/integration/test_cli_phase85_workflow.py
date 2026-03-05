@@ -208,3 +208,83 @@ class TestImportHelpers:
         ]
         filtered = filter_by_period(media_progress, "all")
         assert len(filtered) == 2
+
+
+class TestCliSimplifyRefactorCoverage:
+    """Integration coverage for findings 3-5 simplification updates."""
+
+    def test_cli_alias_parsing_for_refactored_flows(self) -> None:
+        from src.cli import get_registry
+
+        parser = get_registry().get_parser()
+
+        import_args = parser.parse_args(
+            ["import", "--period", "all", "--backfill-progress", "--dry-run"]
+        )
+        export_args = parser.parse_args(
+            ["export-data", "--type", "sync-history", "--format", "json"]
+        )
+        backup_args = parser.parse_args(["bak", "--retention-days", "3"])
+        restore_args = parser.parse_args(["rest", "test.db", "--verify-only"])
+
+        assert import_args.command == "import"
+        assert import_args.period == "all"
+        assert import_args.backfill_progress is True
+        assert import_args.dry_run is True
+
+        assert export_args.command == "export-data"
+        assert export_args.type == "sync-history"
+        assert export_args.format == "json"
+
+        assert backup_args.command == "bak"
+        assert backup_args.retention_days == 3
+
+        assert restore_args.command == "rest"
+        assert restore_args.backup_file == "test.db"
+        assert restore_args.verify_only is True
+
+    @pytest.mark.asyncio
+    async def test_load_finished_books_sorts_and_filters(self) -> None:
+        from src.cli.commands.import_all_books import load_finished_books
+
+        abs_client = MagicMock()
+        abs_client.get_current_user_media_progress = AsyncMock(
+            return_value=[
+                {
+                    "libraryItemId": "book-3",
+                    "isFinished": True,
+                    "finishedAt": 300,
+                },
+                {
+                    "libraryItemId": "book-1",
+                    "isFinished": True,
+                    "finishedAt": 100,
+                },
+                {
+                    "libraryItemId": "book-2",
+                    "isFinished": False,
+                    "finishedAt": 200,
+                },
+            ]
+        )
+
+        finished_books = await load_finished_books(abs_client, "all")
+
+        assert [item["libraryItemId"] for item in finished_books] == [
+            "book-1",
+            "book-3",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_fetch_abs_progress_uses_public_client_method(self) -> None:
+        from src.cli.commands.import_all_books import fetch_abs_progress
+
+        abs_client = MagicMock()
+        abs_client.get_current_user_media_progress = AsyncMock(
+            return_value=[{"libraryItemId": "book-1", "isFinished": True}]
+        )
+
+        result = await fetch_abs_progress(abs_client)
+
+        abs_client.get_current_user_media_progress.assert_awaited_once()
+        assert result == [{"libraryItemId": "book-1", "isFinished": True}]

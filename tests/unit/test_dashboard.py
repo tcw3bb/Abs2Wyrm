@@ -12,6 +12,11 @@ from fastapi.testclient import TestClient
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
+from src.api.dashboard_queries import (
+    build_recent_syncs_where_clause,
+    recent_syncs_total_query,
+)
+from src.api.dashboard_serializers import serialize_dashboard_stats
 from src.database.models import (
     Base,
     BookMapping,
@@ -447,3 +452,25 @@ class TestUserActivities:
             assert new_user["total_syncs"] == 0
             assert new_user["successful_syncs"] == 0
             assert new_user["failed_syncs"] == 0
+
+
+@pytest.mark.asyncio
+async def test_recent_syncs_query_builder_filters_correctly(test_session, sample_data):
+    where_clause = build_recent_syncs_where_clause(user_id=1, success=True)
+    total = await test_session.scalar(recent_syncs_total_query(where_clause))
+    assert total == 10
+
+
+def test_dashboard_stats_serializer_rounds_success_rate():
+    stats = serialize_dashboard_stats(
+        total_users=2,
+        active_users=1,
+        total_mappings=3,
+        manual_mapped=1,
+        total_syncs=3,
+        successful_syncs=2,
+        pending_failures=1,
+        last_sync_time=None,
+    )
+    assert stats.sync_success_rate == 66.67
+    assert stats.failed_syncs == 1

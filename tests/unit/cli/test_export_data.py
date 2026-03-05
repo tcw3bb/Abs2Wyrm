@@ -92,7 +92,7 @@ class TestSanitizeFunctions:
 
     def test_sanitize_mapping_removes_sensitive_data(self):
         """Test mapping sanitization excludes sensitive fields."""
-        from src.cli.commands.export_data import _sanitize_mapping_for_export
+        from src.cli.commands.export_helpers import sanitize_mapping_for_export
         from src.database.models import BookMapping
 
         mock_mapping = MagicMock(spec=BookMapping)
@@ -104,7 +104,7 @@ class TestSanitizeFunctions:
         mock_mapping.is_manual = True
         mock_mapping.created_at = datetime(2024, 1, 15, 10, 30, 0)
 
-        result = _sanitize_mapping_for_export(mock_mapping)
+        result = sanitize_mapping_for_export(mock_mapping)
 
         assert result["id"] == 1
         assert result["user_id"] == 42
@@ -116,7 +116,7 @@ class TestSanitizeFunctions:
 
     def test_sanitize_sync_log_removes_sensitive_data(self):
         """Test sync log sanitization excludes sensitive fields."""
-        from src.cli.commands.export_data import _sanitize_sync_log_for_export
+        from src.cli.commands.export_helpers import sanitize_sync_log_for_export
         from src.database.models import SyncLog
 
         mock_log = MagicMock(spec=SyncLog)
@@ -130,7 +130,7 @@ class TestSanitizeFunctions:
         mock_log.error_message = None
         mock_log.created_at = datetime(2024, 1, 15, 10, 30, 0)
 
-        result = _sanitize_sync_log_for_export(mock_log)
+        result = sanitize_sync_log_for_export(mock_log)
 
         assert result["id"] == 1
         assert result["user_id"] == 42
@@ -147,14 +147,14 @@ class TestCSVConversion:
 
     def test_mappings_to_csv_empty(self):
         """Test CSV conversion with empty mappings."""
-        from src.cli.commands.export_data import _mappings_to_csv
+        from src.cli.commands.export_helpers import mappings_to_csv
 
-        result = _mappings_to_csv([])
+        result = mappings_to_csv([])
         assert result == ""
 
     def test_mappings_to_csv_with_data(self):
         """Test CSV conversion with mappings."""
-        from src.cli.commands.export_data import _mappings_to_csv
+        from src.cli.commands.export_helpers import mappings_to_csv
 
         mappings = [
             {
@@ -177,7 +177,7 @@ class TestCSVConversion:
             },
         ]
 
-        result = _mappings_to_csv(mappings)
+        result = mappings_to_csv(mappings)
 
         lines = result.strip().split("\n")
         assert len(lines) == 3
@@ -187,14 +187,14 @@ class TestCSVConversion:
 
     def test_sync_logs_to_csv_empty(self):
         """Test CSV conversion with empty sync logs."""
-        from src.cli.commands.export_data import _sync_logs_to_csv
+        from src.cli.commands.export_helpers import sync_logs_to_csv
 
-        result = _sync_logs_to_csv([])
+        result = sync_logs_to_csv([])
         assert result == ""
 
     def test_sync_logs_to_csv_with_data(self):
         """Test CSV conversion with sync logs."""
-        from src.cli.commands.export_data import _sync_logs_to_csv
+        from src.cli.commands.export_helpers import sync_logs_to_csv
 
         logs = [
             {
@@ -210,7 +210,7 @@ class TestCSVConversion:
             },
         ]
 
-        result = _sync_logs_to_csv(logs)
+        result = sync_logs_to_csv(logs)
 
         lines = result.strip().split("\n")
         assert len(lines) == 2
@@ -486,15 +486,15 @@ class TestDatetimeSerialization:
 
     def test_serialize_datetime_none(self):
         """Test serializing None datetime."""
-        from src.cli.commands.export_data import _serialize_datetime
+        from src.cli.commands.export_helpers import serialize_datetime
 
-        result = _serialize_datetime(None)
+        result = serialize_datetime(None)
         assert result is None
 
     def test_serialize_datetime_valid(self):
         """Test serializing valid datetime."""
-        from src.cli.commands.export_data import _serialize_datetime
+        from src.cli.commands.export_helpers import serialize_datetime
 
         dt = datetime(2024, 1, 15, 10, 30, 45)
-        result = _serialize_datetime(dt)
+        result = serialize_datetime(dt)
         assert result == "2024-01-15T10:30:45"
