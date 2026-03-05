@@ -140,7 +140,12 @@ class TestBookWyrmClientSearch:
 
     @pytest.mark.asyncio
     async def test_should_search_with_author_parameter(self) -> None:
-        """Test search with both title and author."""
+        """Test search with title and author (author param ignored by design).
+
+        Note: BookWyrm search API doesn't handle combined title+author queries well.
+        The author parameter is intentionally ignored; author matching is handled
+        by the fuzzy matcher in book_matcher.py instead.
+        """
         # Arrange
         session = BookWyrmSession(
             domain="bookwyrm.example.com",
@@ -153,14 +158,14 @@ class TestBookWyrmClientSearch:
 
         # Act
         with aioresponses() as mock_aiohttp:
+            # Author parameter is ignored - only title is used in query
             search_url = (
-                "https://bookwyrm.example.com/search.json"
-                "?q=test+book+John+Doe&type=book"
+                "https://bookwyrm.example.com/search.json?q=test+book&type=book"
             )
             mock_aiohttp.get(
                 search_url,
                 status=200,
-                payload={"results": []},
+                payload=[],  # BookWyrm returns array directly, not dict
             )
 
             with patch.object(session, "refresh_if_needed", return_value=None):

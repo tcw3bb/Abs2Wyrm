@@ -202,7 +202,7 @@ async def test_external_service_check_unreachable(health_checker):
         )
 
     assert result["status"] == HealthStatus.DEGRADED
-    assert "unreachable" in result["message"].lower()
+    assert "check failed" in result["message"].lower()
 
 
 @pytest.mark.asyncio

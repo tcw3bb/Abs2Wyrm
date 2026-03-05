@@ -101,7 +101,7 @@ def handle_db_errors(func: Callable[..., Any]) -> Callable[..., Any]:
             logger.warning(f"Validation error in {func.__name__}: {e}")
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Invalid request parameters",
+                detail=str(e),
             ) from e
         except HTTPException:
             # Re-raise HTTPExceptions as-is to preserve status codes and details
