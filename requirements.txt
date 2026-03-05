@@ -1,6 +1,12 @@
 # Production Dependencies
-# FastAPI 0.129.0 requires starlette>=0.40.0
-# Starlette 0.50.0+ fixes CVE-2025-54121 (0.47.2) and CVE-2025-62727 (0.49.1)
+# Install: pip install -r requirements.txt
+# For development: pip install -r requirements-dev.txt
+#
+# Security notes:
+# - FastAPI 0.129.0 requires starlette>=0.40.0
+# - Starlette 0.50.0+ fixes CVE-2025-54121 (0.47.2) and CVE-2025-62727 (0.49.1)
+# - Run pre-commit hooks before committing: pre-commit run --all-files
+# - Audit dependencies: pip-audit (included in requirements-dev.txt)
 fastapi==0.129.0
 starlette>=0.50.0,<1.0.0
 python-multipart==0.0.22

@@ -1,4 +1,12 @@
 # Development Dependencies
+# Install: pip install -r requirements-dev.txt
+# Includes all production dependencies (via -r requirements.txt)
+#
+# Run checks before committing:
+#   black src/ tests/ && mypy src/ && flake8 src/ tests/ && pytest
+# Or use pre-commit hooks:
+#   pre-commit install
+#   pre-commit run --all-files
 -r requirements.txt
 
 # Testing
