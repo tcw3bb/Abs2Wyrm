@@ -5,7 +5,7 @@ Tests sync flow orchestration with book matching, pause detection,
 and BookWyrm progress updates.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -138,7 +138,7 @@ def high_confidence_match_result(sample_bookwyrm_book):
         confidence=confidence,
         strategy=MatchStrategy.ISBN_EXACT,
         candidates=[sample_bookwyrm_book],
-        timestamp=datetime.utcnow(),
+        timestamp=datetime.now(UTC),
     )
 
 
@@ -154,7 +154,7 @@ def medium_confidence_match_result(sample_bookwyrm_book):
         confidence=confidence,
         strategy=MatchStrategy.TITLE_AUTHOR_FUZZY,
         candidates=[sample_bookwyrm_book],
-        timestamp=datetime.utcnow(),
+        timestamp=datetime.now(UTC),
     )
 
 
@@ -170,7 +170,7 @@ def low_confidence_match_result(sample_bookwyrm_book):
         confidence=confidence,
         strategy=MatchStrategy.TITLE_AUTHOR_FUZZY,
         candidates=[sample_bookwyrm_book],
-        timestamp=datetime.utcnow(),
+        timestamp=datetime.now(UTC),
     )
 
 
@@ -561,7 +561,7 @@ class TestIdempotency:
             user_id=1,
             abs_library_item_id="abs_123",
             last_progress=40.0,  # Different from current 50%
-            last_sync_time=datetime.utcnow() - timedelta(minutes=5),
+            last_sync_time=datetime.now(UTC) - timedelta(minutes=5),
             sync_count=1,
         )
         mock_state_result = MagicMock()

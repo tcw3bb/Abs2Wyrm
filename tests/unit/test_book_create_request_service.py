@@ -172,7 +172,7 @@ async def test_count_executed_since_counts_rows(
     db_session: AsyncSession, db_user: User
 ) -> None:
     """Executed count query returns only executed rows in interval."""
-    now = datetime.utcnow()
+    now = datetime.now(UTC)
     db_session.add(
         BookCreateRequest(
             user_id=db_user.id,

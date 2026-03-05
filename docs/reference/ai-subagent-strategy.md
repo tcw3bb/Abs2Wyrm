@@ -1,5 +1,8 @@
 # Calling AI Subagents
 
+> Note: This file contains legacy examples from an older project.
+> For Abs2Wyrm MiniMax M2.5 execution, use `subagents.md` at repo root.
+
 This project supports spawning AI subagents for development using OpenCode CLI with various AI models.
 
 ## Available Models

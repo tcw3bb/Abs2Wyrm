@@ -5,7 +5,7 @@ Defines User, BookMapping, SyncState, and SyncLog models with proper
 relationships and constraints for multi-user support.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import (
     JSON,
@@ -23,6 +23,11 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, relationship
+
+
+def _utc_now() -> datetime:
+    """Return current UTC time as timezone-aware datetime."""
+    return datetime.now(UTC)
 
 
 class Base(DeclarativeBase):
@@ -46,17 +51,15 @@ class User(Base):
     bookwyrm_password = Column(LargeBinary, nullable=False)
     bookwyrm_session = Column(LargeBinary, nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
-    )
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now, nullable=False)
 
     # Session management
     # DEPRECATED: These fields are no longer actively maintained as of session simplification.
     # Session validity is now checked by testing endpoints directly rather than DB timestamps.
     # These fields remain for backward compatibility and may be removed in a future migration.
     last_activity_at = Column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=True
+        DateTime, default=_utc_now, onupdate=_utc_now, nullable=True
     )
     session_expires_at = Column(DateTime, nullable=True)
 
@@ -112,7 +115,7 @@ class BookMapping(Base):
     bookwyrm_book_id = Column(String(255), nullable=False)
     confidence_score = Column(Float, nullable=False, default=0.0)
     is_manual = Column(Boolean, default=False, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
 
     # Relationships
     user = relationship("User", back_populates="book_mappings")
@@ -148,10 +151,8 @@ class SyncState(Base):
     last_sync_time = Column(DateTime, nullable=True)
     last_progress = Column(Float, nullable=True)
     sync_count = Column(Integer, default=0, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
-    )
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now, nullable=False)
 
     # Relationships
     user = relationship("User", back_populates="sync_states")
@@ -188,7 +189,7 @@ class SyncLog(Base):
     progress = Column(Float, nullable=True)
     success = Column(Boolean, nullable=False)
     error_message = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
 
     # Relationships
     user = relationship("User", back_populates="sync_logs")
@@ -228,7 +229,7 @@ class FailedSync(Base):
     error_type = Column(String(100), nullable=True)
     retry_count = Column(Integer, default=0, nullable=False)
     last_attempt = Column(DateTime, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
     resolved = Column(Boolean, default=False, nullable=False)
     resolved_at = Column(DateTime, nullable=True)
 
@@ -263,7 +264,7 @@ class AuditLog(Base):
     )
 
     id = Column(Integer, primary_key=True, index=True)
-    timestamp = Column(DateTime, default=datetime.utcnow, nullable=False)
+    timestamp = Column(DateTime, default=_utc_now, nullable=False)
     user_id = Column(
         Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
@@ -322,10 +323,8 @@ class BookCreateRequest(Base):
     executed_at = Column(DateTime, nullable=True)
     bookwyrm_book_id = Column(String(255), nullable=True)
     error_message = Column(Text, nullable=True)
-    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
-    updated_at = Column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
-    )
+    created_at = Column(DateTime, default=_utc_now, nullable=False)
+    updated_at = Column(DateTime, default=_utc_now, onupdate=_utc_now, nullable=False)
 
     user = relationship("User", back_populates="book_create_requests")
 

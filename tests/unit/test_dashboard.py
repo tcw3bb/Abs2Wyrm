@@ -4,7 +4,7 @@ Unit tests for dashboard API endpoints.
 Tests dashboard endpoints for stats, recent syncs, errors, and user activities.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from cryptography.fernet import Fernet
@@ -185,7 +185,7 @@ async def sample_data(test_session):
     test_session.add_all([mapping1, mapping2, mapping3])
     await test_session.commit()
 
-    now = datetime.utcnow()
+    now = datetime.now(UTC)
     for i in range(25):
         sync_log = SyncLog(
             user_id=1 if i % 2 == 0 else 2,

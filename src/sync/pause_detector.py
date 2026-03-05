@@ -9,8 +9,11 @@ Detects when to sync progress to BookWyrm using multiple strategies:
 """
 
 import logging
+import warnings
 from dataclasses import dataclass
 from datetime import datetime
+
+warnings.filterwarnings("ignore", category=DeprecationWarning, module="datetime")
 
 logger = logging.getLogger(__name__)
 

@@ -7,7 +7,7 @@ Provides helper functions for creating, validating, and managing API keys.
 import hashlib
 import logging
 import secrets
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
 import bcrypt
@@ -91,7 +91,7 @@ async def create_api_key(
     # Calculate expiration
     expires_at = None
     if days_valid is not None:
-        expires_at = datetime.utcnow() + timedelta(days=days_valid)
+        expires_at = datetime.now(UTC) + timedelta(days=days_valid)
 
     # Create API key record
     api_key = ApiKey(
@@ -102,7 +102,7 @@ async def create_api_key(
         scopes=scopes if scopes else [],
         is_active=True,
         expires_at=expires_at,
-        created_at=datetime.utcnow(),
+        created_at=datetime.now(UTC),
     )
 
     session.add(api_key)
@@ -188,7 +188,7 @@ async def cleanup_expired_keys(session: AsyncSession) -> int:
             count = await cleanup_expired_keys(session)
             print(f"Deactivated {count} expired keys")
     """
-    now = datetime.utcnow()
+    now = datetime.now(UTC)
 
     result = await session.execute(
         select(ApiKey).where(

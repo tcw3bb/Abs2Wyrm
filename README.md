@@ -370,6 +370,405 @@ The next progress update will automatically sync to BookWyrm.
 
 ---
 
+## 🖥️ CLI Commands
+
+Abs2Wyrm provides comprehensive CLI commands for data management, import/export, and backup/restore operations. All commands support `--help` for detailed usage information.
+
+### Overview
+
+The CLI provides four main commands:
+
+| Command | Purpose | Aliases |
+|---------|---------|---------|
+| `import-all-books` | Import finished audiobooks from Audiobookshelf to BookWyrm | `import`, `sync` |
+| `export` | Export book mappings and sync history | `dump`, `exp`, `export-data` |
+| `backup` | Create database backups with retention management | `bak` |
+| `restore` | Restore database from backup with safety checks | `rest` |
+
+### Running CLI Commands
+
+**Inside Docker (Recommended):**
+```bash
+# Show all available commands
+docker exec -it audiobook-sync python -m src.cli --help
+
+# Show help for specific command
+docker exec -it audiobook-sync python -m src.cli import-all-books --help
+
+# Run a command
+docker exec -it audiobook-sync python -m src.cli export --type mappings --output /data/mappings.json
+```
+
+**Direct Python (Development):**
+```bash
+# Activate virtual environment
+source venv/bin/activate
+
+# Run commands
+python -m src.cli --help
+python -m src.cli import-all-books --dry-run
+```
+
+---
+
+### Command Reference
+
+#### import-all-books - Import Finished Books
+
+Import finished audiobooks from Audiobookshelf to BookWyrm with automatic book matching and creation.
+
+**Basic Usage:**
+```bash
+# Import all finished books from last year (default)
+docker exec -it audiobook-sync python -m src.cli import-all-books
+
+# Import for specific user
+docker exec -it audiobook-sync python -m src.cli import-all-books --user-id 1
+
+# Preview what would be imported (no changes)
+docker exec -it audiobook-sync python -m src.cli import-all-books --dry-run
+```
+
+**Advanced Options:**
+```bash
+# Import from different time periods
+docker exec -it audiobook-sync python -m src.cli import-all-books --period month
+docker exec -it audiobook-sync python -m src.cli import-all-books --period year
+docker exec -it audiobook-sync python -m src.cli import-all-books --period all
+
+# Force re-import of already mapped books
+docker exec -it audiobook-sync python -m src.cli import-all-books --force
+
+# Backfill progress for existing mappings
+docker exec -it audiobook-sync python -m src.cli import-all-books --backfill-progress
+
+# Combine options
+docker exec -it audiobook-sync python -m src.cli import-all-books --user-id 1 --period all --force --verbose
+```
+
+**Options:**
+- `--user-id <id>` - Import for specific user ID (default: first user in database)
+- `--period <period>` - Time period filter: `year`, `month`, or `all` (default: year)
+- `--force` - Force re-import of already mapped books
+- `--backfill-progress` - Update progress for books that are already mapped
+- `--dry-run` - Preview import without making changes
+- `--verbose` - Enable detailed logging
+
+**Aliases:** Can also be invoked as `import` or `sync`
+
+**How It Works:**
+1. Fetches finished books from Audiobookshelf for the specified period
+2. Checks which books already have mappings in the database
+3. For unmapped books: attempts to match using ISBN/ASIN or creates new book in BookWyrm
+4. Syncs completion status and finish dates to BookWyrm
+5. Shows summary report with success/failure counts
+
+**Requirements:**
+- `ENABLE_BOOK_CREATE=true` must be set in `.env` to create new books
+- User must exist in database with valid credentials
+- Audiobookshelf books should have metadata (title, author, ISBN recommended)
+
+---
+
+#### export - Export Data
+
+Export book mappings, sync history, and statistics to JSON or CSV format.
+
+**Basic Usage:**
+```bash
+# Export book mappings (default)
+docker exec -it audiobook-sync python -m src.cli export --output /data/mappings.json
+
+# Export sync history
+docker exec -it audiobook-sync python -m src.cli export --type sync-history --output /data/sync.json
+
+# Export statistics
+docker exec -it audiobook-sync python -m src.cli export --type stats --output /data/stats.json
+
+# Export everything
+docker exec -it audiobook-sync python -m src.cli export --type all --output /data/
+```
+
+**Format Options:**
+```bash
+# Export to CSV format (mappings and sync-history only)
+docker exec -it audiobook-sync python -m src.cli export --type mappings --format csv --output /data/mappings.csv
+
+# Export to JSON (default, all types supported)
+docker exec -it audiobook-sync python -m src.cli export --type mappings --format json --output /data/mappings.json
+```
+
+**Options:**
+- `--type <type>` - Data type to export (default: `mappings`)
+  - `mappings` - Book mappings (ABS ↔ BookWyrm relationships)
+  - `sync-history` - Sync operation logs with success/failure status
+  - `stats` - Aggregate statistics (user counts, success rates, etc.)
+  - `all` - Export all data types to separate files
+- `--format <format>` - Output format: `json` or `csv` (default: json)
+  - JSON: All data types supported
+  - CSV: Only `mappings` and `sync-history` supported
+- `--output, -o` - Output file path (default: export.json)
+  - For `--type all`: specify a directory or base filename
+- `--verbose` - Enable detailed logging
+
+**Aliases:** `dump`, `exp`, `export-data`
+
+**Export Data Structures:**
+
+*Mappings (JSON):*
+```json
+{
+  "export_type": "mappings",
+  "count": 47,
+  "mappings": [
+    {
+      "id": 1,
+      "user_id": 1,
+      "abs_library_item_id": "abc-123-def",
+      "bookwyrm_book_id": 1894739,
+      "confidence_score": 1.0,
+      "is_manual": false,
+      "created_at": "2026-02-15T10:30:00Z"
+    }
+  ]
+}
+```
+
+*Statistics (JSON):*
+```json
+{
+  "generated_at": "2026-03-04T12:00:00Z",
+  "users": {"total": 2},
+  "mappings": {"total": 47, "manual": 3, "automatic": 44},
+  "sync_history": {
+    "total_operations": 150,
+    "successful": 145,
+    "failed": 5,
+    "success_rate": 96.67
+  }
+}
+```
+
+**Use Cases:**
+- Backup mappings before major changes
+- Analyze sync success rates and troubleshoot failures
+- Export data for external analysis or migration
+- Generate reports for monitoring and auditing
+
+---
+
+#### backup - Create Database Backups
+
+Create SQLite database backups with automatic timestamping, retention management, and integrity verification.
+
+**Basic Usage:**
+```bash
+# Create backup in default directory (./data/backups)
+docker exec -it audiobook-sync python -m src.cli backup
+
+# Create backup in custom location
+docker exec -it audiobook-sync python -m src.cli backup --output /data/my-backups
+
+# Preview backup without creating (dry-run)
+docker exec -it audiobook-sync python -m src.cli backup --dry-run
+```
+
+**Retention Management:**
+```bash
+# Create backup with custom retention (default: 7 days)
+docker exec -it audiobook-sync python -m src.cli backup --retention-days 30
+
+# Create backup without cleanup
+docker exec -it audiobook-sync python -m src.cli backup --no-cleanup
+```
+
+**Scheduled Backups:**
+```bash
+# Run backup every hour (daemon mode)
+docker exec -it audiobook-sync python -m src.cli backup --schedule hourly
+
+# Run backup daily
+docker exec -it audiobook-sync python -m src.cli backup --schedule daily
+
+# Run backup weekly
+docker exec -it audiobook-sync python -m src.cli backup --schedule weekly
+```
+
+**Options:**
+- `--output, -o` - Backup directory path (default: ./data/backups)
+- `--retention-days <days>` - Number of days to retain old backups (default: 7)
+- `--schedule <interval>` - Run in scheduled mode: `hourly`, `daily`, or `weekly`
+- `--no-cleanup` - Skip automatic cleanup of old backups
+- `--dry-run` - Preview backup without creating files
+- `--verbose` - Enable detailed logging
+
+**Aliases:** `bak`
+
+**Backup File Format:**
+- Files are named: `abs2wyrm_backup_YYYYMMDD_HHMMSS_microseconds.db`
+- Example: `abs2wyrm_backup_20260304_143022_123456.db`
+- All backups include integrity verification using SQLite PRAGMA checks
+
+**Features:**
+- **Automatic timestamping** - Each backup has unique timestamp
+- **Integrity verification** - Uses SQLite `integrity_check` PRAGMA
+- **Retention cleanup** - Automatically removes backups older than retention period
+- **Scheduled mode** - Runs continuously with SIGINT/SIGTERM handling
+- **Metadata preservation** - Copies file timestamps and permissions
+
+**Recommended Workflow:**
+```bash
+# 1. One-time backup before major changes
+docker exec -it audiobook-sync python -m src.cli backup
+
+# 2. Scheduled daily backups with 30-day retention (in docker-compose.yml)
+services:
+  backup-scheduler:
+    image: audiobook-sync:latest
+    command: python -m src.cli backup --schedule daily --retention-days 30
+    volumes:
+      - ./data:/data
+```
+
+---
+
+#### restore - Restore from Backup
+
+Restore database from backup with integrity verification, safety backups, and explicit confirmation prompts.
+
+**Basic Usage:**
+```bash
+# List available backups
+docker exec -it audiobook-sync python -m src.cli restore --list
+
+# Restore from specific backup (with confirmation prompt)
+docker exec -it audiobook-sync python -m src.cli restore abs2wyrm_backup_20260304_143022_123456.db
+
+# Restore with absolute path
+docker exec -it audiobook-sync python -m src.cli restore /data/backups/abs2wyrm_backup_20260304_143022_123456.db
+
+# Force restore without confirmation (DANGEROUS)
+docker exec -it audiobook-sync python -m src.cli restore abs2wyrm_backup_20260304_143022_123456.db --force
+```
+
+**Safety Options:**
+```bash
+# Verify backup integrity without restoring
+docker exec -it audiobook-sync python -m src.cli restore abs2wyrm_backup_20260304_143022_123456.db --verify-only
+
+# Restore without creating safety backup (NOT recommended)
+docker exec -it audiobook-sync python -m src.cli restore backup.db --no-safety-backup
+
+# Search for backup in custom directory
+docker exec -it audiobook-sync python -m src.cli restore backup.db --backup-dir /custom/path
+```
+
+**Options:**
+- `<backup_file>` - **Required** - Path to backup file (absolute or relative to --backup-dir)
+- `--backup-dir <path>` - Directory to search for backups (default: ./data/backups)
+- `--list` - List all available backups with timestamps and sizes
+- `--verify-only` - Only verify backup integrity without restoring
+- `--force` - Skip confirmation prompts (DANGEROUS - use with caution)
+- `--no-safety-backup` - Skip creating safety backup of current database
+- `--verbose` - Enable detailed logging
+
+**Aliases:** `rest`
+
+**Safety Features:**
+- **Backup integrity verification** - Runs SQLite `integrity_check` and `quick_check` before restore
+- **Safety backup creation** - Automatically backs up current database before restore
+- **Explicit confirmation** - Requires typing "yes" to confirm destructive operation
+- **Post-restore verification** - Verifies restored database integrity
+
+**Restore Process:**
+1. Verify backup file exists and has valid structure
+2. Run SQLite integrity checks on backup file
+3. Prompt for confirmation (unless `--force` used)
+4. Create safety backup of current database (unless `--no-safety-backup`)
+5. Copy backup file to database location
+6. Verify restored database integrity
+7. Report success or failure
+
+**Example Output:**
+```
+$ docker exec -it audiobook-sync python -m src.cli restore --list
+
+Available backups:
+--------------------------------------------------------------------------------
+1. abs2wyrm_backup_20260304_143022_123456.db
+   Size: 2048.5 KB | Modified: 2026-03-04T14:30:22
+
+2. abs2wyrm_backup_20260303_120000_654321.db
+   Size: 2040.2 KB | Modified: 2026-03-03T12:00:00
+```
+
+**Warning:**
+Restore is a **destructive operation** that replaces your current database. Always:
+- Verify backup integrity first with `--verify-only`
+- Let the tool create a safety backup (don't use `--no-safety-backup`)
+- Test restores in development before using in production
+
+---
+
+### Common CLI Workflows
+
+**Initial Setup - Backfill Historical Data:**
+```bash
+# 1. Create backup before import
+docker exec -it audiobook-sync python -m src.cli backup
+
+# 2. Preview import
+docker exec -it audiobook-sync python -m src.cli import-all-books --period all --dry-run
+
+# 3. Run actual import
+docker exec -it audiobook-sync python -m src.cli import-all-books --period all --verbose
+
+# 4. Export results for verification
+docker exec -it audiobook-sync python -m src.cli export --type stats --output /data/import-stats.json
+```
+
+**Regular Maintenance:**
+```bash
+# Weekly: Export mappings for backup
+docker exec -it audiobook-sync python -m src.cli export --type all --output /data/weekly-export/
+
+# Daily: Create database backup
+docker exec -it audiobook-sync python -m src.cli backup --retention-days 30
+
+# Monthly: Export statistics for analysis
+docker exec -it audiobook-sync python -m src.cli export --type stats --output /data/monthly-stats.json
+```
+
+**Disaster Recovery:**
+```bash
+# 1. List available backups
+docker exec -it audiobook-sync python -m src.cli restore --list
+
+# 2. Verify backup integrity
+docker exec -it audiobook-sync python -m src.cli restore backup.db --verify-only
+
+# 3. Restore from backup
+docker exec -it audiobook-sync python -m src.cli restore backup.db
+
+# 4. Verify data
+docker exec -it audiobook-sync python -m src.cli export --type stats
+```
+
+**Migration to New Server:**
+```bash
+# On old server:
+docker exec -it audiobook-sync python -m src.cli backup --output /data/migration-backup.db
+docker exec -it audiobook-sync python -m src.cli export --type all --output /data/migration-export/
+
+# On new server:
+docker exec -it audiobook-sync python -m src.cli restore /data/migration-backup.db --force
+
+# Verify migration
+docker exec -it audiobook-sync python -m src.cli export --type stats
+```
+
+---
+
 ## 📦 Bulk Sync & Validation Tools
 
 ### Validating Audiobookshelf Metadata

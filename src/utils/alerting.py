@@ -8,7 +8,7 @@ resilient - alerts are logged even if ntfy service is down.
 
 import asyncio
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from enum import Enum
 
 import aiohttp
@@ -59,7 +59,7 @@ class RateLimitTracker:
             True if alert can be sent, False if rate limited.
         """
         async with self._lock:
-            now = datetime.utcnow()
+            now = datetime.now(UTC)
             cutoff = now - timedelta(hours=1)
 
             # Clean up old timestamps
@@ -401,8 +401,7 @@ class Alerter:
             )
         """
         message = (
-            f"Metric '{metric_name}' exceeded threshold: "
-            f"{current_value} > {threshold}"
+            f"Metric '{metric_name}' exceeded threshold: {current_value} > {threshold}"
         )
         if details:
             message += f"\n\nDetails: {details}"

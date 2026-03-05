@@ -6,7 +6,7 @@ and Prometheus metrics endpoints for production monitoring.
 """
 
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -45,7 +45,7 @@ class ReadinessResponse(BaseModel):
 
 
 # Track service start time
-_start_time = datetime.utcnow()
+_start_time = datetime.now(UTC)
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -64,7 +64,7 @@ async def health_check() -> HealthResponse:
     """
     return HealthResponse(
         status="ok",
-        timestamp=datetime.utcnow().isoformat() + "Z",
+        timestamp=datetime.now(UTC).isoformat(),
     )
 
 
@@ -200,7 +200,7 @@ async def status_check() -> StatusResponse:
             "uptime_seconds": 3600.5
         }
     """
-    current_time = datetime.utcnow()
+    current_time = datetime.now(UTC)
     uptime = (current_time - _start_time).total_seconds()
 
     # Check database connection

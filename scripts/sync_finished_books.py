@@ -28,7 +28,7 @@ Examples:
 import asyncio
 import logging
 import sys
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 # Add src to path for imports
@@ -104,9 +104,9 @@ def filter_by_date_range(
 
     # Calculate cutoff timestamp (milliseconds)
     if period == "month":
-        cutoff_date = datetime.utcnow() - timedelta(days=30)
+        cutoff_date = datetime.now(UTC) - timedelta(days=30)
     else:  # year
-        cutoff_date = datetime.utcnow() - timedelta(days=365)
+        cutoff_date = datetime.now(UTC) - timedelta(days=365)
 
     cutoff_ms = int(cutoff_date.timestamp() * 1000)
 
@@ -409,7 +409,7 @@ async def run_sync(
                         author = "Unknown"
 
                     logger.info(
-                        f"[{i}/{analysis['needs_sync']}] 📖 \"{title}\" by {author}"
+                        f'[{i}/{analysis["needs_sync"]}] 📖 "{title}" by {author}'
                     )
 
                     success, status = await sync_book(

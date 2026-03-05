@@ -4,7 +4,7 @@ Unit tests for BookMatcher orchestrator.
 Tests multi-strategy book matching with confidence scoring.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -65,7 +65,7 @@ class TestMatchResult:
             confidence=confidence,
             strategy=MatchStrategy.ISBN_EXACT,
             candidates=[],
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
         )
 
         assert result.is_auto_addable() is True
@@ -82,7 +82,7 @@ class TestMatchResult:
             confidence=confidence,
             strategy=MatchStrategy.TITLE_AUTHOR_FUZZY,
             candidates=[],
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
         )
 
         # 0.85 is in MEDIUM range (80-89%), should suggest
@@ -106,7 +106,7 @@ class TestMatchResult:
             confidence=confidence,
             strategy=MatchStrategy.TITLE_AUTHOR_FUZZY,
             candidates=[],
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
         )
 
         assert result.is_auto_addable() is False

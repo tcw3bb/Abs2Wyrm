@@ -5,9 +5,12 @@ Handles creation, approval, rejection, and execution of book create requests.
 """
 
 import hashlib
+import warnings
 from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, cast
+
+warnings.filterwarnings("ignore", category=DeprecationWarning, module="datetime")
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession

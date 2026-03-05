@@ -7,6 +7,7 @@ for end-to-end testing of the complete sync workflow.
 
 import asyncio
 from collections.abc import AsyncGenerator
+from datetime import UTC
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -386,5 +387,5 @@ def create_match_result(
             else MatchStrategy.TITLE_AUTHOR_FUZZY
         ),
         candidates=[],
-        timestamp=datetime.utcnow(),
+        timestamp=datetime.now(UTC),
     )

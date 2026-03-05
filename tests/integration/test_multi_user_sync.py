@@ -6,7 +6,7 @@ Tests that multiple users can sync independently with isolated data.
 
 import sqlite3
 import time
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -185,14 +185,14 @@ class TestMultiUserDataIsolation:
             user_id=user1.id,
             abs_library_item_id="abs_book_1",
             last_progress=0.25,
-            last_sync_time=datetime.utcnow(),
+            last_sync_time=datetime.now(UTC),
             sync_count=1,
         )
         state2 = SyncState(
             user_id=user2.id,
             abs_library_item_id="abs_book_1",
             last_progress=0.75,
-            last_sync_time=datetime.utcnow(),
+            last_sync_time=datetime.now(UTC),
             sync_count=5,
         )
         db_session.add(state1)
@@ -315,7 +315,7 @@ class TestMultiUserPauseDetection:
         # User1: Should sync after 3 min (exceeds 2 min threshold)
         # Update both last_update (for inactivity check) and last_sync (to bypass min_interval)
         session_key1 = f"{user1.id}:book1"
-        old_time = datetime.utcnow() - timedelta(minutes=3)
+        old_time = datetime.now(UTC) - timedelta(minutes=3)
         detector1.sessions[session_key1].last_update = old_time
         detector1.sessions[session_key1].last_sync = old_time
         should_sync, reason = detector1.should_sync(
@@ -329,7 +329,7 @@ class TestMultiUserPauseDetection:
 
         # User2: Should NOT sync after 3 min (below 5 min threshold)
         session_key2 = f"{user2.id}:book1"
-        old_time2 = datetime.utcnow() - timedelta(minutes=3)
+        old_time2 = datetime.now(UTC) - timedelta(minutes=3)
         detector2.sessions[session_key2].last_update = old_time2
         detector2.sessions[session_key2].last_sync = old_time2
         should_sync, reason = detector2.should_sync(
@@ -469,7 +469,7 @@ class TestMultiUserEndToEnd:
             user_id=user1.id,
             abs_library_item_id="book1",
             last_progress=0.5,
-            last_sync_time=datetime.utcnow(),
+            last_sync_time=datetime.now(UTC),
             sync_count=1,
         )
         db_session.add(state)

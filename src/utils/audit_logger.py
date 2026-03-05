@@ -6,7 +6,7 @@ to a dedicated audit log table for compliance and security monitoring.
 """
 
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -94,7 +94,7 @@ async def log_audit_event(
 
         # Create audit log entry
         audit_log = AuditLog(
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
             user_id=user_id,
             action=action,
             resource_type=resource_type,

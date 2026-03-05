@@ -5,7 +5,7 @@ Tests SQLAlchemy models with relationships and constraints.
 """
 
 import os
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 from cryptography.fernet import Fernet
@@ -238,7 +238,7 @@ async def test_create_sync_state(db_session, encryption_key):
     sync_state = SyncState(
         user_id=user.id,
         abs_library_item_id="abs_item_123",
-        last_sync_time=datetime.utcnow(),
+        last_sync_time=datetime.now(UTC),
         last_progress=0.5,
         sync_count=1,
     )

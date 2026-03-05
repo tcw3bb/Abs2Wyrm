@@ -6,7 +6,7 @@ Handles tracking of synchronization state and duplicate detection.
 
 import asyncio
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from sqlalchemy import select
@@ -102,7 +102,7 @@ class SyncStateManager:
                 if sync_state:
                     # Update existing state
                     cast(Any, sync_state).last_progress = progress
-                    cast(Any, sync_state).last_sync_time = datetime.utcnow()
+                    cast(Any, sync_state).last_sync_time = datetime.now(UTC)
                     sync_count = cast(int, sync_state.sync_count)
                     cast(Any, sync_state).sync_count = sync_count + 1
 
@@ -116,7 +116,7 @@ class SyncStateManager:
                         user_id=user_id,
                         abs_library_item_id=abs_book_id,
                         last_progress=progress,
-                        last_sync_time=datetime.utcnow(),
+                        last_sync_time=datetime.now(UTC),
                         sync_count=1,
                     )
                     self.db_session.add(sync_state)
@@ -143,7 +143,9 @@ class SyncStateManager:
 
                     if sync_state:
                         cast(Any, sync_state).last_progress = progress
-                        cast(Any, sync_state).last_sync_time = datetime.utcnow()
+                        cast(Any, sync_state).last_sync_time = datetime.now(
+                            UTC
+                        )
                         sync_count = cast(int, sync_state.sync_count)
                         cast(Any, sync_state).sync_count = sync_count + 1
                         await self.db_session.commit()

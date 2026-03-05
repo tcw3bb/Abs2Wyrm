@@ -1,6 +1,10 @@
 """Pytest configuration and shared fixtures."""
 
 import os
+import warnings
+
+warnings.filterwarnings("ignore", category=DeprecationWarning, module="datetime")
+
 from collections.abc import AsyncGenerator, Generator
 
 import pytest

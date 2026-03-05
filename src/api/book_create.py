@@ -3,7 +3,7 @@
 import asyncio
 import html
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Annotated, Any, cast
 
 from fastapi import (
@@ -356,7 +356,9 @@ async def _execute_approved_request(
         )
         return
 
-    today_start = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    today_start = datetime.now(UTC).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
     executed_today = await service.count_executed_since(
         user_id=cast(int, request_obj.user_id),
         since=today_start,
@@ -364,10 +366,7 @@ async def _execute_approved_request(
     if executed_today >= settings.book_create_max_per_day:
         await service.mark_failed(
             request_obj,
-            (
-                "Daily create-book limit exceeded "
-                f"({settings.book_create_max_per_day})"
-            ),
+            (f"Daily create-book limit exceeded ({settings.book_create_max_per_day})"),
         )
         await session.commit()
         return

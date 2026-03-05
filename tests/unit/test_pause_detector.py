@@ -5,7 +5,7 @@ Tests pause detection using multiple strategies: inactivity, progress delta,
 minimum interval, explicit pause events, and edge cases.
 """
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -43,7 +43,7 @@ class TestListeningSession:
 
     def test_should_create_session_with_required_fields(self) -> None:
         """Test creating session with required fields."""
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         session = ListeningSession(
             user_id=1, book_id="abc123", last_update=now, last_progress=0.5
         )
@@ -56,7 +56,7 @@ class TestListeningSession:
 
     def test_should_create_session_with_last_sync(self) -> None:
         """Test creating session with last_sync timestamp."""
-        now = datetime.utcnow()
+        now = datetime.now(UTC)
         last_sync = now - timedelta(minutes=5)
         session = ListeningSession(
             user_id=1,

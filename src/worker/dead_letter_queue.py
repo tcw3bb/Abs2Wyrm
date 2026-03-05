@@ -5,10 +5,13 @@ Manages persistence and retry of failed sync attempts.
 """
 
 import logging
+import warnings
 from datetime import datetime
 from typing import Any, cast
 
 from sqlalchemy import select
+
+warnings.filterwarnings("ignore", category=DeprecationWarning, module="datetime")
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.database.models import FailedSync
@@ -276,7 +279,7 @@ class DeadLetterQueue:
         count = result.scalar_one()
 
         logger.debug(
-            f"Counted {count} failed syncs " f"(user_id={user_id}, resolved={resolved})"
+            f"Counted {count} failed syncs (user_id={user_id}, resolved={resolved})"
         )
 
         return count

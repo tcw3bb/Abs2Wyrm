@@ -7,7 +7,7 @@ Uses SHA-256 prefix for fast O(1) lookup, then verifies with bcrypt.
 
 import hashlib
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import bcrypt
@@ -119,7 +119,7 @@ async def verify_api_key(
             )
 
         # Update last used timestamp
-        cast(Any, matched_key).last_used_at = datetime.utcnow()
+        cast(Any, matched_key).last_used_at = datetime.now(UTC)
         await session.commit()
 
         logger.info(

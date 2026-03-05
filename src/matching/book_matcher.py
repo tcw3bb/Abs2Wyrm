@@ -7,7 +7,7 @@ to intelligently match books between the two systems.
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 
@@ -245,7 +245,7 @@ class BookMatcher:
             ),
             strategy=MatchStrategy.TITLE_AUTHOR_FUZZY,  # Default
             candidates=all_candidates,
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(UTC),
         )
 
     async def _try_isbn_match(
@@ -273,7 +273,7 @@ class BookMatcher:
                 confidence=confidence,  # type: ignore[arg-type]
                 strategy=MatchStrategy.ISBN_EXACT,
                 candidates=[book],
-                timestamp=datetime.utcnow(),
+                timestamp=datetime.now(UTC),
             )
 
         return None
@@ -303,7 +303,7 @@ class BookMatcher:
                 confidence=confidence,  # type: ignore[arg-type]
                 strategy=MatchStrategy.ASIN_EXACT,
                 candidates=[book],
-                timestamp=datetime.utcnow(),
+                timestamp=datetime.now(UTC),
             )
 
         return None
@@ -335,7 +335,7 @@ class BookMatcher:
                 confidence=confidence,  # type: ignore[arg-type]
                 strategy=MatchStrategy.OPENLIBRARY_EXACT,
                 candidates=[book],
-                timestamp=datetime.utcnow(),
+                timestamp=datetime.now(UTC),
             )
 
         return None
@@ -366,7 +366,7 @@ class BookMatcher:
                 confidence=confidence,
                 strategy=MatchStrategy.TITLE_AUTHOR_FUZZY,
                 candidates=candidates,
-                timestamp=datetime.utcnow(),
+                timestamp=datetime.now(UTC),
             )
 
         return None
@@ -399,7 +399,7 @@ class BookMatcher:
                 confidence=confidence,
                 strategy=MatchStrategy.TITLE_ONLY_FUZZY,
                 candidates=candidates,
-                timestamp=datetime.utcnow(),
+                timestamp=datetime.now(UTC),
             )
 
         return None

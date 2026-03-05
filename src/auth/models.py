@@ -4,7 +4,7 @@ SQLAlchemy model for API key authentication.
 Defines ApiKey model with bcrypt hashing, scopes, expiration, and usage tracking.
 """
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Index, Integer, String
@@ -64,7 +64,7 @@ class ApiKey(Base):
         expires_at = cast(datetime | None, self.expires_at)
         if expires_at is None:
             return False
-        return datetime.utcnow() > expires_at
+        return datetime.now(UTC) > expires_at
 
     def has_scope(self, scope: str) -> bool:
         """
@@ -87,5 +87,5 @@ class ApiKey(Base):
         Args:
             session: SQLAlchemy async session.
         """
-        cast(Any, self).last_used_at = datetime.utcnow()
+        cast(Any, self).last_used_at = datetime.now(UTC)
         await session.commit()
