@@ -1,12 +1,12 @@
 # Multi-stage build for production
 
 # SECURITY: Base images pinned with SHA256 digests for supply chain security
-# Digests updated: 2026-02-10
+# Digests updated: 2026-03-05 (fixes CVE-2026-2781 in libnss3)
 # Update manually: docker pull python:3.11-slim && docker inspect python:3.11-slim --format='{{index .RepoDigests 0}}'
 # Or run: ./scripts/update-base-images.sh
 
 # Stage 1: Builder
-FROM python:3.11-slim@sha256:0b23cfb7425d065008b778022a17b1551c82f8b4866ee5a7a200084b7e2eafbf AS builder
+FROM python:3.11-slim@sha256:d6e4d224f70f9e0172a06a3a2eba2f768eb146811a349278b38fff3a36463b47 AS builder
 
 # Install build dependencies
 RUN apt-get update && apt-get install -y \
@@ -25,7 +25,7 @@ RUN pip install --no-cache-dir --upgrade pip && \
     pip install --no-cache-dir -r requirements.txt
 
 # Stage 2: Runtime
-FROM python:3.11-slim@sha256:0b23cfb7425d065008b778022a17b1551c82f8b4866ee5a7a200084b7e2eafbf
+FROM python:3.11-slim@sha256:d6e4d224f70f9e0172a06a3a2eba2f768eb146811a349278b38fff3a36463b47
 
 # Install curl for health checks and Playwright dependencies for Chromium
 # Consolidating into single RUN to reduce image layers
