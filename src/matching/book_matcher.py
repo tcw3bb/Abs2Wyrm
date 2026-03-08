@@ -34,7 +34,7 @@ class MatchStrategy(Enum):
         "openlibrary_exact"  # OpenLibrary ID exact match (third priority)
     )
     TITLE_AUTHOR_FUZZY = "title_author_fuzzy"  # Fuzzy title+author match
-    TITLE_ONLY_FUZZY = "title_only_fuzzy"  # Fuzzy title-only match (lowest priority)
+    TITLE_ONLY_FUZZY = "title_only_fuzzy"  # Removed — kept for DB/history compatibility
 
 
 @dataclass
@@ -109,7 +109,6 @@ class BookMatcher:
         self,
         bookwyrm_client: BookWyrmClient,
         min_confidence: float = CONFIDENCE_MANUAL_REVIEW_THRESHOLD,
-        enable_title_only: bool = False,
     ):
         """
         Initialize book matcher.
@@ -117,17 +116,15 @@ class BookMatcher:
         Args:
             bookwyrm_client: BookWyrm API client.
             min_confidence: Minimum confidence threshold (default CONFIDENCE_MANUAL_REVIEW_THRESHOLD).
-            enable_title_only: Enable title-only fuzzy matching (default False).
         """
         self.client = bookwyrm_client
         self.min_confidence = min_confidence
-        self.enable_title_only = enable_title_only
 
         # Initialize strategy matchers
         self.isbn_matcher = IsbnMatcher(bookwyrm_client)
         self.asin_matcher = AsinMatcher(bookwyrm_client)
         self.openlibrary_matcher = OpenLibraryMatcher(bookwyrm_client)
-        self.fuzzy_matcher = FuzzyMatcher(bookwyrm_client, enable_title_only)
+        self.fuzzy_matcher = FuzzyMatcher(bookwyrm_client)
 
     async def match_book(
         self, abs_book: dict[str, Any], min_confidence: float | None = None
@@ -215,16 +212,6 @@ class BookMatcher:
                 if result.confidence.score >= threshold:
                     logger.info(
                         f"Fuzzy match found: {result.book_id} (confidence: {result.confidence.score})"
-                    )
-                    return result
-                all_candidates.extend(result.candidates)
-
-        if self.enable_title_only and title:
-            result = await self._try_title_only_match(title, author, threshold)
-            if result is not None:
-                if result.confidence.score >= threshold:
-                    logger.warning(
-                        f"Title-only match found: {result.book_id} (confidence: {result.confidence.score}) - VERIFY!"
                     )
                     return result
                 all_candidates.extend(result.candidates)
@@ -365,39 +352,6 @@ class BookMatcher:
                 book_id=book.id,
                 confidence=confidence,
                 strategy=MatchStrategy.TITLE_AUTHOR_FUZZY,
-                candidates=candidates,
-                timestamp=datetime.now(UTC),
-            )
-
-        return None
-
-    async def _try_title_only_match(
-        self, title: str, author: str, threshold: float
-    ) -> MatchResult | None:
-        """
-        Try to match book by title only (no author).
-
-        WARNING: This can produce false positives for common titles.
-
-        Args:
-            title: Book title.
-            author: Author name (for scoring, not search).
-            threshold: Minimum confidence threshold.
-
-        Returns:
-            MatchResult with best title match, None if no candidates.
-        """
-        match_result = await self.fuzzy_matcher.try_title_only_match(
-            title, author, threshold
-        )
-
-        if match_result:
-            book, confidence, candidates = match_result
-            return MatchResult(
-                success=True,
-                book_id=book.id,
-                confidence=confidence,
-                strategy=MatchStrategy.TITLE_ONLY_FUZZY,
                 candidates=candidates,
                 timestamp=datetime.now(UTC),
             )

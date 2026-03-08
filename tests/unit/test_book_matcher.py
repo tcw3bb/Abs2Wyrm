@@ -149,21 +149,12 @@ class TestBookMatcherInit:
 
         assert matcher.client == mock_bookwyrm_client
         assert matcher.min_confidence == 0.80
-        assert matcher.enable_title_only is False
 
     def test_custom_min_confidence(self, mock_bookwyrm_client) -> None:
         """Test custom minimum confidence."""
         matcher = BookMatcher(mock_bookwyrm_client, min_confidence=0.90)
 
         assert matcher.min_confidence == 0.90
-
-    def test_enable_title_only_matching(self, mock_bookwyrm_client) -> None:
-        """Test enabling title-only matching."""
-        matcher = BookMatcher(
-            mock_bookwyrm_client, min_confidence=0.80, enable_title_only=True
-        )
-
-        assert matcher.enable_title_only is True
 
 
 # Test ISBN matching strategy
@@ -438,96 +429,6 @@ class TestFuzzyMatching:
         assert result.success is False
 
 
-# Test title-only matching
-
-
-class TestTitleOnlyMatching:
-    """Test title-only fuzzy matching."""
-
-    @pytest.mark.asyncio
-    async def test_should_match_by_title_only_when_enabled(
-        self, mock_bookwyrm_client
-    ) -> None:
-        """Test title-only matching when enabled."""
-        # No author provided, so fuzzy match won't run, title-only will
-        abs_book = {
-            "title": "Dune",
-        }
-
-        bookwyrm_book = BookWyrmBook(
-            id=12345, title="Dune", author="Frank Herbert", isbn=None
-        )
-
-        # Title-only search returns candidate
-        mock_bookwyrm_client.search_book.return_value = [bookwyrm_book]
-
-        # Set lower threshold - title-only with no author will score ~0.6 (title weight)
-        # After 10% penalty: 0.6 * 0.9 = 0.54
-        matcher = BookMatcher(
-            mock_bookwyrm_client, min_confidence=0.50, enable_title_only=True
-        )
-        result = await matcher.match_book(abs_book)
-
-        assert result.success is True
-        assert result.book_id == 12345
-        assert result.strategy == MatchStrategy.TITLE_ONLY_FUZZY
-
-        # Exact title with no author: 0.6 * 0.9 (penalty) = 0.54
-        assert 0.5 <= result.confidence.score <= 0.6
-
-    @pytest.mark.asyncio
-    async def test_should_skip_title_only_when_disabled(
-        self, mock_bookwyrm_client
-    ) -> None:
-        """Test title-only matching is skipped when disabled."""
-        abs_book = {
-            "title": "Dune",
-            "author": "Frank Herbert",
-        }
-
-        mock_bookwyrm_client.search_book.return_value = []
-
-        matcher = BookMatcher(
-            mock_bookwyrm_client, min_confidence=0.80, enable_title_only=False
-        )
-        result = await matcher.match_book(abs_book)
-
-        # Should only call search_book once (for fuzzy match), not for title-only
-        assert mock_bookwyrm_client.search_book.call_count == 1
-        assert result.success is False
-
-    @pytest.mark.asyncio
-    async def test_should_apply_penalty_to_title_only_score(
-        self, mock_bookwyrm_client
-    ) -> None:
-        """Test title-only matching applies 10% penalty."""
-        abs_book = {
-            "title": "Project Hail Mary",
-            "author": "Andy Weir",
-        }
-
-        # Exact title match but author is missing/different (so fuzzy fails)
-        bookwyrm_book = BookWyrmBook(
-            id=12345, title="Project Hail Mary", author="Unknown", isbn=None
-        )
-
-        # Fuzzy match (with author) returns no results
-        # Title-only match returns candidate
-        mock_bookwyrm_client.search_book.side_effect = [[], [bookwyrm_book]]
-
-        matcher = BookMatcher(
-            mock_bookwyrm_client, min_confidence=0.60, enable_title_only=True
-        )
-        result = await matcher.match_book(abs_book)
-
-        assert result.success is True
-        assert result.strategy == MatchStrategy.TITLE_ONLY_FUZZY
-
-        # Score should be reduced by 10% penalty
-        # Title match might be ~0.95, after penalty ~0.85
-        assert result.confidence.score < 0.95
-
-
 # Test strategy priority
 
 
@@ -758,26 +659,3 @@ class TestLoggingBehavior:
         assert result.success is False
         # Check for no match warning
         assert any("No match found" in record.message for record in caplog.records)
-
-    @pytest.mark.asyncio
-    async def test_should_log_title_only_match_warning(
-        self, mock_bookwyrm_client, caplog
-    ) -> None:
-        """Test warning log for title-only match (needs verification)."""
-        abs_book = {"title": "Dune"}
-
-        bookwyrm_book = BookWyrmBook(
-            id=12345, title="Dune", author="Unknown", isbn=None
-        )
-        mock_bookwyrm_client.search_book.return_value = [bookwyrm_book]
-
-        matcher = BookMatcher(
-            mock_bookwyrm_client, min_confidence=0.70, enable_title_only=True
-        )
-
-        with caplog.at_level("WARNING"):
-            result = await matcher.match_book(abs_book)
-
-        if result.success and result.strategy == MatchStrategy.TITLE_ONLY_FUZZY:
-            # Check for verification warning
-            assert any("VERIFY" in record.message for record in caplog.records)

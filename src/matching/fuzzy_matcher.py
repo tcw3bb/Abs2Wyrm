@@ -8,7 +8,6 @@ import logging
 
 from src.bookwyrm.client import BookWyrmClient
 from src.bookwyrm.models import BookWyrmBook
-from src.constants import TITLE_ONLY_PENALTY
 from src.matching.confidence import ConfidenceScore, create_fuzzy_confidence
 from src.matching.fuzzy_match import fuzzy_match_combined
 
@@ -23,18 +22,14 @@ class FuzzyMatcher:
     are not available. Supports both title+author and title-only matching.
     """
 
-    def __init__(
-        self, bookwyrm_client: BookWyrmClient, enable_title_only: bool = False
-    ):
+    def __init__(self, bookwyrm_client: BookWyrmClient):
         """
         Initialize fuzzy matcher.
 
         Args:
             bookwyrm_client: BookWyrm API client.
-            enable_title_only: Enable title-only fuzzy matching (default False).
         """
         self.client = bookwyrm_client
-        self.enable_title_only = enable_title_only
 
     async def try_title_author_match(
         self, title: str, author: str, min_confidence: float
@@ -52,8 +47,7 @@ class FuzzyMatcher:
             None if no candidates.
         """
         try:
-            # Search BookWyrm by title only - author is used for ranking/matching
-            # NOTE: BookWyrm's search doesn't handle combined title+author queries well
+            # Search BookWyrm by title only first - author used for ranking
             results = await self.client.search_book(title, author=author)
 
             if not results:
@@ -65,67 +59,44 @@ class FuzzyMatcher:
             # Rank all candidates by fuzzy match score
             ranked = self._rank_candidates(title, author, results)
 
-            if not ranked:
-                return None
+            if ranked and ranked[0][1].score >= min_confidence:
+                best_book, best_confidence = ranked[0]
+                logger.debug(
+                    f"Best fuzzy match: {best_book.id} - '{best_book.title}' (confidence: {best_confidence.score})"
+                )
+                return (best_book, best_confidence, results)
 
-            # Get best match
-            best_book, best_confidence = ranked[0]
-            book_id = best_book.id
-            book_title = best_book.title
+            # Title-only search didn't find a confident match.
+            # Try "title author" combined query as a fallback — useful when a
+            # common title (e.g. "Gateway") is dominated by the wrong author.
+            if author:
+                combined_query = f"{title} {author}"
+                logger.debug(f"Trying combined title+author search: {combined_query!r}")
+                combined_results = await self.client.search_book(combined_query)
 
-            logger.debug(
-                f"Best fuzzy match: {book_id} - '{book_title}' (confidence: {best_confidence.score})"
-            )
+                if combined_results:
+                    # Merge with title-only results, deduplicating by book ID
+                    seen_ids = {b.id for b in results}
+                    new_results = [b for b in combined_results if b.id not in seen_ids]
+                    all_results = results + new_results
 
-            return (best_book, best_confidence, results)
+                    ranked = self._rank_candidates(title, author, all_results)
+                    if ranked:
+                        best_book, best_confidence = ranked[0]
+                        logger.debug(
+                            f"Best fuzzy match (combined): {best_book.id} - '{best_book.title}' (confidence: {best_confidence.score})"
+                        )
+                        return (best_book, best_confidence, all_results)
+
+            # Return best result from title-only search even if below threshold
+            if ranked:
+                best_book, best_confidence = ranked[0]
+                return (best_book, best_confidence, results)
+
+            return None
 
         except Exception as e:
             logger.error(f"Error during fuzzy match: {e}")
-            return None
-
-    async def try_title_only_match(
-        self, title: str, author: str, min_confidence: float
-    ) -> tuple[BookWyrmBook, ConfidenceScore, list[BookWyrmBook]] | None:
-        """
-        Try to match book by title only (no author).
-
-        WARNING: This can produce false positives for common titles.
-        Applies a 10% confidence penalty to account for missing author verification.
-
-        Args:
-            title: Book title.
-            author: Author name (for scoring, not search).
-            min_confidence: Minimum confidence threshold.
-
-        Returns:
-            Tuple of (BookWyrmBook, ConfidenceScore, candidates) with best title match,
-            None if no candidates.
-        """
-        try:
-            # Search by title only
-            results = await self.client.search_book(title)
-
-            if not results:
-                return None
-
-            # Rank candidates (will have lower scores due to missing/wrong author)
-            ranked = self._rank_candidates(title, author, results)
-
-            if not ranked:
-                return None
-
-            # Get best match
-            best_book, best_confidence = ranked[0]
-
-            # Apply penalty for title-only matching
-            # Reduce confidence by 10% to account for missing author verification
-            penalized_score = max(best_confidence.score * TITLE_ONLY_PENALTY, 0.0)
-            best_confidence.score = round(penalized_score, 3)
-
-            return (best_book, best_confidence, results)
-
-        except Exception as e:
-            logger.error(f"Error during title-only match: {e}")
             return None
 
     def _rank_candidates(

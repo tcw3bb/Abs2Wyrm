@@ -57,10 +57,6 @@ class SearchMixin:
             SessionExpiredError: If session expires during request.
             RateLimitError: If rate limit exceeded.
         """
-        # NOTE: Only search by title. BookWyrm's search engine returns empty
-        # results when combining title + author (e.g., "Leviathan Wakes James S. A. Corey"
-        # returns [], but "Leviathan Wakes" returns multiple results).
-        # Author matching is handled by the fuzzy matcher in book_matcher.py.
         query = title
 
         logger.info(f"Searching BookWyrm for: {query}")

@@ -25,10 +25,6 @@ ISBN_MATCH_CONFIDENCE = 0.99
 # Confidence score assigned when books match by ASIN (Amazon Standard Identification Number)
 ASIN_MATCH_CONFIDENCE = 0.98
 
-# Multiplier applied to confidence score when matching by title only (no ISBN/ASIN).
-# Title-only matches are less reliable due to variations in formatting/editions.
-TITLE_ONLY_PENALTY = 0.90
-
 
 # ==============================================================================
 # Sync Detection Constants

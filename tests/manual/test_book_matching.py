@@ -43,8 +43,7 @@ async def test_book_matching():
         client = BookWyrmClient(session)
         matcher = BookMatcher(
             bookwyrm_client=client,
-            min_confidence=0.80,  # 80% minimum confidence
-            enable_title_only=False,  # Disable risky title-only matching
+            min_confidence=0.80,
         )
         print("   ✓ Client and matcher ready")
 
