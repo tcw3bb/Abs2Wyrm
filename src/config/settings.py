@@ -215,6 +215,11 @@ class Settings(BaseSettings):
         description="Alert if service disconnected for more than N minutes",
     )
 
+    enable_abs_quick_match: bool = Field(
+        default=True,
+        description="Trigger ABS Quick Match (Audible lookup) when fuzzy matching fails with no ISBN/ASIN",
+    )
+
     enable_book_create: bool = Field(
         default=False,
         description="Enable BookWyrm create-book approval workflow",

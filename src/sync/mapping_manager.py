@@ -187,14 +187,62 @@ class MappingManager:
         if not match_result.success:
             settings = get_settings()
             title = abs_book.get("title", "Unknown")
+            logger.warning(
+                f"❌ No primary match found for '{title}' by {abs_book.get('author', 'Unknown')} "
+                f"(ISBN: {abs_book.get('isbn', 'N/A')}, ASIN: {abs_book.get('asin', 'N/A')})"
+            )
+
+            # Try ABS Quick Match if no identifiers and setting enabled
+            has_identifier = abs_book.get("isbn") or abs_book.get("asin")
+            library_item_id = abs_book.get("id")
+            if (
+                settings.enable_abs_quick_match
+                and not has_identifier
+                and library_item_id
+            ):
+                logger.info(
+                    f"Triggering ABS Quick Match for '{title}' (no ISBN/ASIN)..."
+                )
+                try:
+                    quick_match_result = (
+                        await self.audiobookshelf_client.match_library_item(
+                            str(library_item_id),
+                            provider="audible",
+                            override_cover=False,
+                            override_details=True,
+                        )
+                    )
+                    if quick_match_result.get("updated"):
+                        enriched = (
+                            await self.audiobookshelf_client.get_library_metadata(
+                                str(library_item_id)
+                            )
+                        )
+                        abs_book = {
+                            "id": enriched.id,
+                            "title": enriched.title,
+                            "author": enriched.author,
+                            "isbn": enriched.isbn,
+                            "asin": enriched.asin,
+                            "cover_url": getattr(enriched, "cover_url", None),
+                        }
+                        logger.info(
+                            f"Quick Match updated '{title}': "
+                            f"ISBN={enriched.isbn}, ASIN={enriched.asin}"
+                        )
+                        match_result = await self.book_matcher.match_book(abs_book)
+                    else:
+                        logger.info(f"ABS Quick Match found no result for '{title}'")
+                except Exception as e:
+                    logger.warning(f"ABS Quick Match failed for '{title}': {e}")
+
+        # If still no match after Quick Match, try creation workflow
+        if not match_result.success:
+            settings = get_settings()
+            title = abs_book.get("title", "Unknown")
             author = abs_book.get("author", "Unknown")
             isbn = abs_book.get("isbn", "N/A")
             asin = abs_book.get("asin", "N/A")
-
-            logger.warning(
-                f"❌ No primary match found for '{title}' by {author} "
-                f"(ISBN: {isbn}, ASIN: {asin})"
-            )
 
             # Try automatic book creation if enabled
             if (
