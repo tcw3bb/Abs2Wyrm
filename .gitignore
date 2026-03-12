@@ -105,3 +105,15 @@ old/
 # Node.js (for jscpd)
 node_modules/
 package-lock.json
+
+# Project Organization
+trash/
+
+# Additional Tool Caches
+.ruff_cache/
+
+# Security Tool Artifacts
+.secrets.baseline
+
+# IDE Local Settings
+.claude/

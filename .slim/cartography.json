@@ -1,0 +1,18 @@
+{
+  "metadata": {
+    "version": "1.0.0",
+    "last_run": "2026-03-07T19:23:49.446676Z",
+    "root": "/home/twebb/code/Abs2Wyrm",
+    "include_patterns": [
+      "src/**/*.ts"
+    ],
+    "exclude_patterns": [
+      "**/*.test.ts"
+    ],
+    "exceptions": []
+  },
+  "file_hashes": {},
+  "folder_hashes": {
+    ".": ""
+  }
+}
