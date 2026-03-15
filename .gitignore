@@ -109,6 +109,10 @@ package-lock.json
 # Project Organization
 trash/
 
+# Internal development diary - keep private
+TROUBLESHOOT.md
+MASTER_TODO.md
+
 # Additional Tool Caches
 .ruff_cache/
 

@@ -219,7 +219,7 @@ See [AGENTS.md](AGENTS.md) for detailed development guidelines.
 | [MONITORING.md](docs/MONITORING.md) | Health checks, notifications, webhooks |
 | [CONFIGURATION.md](docs/CONFIGURATION.md) | Complete config reference |
 | [AGENTS.md](AGENTS.md) | Development guidelines & coding standards |
-| [TROUBLESHOOT.md](TROUBLESHOOT.md) | Known issues & debugging |
+| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Common issues & debugging |
 
 ## Security
 
@@ -236,11 +236,11 @@ See [docs/SECURITY_IMPLEMENTATION_SUMMARY.md](docs/SECURITY_IMPLEMENTATION_SUMMA
 
 ## Troubleshooting
 
-**Authentication failures:** Check credentials in `.env`. See [TROUBLESHOOT.md](TROUBLESHOOT.md).
+**Authentication failures:** Check credentials in `.env`. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
-**Books not syncing:** Run validation script, verify ISBN/ASIN present, check rate limit. See [TROUBLESHOOT.md](TROUBLESHOOT.md).
+**Books not syncing:** Run validation script, verify ISBN/ASIN present, check rate limit. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
-**Progress not updating:** Check `MIN_PROGRESS_CHANGE` threshold, pause detection timeout. See [TROUBLESHOOT.md](TROUBLESHOOT.md).
+**Progress not updating:** Check `MIN_PROGRESS_CHANGE` threshold, pause detection timeout. See [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
 
 ## License
 
