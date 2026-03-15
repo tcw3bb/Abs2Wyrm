@@ -1,0 +1,68 @@
+services:
+  sync-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ${CONTAINER_NAME:-audiobook-sync}
+    restart: unless-stopped
+
+    ports:
+      - "7632:8000"
+
+    volumes:
+      - ./data:/data
+
+    deploy:
+      resources:
+        limits:
+          cpus: '2.0'
+          memory: 2G
+          pids: 500
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+
+    security_opt:
+      - "no-new-privileges:true"
+
+    cap_drop:
+      - ALL
+
+    read_only: true
+
+    tmpfs:
+      - /tmp:size=100M,mode=1777
+      - /var/tmp:size=50M,mode=1777
+      - /run:size=50M,mode=0755
+
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 8192
+
+    env_file:
+      - .env
+
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+
+    networks:
+      - abs2wyrm-network
+
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    labels:
+      - "com.example.description=Abs2Wyrm - Audiobookshelf to BookWyrm sync"
+      - "com.example.version=0.1.0"
+
+networks:
+  abs2wyrm-network:
+    driver: bridge

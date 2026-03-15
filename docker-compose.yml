@@ -26,7 +26,7 @@ services:
 
     # Security hardening options
     security_opt:
-      - no-new-privileges:true  # Prevents privilege escalation
+      - "no-new-privileges:true"  # Prevents privilege escalation
 
     # Drop all Linux capabilities — none re-added (app runs on port 8000 as UID 1000)
     cap_drop:

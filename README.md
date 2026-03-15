@@ -51,6 +51,10 @@ cd Abs2Wyrm
 cp .env.example .env
 nano .env  # See Configuration section below
 
+# Create data directory with correct permissions (container runs as UID 1000)
+mkdir -p data/logs
+chown -R 1000:1000 data
+
 # Start service
 docker-compose up -d --build
 
