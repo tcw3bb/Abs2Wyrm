@@ -109,7 +109,6 @@ See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for complete reference with a
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed flow.
 
-## Tools & Commands
 
 ### CLI Commands
 
@@ -135,13 +134,12 @@ See [docs/CLI.md](docs/CLI.md) for complete reference with examples.
 # Validate Audiobookshelf metadata
 ./scripts/validate_abs_metadata.sh
 
-# Backfill finished books
+# Backfill finished books to Bookwyrm
 ./scripts/sync_finished_books.sh
 ```
 
 See [docs/BULK_OPERATIONS.md](docs/BULK_OPERATIONS.md) for details.
 
-## Monitoring & Events
 
 ### Health Endpoints
 
