@@ -113,6 +113,25 @@ trash/
 TROUBLESHOOT.md
 MASTER_TODO.md
 
+# Internal planning and AI tooling
+codemap.md
+golive.md
+opencode.json
+CLAUDE.md
+.slim/
+
+# Generated coverage reports
+htmlcov/
+
+# Security audit docs (expose past vulnerability details)
+docs/security_audit.md
+docs/SECURITY_PATCH_SUMMARY.md
+
+# Local test config (contains credentials and personal settings)
+tests/local_test_config.sh
+tests/debug/
+tests/debug_csrf.sh
+
 # Additional Tool Caches
 .ruff_cache/
 
