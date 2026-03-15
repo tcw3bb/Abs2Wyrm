@@ -1,0 +1,12 @@
+# Semgrep Ignore Configuration for Abs2Wyrm
+# https://semgrep.dev/docs/ignoring-files-folders-code/
+
+# Documentation contains example/placeholder API keys and ws:// URLs
+docs/
+
+# Test scripts contain test credentials by design
+scripts/quick_poc_test.sh
+scripts/test_poc_sync.sh
+
+# Test fixtures
+tests/fixtures/

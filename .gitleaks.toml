@@ -17,9 +17,16 @@ paths = [
   '''.env.example$''',
   '''tests/.*\.sh$''',
   '''scripts/test.*\.sh$''',
+  '''scripts/quick_poc_test\.sh$''',
   '''tests/fixtures/.*''',
   '''tests/utils/.*_test\.py$''',
   '''.claude/settings\.local\.json$''',
+  # detect-secrets baseline file contains hashes, not actual secrets
+  '''\.secrets\.baseline$''',
+  # ship-safe internal context files
+  '''\.ship-safe/.*''',
+  # Documentation files with example/placeholder keys
+  '''docs/.*\.md$''',
 ]
 
 # Ignore specific strings that are false positives
