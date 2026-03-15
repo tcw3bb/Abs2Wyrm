@@ -44,7 +44,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed system design.
 
 ```bash
 # Clone repo
-git clone https://github.com/yourusername/Abs2Wyrm.git
+git clone https://github.com/tcw3bb/Abs2Wyrm.git
 cd Abs2Wyrm
 
 # Setup config

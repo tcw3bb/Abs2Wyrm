@@ -51,8 +51,8 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/yourusername/Abs2Wyrm"
-Repository = "https://github.com/yourusername/Abs2Wyrm"
+Homepage = "https://github.com/tcw3bb/Abs2Wyrm"
+Repository = "https://github.com/tcw3bb/Abs2Wyrm"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
