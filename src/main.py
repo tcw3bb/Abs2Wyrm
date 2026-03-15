@@ -29,7 +29,7 @@ async def root(request: Request) -> dict[str, str]:
     """
     return {
         "name": "Audiobookshelf to BookWyrm Sync",
-        "version": "0.1.0",
+        "version": "1.0.0",
         "docs": "/docs",
         "health": "/health",
         "status": "/status",

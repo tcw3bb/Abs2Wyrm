@@ -30,7 +30,7 @@ class ProgressPoller:
     def __init__(
         self,
         abs_client: AudiobookshelfClient,
-        poll_interval: int = 30,  # TODO: Increase to 7200 (2 hours) for production cron-based sync
+        poll_interval: int = 60,
         min_progress_change: float = 0.01,  # 1% minimum change to trigger callback
     ) -> None:
         """
@@ -38,12 +38,8 @@ class ProgressPoller:
 
         Args:
             abs_client: Audiobookshelf client instance
-            poll_interval: Seconds between polls (default: 30 for testing, use 7200 for production)
+            poll_interval: Seconds between polls (default: 60, configure via PROGRESS_POLL_INTERVAL_SECONDS)
             min_progress_change: Minimum progress change to trigger callback (0.0-1.0)
-
-        Note:
-            For production, consider setting poll_interval to 7200 (2 hours) and triggering
-            via cron job instead of continuous polling to reduce server load.
         """
         self.abs_client = abs_client
         self.poll_interval = poll_interval

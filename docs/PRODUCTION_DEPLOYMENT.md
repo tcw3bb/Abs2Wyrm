@@ -20,7 +20,7 @@ Deploy Abs2Wyrm to sync your Audiobookshelf listening progress with bookwyrm.soc
 ### 1. Clone Repository
 
 ```bash
-git clone ssh://git@192.168.0.163:555/twebb/Abs2Wyrm.git
+git clone https://github.com/yourusername/Abs2Wyrm.git
 cd Abs2Wyrm
 ```
 

@@ -232,7 +232,7 @@ docker logs audiobook-sync | grep "No mapping found"
 **BookWyrm ID:**
 1. Search for book on BookWyrm instance
 2. Open book's page
-3. URL: `https://bookwyrm.webbs.page/book/1894739`
+3. URL: `https://bookwyrm.example.com/book/1894739`
 4. ID: `1894739`
 
 ### Create mapping

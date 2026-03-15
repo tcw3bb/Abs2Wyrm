@@ -195,7 +195,7 @@ async def status_check() -> StatusResponse:
         {
             "status": "healthy",
             "timestamp": "2026-02-09T23:45:00Z",
-            "version": "0.1.0",
+            "version": "1.0.0",
             "database": {"connected": true, "status": "ok"},
             "uptime_seconds": 3600.5
         }

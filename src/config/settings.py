@@ -106,9 +106,9 @@ class Settings(BaseSettings):
     )
 
     progress_poll_interval_seconds: int = Field(
-        default=30,
+        default=60,
         ge=10,
-        le=300,
+        le=3600,
         description="Seconds between REST API polls for progress changes",
     )
 

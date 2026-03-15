@@ -1,12 +1,12 @@
 # Production Deployment Guide
 
 ## Overview
-This guide covers deploying the Abs2Wyrm sync service to your production server with BookWyrm at `bookwyrm.webbs.page`.
+This guide covers deploying the Abs2Wyrm sync service to your production server with BookWyrm at `bookwyrm.example.com`.
 
 ## Prerequisites
 - Docker and Docker Compose installed on production server
-- Access to Audiobookshelf at `https://audiobook.webbs.page`
-- Access to BookWyrm at `https://bookwyrm.webbs.page`
+- Access to Audiobookshelf at `https://audiobooks.example.com`
+- Access to BookWyrm at `https://bookwyrm.example.com`
 - BookWyrm user credentials for sync service
 - Audiobookshelf API key
 
@@ -40,9 +40,9 @@ Copy `.env.production.example` to `.env` on production server and configure:
 
 ```bash
 # Critical Settings to Configure:
-BOOKWYRM_DOMAIN=bookwyrm.webbs.page
+BOOKWYRM_DOMAIN=bookwyrm.example.com
 BOOKWYRM_USE_HTTP=false  # Use HTTPS in production
-ABS_URL=https://audiobook.webbs.page
+ABS_URL=https://audiobooks.example.com
 
 # Security (MUST CHANGE):
 ENCRYPTION_KEY=<generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())">
@@ -74,7 +74,7 @@ from src.bookwyrm.session import BookWyrmSession
 
 async def test_login():
     session = BookWyrmSession(
-        domain='bookwyrm.webbs.page',
+        domain='bookwyrm.example.com',
         username='your-username',
         password='your-password'  # pragma: allowlist secret
     )
@@ -102,7 +102,7 @@ from datetime import datetime, timezone
 async def create_user():
     async with AsyncSessionLocal() as session:
         user = User(
-            username='twebb',
+            username='your-username',
             bookwyrm_username='your-bookwyrm-username',
             bookwyrm_password=encrypt_password('your-bookwyrm-password'),
             abs_api_key=encrypt_password('your-abs-api-key'),
@@ -128,7 +128,7 @@ asyncio.run(create_user())
 ```bash
 # From your local machine, rsync the project
 rsync -avz --exclude '.git' --exclude '__pycache__' --exclude 'data/' \
-  /home/twebb/code/Abs2Wyrm/ \
+  /path/to/Abs2Wyrm/ \
   user@production-server:/opt/abs2wyrm/
 ```
 

@@ -16,27 +16,27 @@ nano .env
 ### Audiobookshelf
 
 ```bash
-ABS_URL=http://192.168.0.163:13378
+ABS_URL=http://your-abs-server:13378
 ```
 
 Base URL of Audiobookshelf server.
 
 **Examples:**
 - `http://localhost:13378` (local)
-- `http://192.168.0.163:13378` (LAN)
+- `http://192.168.1.100:13378` (LAN)
 - `https://audiobooks.example.com` (HTTPS)
 
 ### BookWyrm
 
 ```bash
-BOOKWYRM_DOMAIN=bookwyrm.webbs.page
+BOOKWYRM_DOMAIN=bookwyrm.example.com
 ```
 
 BookWyrm instance domain (without https://).
 
 **Examples:**
 - `bookwyrm.social` (public instance)
-- `bookwyrm.webbs.page` (self-hosted)
+- `bookwyrm.example.com` (self-hosted)
 - `localhost:8000` (local testing)
 
 ```bash

@@ -44,7 +44,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed system design.
 
 ```bash
 # Clone repo
-git clone ssh://git@192.168.0.163:555/twebb/Abs2Wyrm.git
+git clone https://github.com/yourusername/Abs2Wyrm.git
 cd Abs2Wyrm
 
 # Setup config
@@ -73,8 +73,8 @@ Create `.env` from `.env.example` with these settings:
 
 **Minimal setup:**
 ```bash
-ABS_URL=http://192.168.0.163:13378
-BOOKWYRM_DOMAIN=bookwyrm.webbs.page
+ABS_URL=http://your-abs-server:13378
+BOOKWYRM_DOMAIN=bookwyrm.example.com
 ENCRYPTION_KEY=<generated_key>
 DATABASE_URL=sqlite+aiosqlite:////data/sync.db
 DEFAULT_USER_USERNAME=myusername
@@ -173,7 +173,7 @@ For books that don't auto-match (no ISBN/ASIN):
 # Find book ID from logs
 docker logs audiobook-sync | grep "No mapping found"
 
-# Get BookWyrm book ID from URL: bookwyrm.webbs.page/book/1894739 → 1894739
+# Get BookWyrm book ID from URL: bookwyrm.example.com/book/1894739 → 1894739
 
 # Create mapping
 python3 manual_map_book.py <abs_id> <bookwyrm_id>

@@ -6,7 +6,7 @@ This document describes the security architecture, known risks, and best practic
 
 ## Reporting Security Vulnerabilities
 
-If you discover a security vulnerability, please report it to the repository maintainers. Do not open a public GitHub issue.
+If you discover a security vulnerability, please report it via [GitHub Security Advisories](https://github.com/yourusername/Abs2Wyrm/security/advisories/new). Do not open a public GitHub issue.
 
 ---
 
