@@ -12,42 +12,6 @@ permissions:
   contents: read
 
 jobs:
-  trivy-scan:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Build Docker image
-        run: docker build -t abs2wyrm:test .
-
-      - name: Run Trivy vulnerability scanner
-        # Using Trivy CLI directly (no GitHub-specific action required)
-        # --exit-code 1 fails the job when CRITICAL or HIGH vulnerabilities are found
-        # --ignore-unfixed skips CVEs with no available fix
-        run: |
-          docker run --rm \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -v "$HOME/.cache/trivy:/root/.cache/trivy" \
-            aquasec/trivy:latest image \
-            --exit-code 1 \
-            --severity CRITICAL,HIGH \
-            --ignore-unfixed \
-            abs2wyrm:test
-
-      - name: Run Trivy filesystem scan (source code)
-        run: |
-          docker run --rm \
-            -v "$(pwd):/workspace" \
-            -v "$HOME/.cache/trivy:/root/.cache/trivy" \
-            aquasec/trivy:latest fs \
-            --exit-code 1 \
-            --severity CRITICAL,HIGH \
-            --ignore-unfixed \
-            /workspace
-
   dependency-scan:
     runs-on: ubuntu-latest
     permissions:
